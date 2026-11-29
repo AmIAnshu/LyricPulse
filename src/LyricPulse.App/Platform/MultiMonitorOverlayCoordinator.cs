@@ -43,8 +43,11 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
     public IReadOnlyList<MonitorDescriptor> EnumerateCurrentMonitors() =>
         _anchorWindow is null ? [] : EnumerateMonitors(_anchorWindow.Screens.All);
 
-    /// <summary>Raised when Windows broadcasts WM_SETTINGCHANGE (e.g. Light/Dark taskbar or Animation Effects change).</summary>
+    /// <summary>Raised when Windows broadcasts WM_SETTINGCHANGE (e.g. Light/Dark taskbar change).</summary>
     public event EventHandler? SystemSettingsChanged;
+
+    /// <summary>Raised after monitors reconcile on hotplug, DPI change, or power resume.</summary>
+    public event EventHandler? DisplaysChanged;
 
     public void AttachAnchorWindow(Window anchorWindow)
     {
@@ -144,6 +147,7 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
             else
             {
                 var overlay = new OverlayWindow(placement.DisplayKey, _platform, placement, _canvasFactory);
+                overlay.DpiChanged += OnOverlayDpiChanged;
                 overlay.ApplyPlacement(placement);
                 _overlays[placement.DisplayKey] = overlay;
 
@@ -161,6 +165,7 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
         {
             if (_overlays.Remove(staleKey, out var staleOverlay))
             {
+                staleOverlay.DpiChanged -= OnOverlayDpiChanged;
                 staleOverlay.Close();
                 staleOverlay.Dispose();
             }
@@ -168,6 +173,7 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
 
         _pendingGpuReset = false;
         ApplyVisibilityState();
+        DisplaysChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void Dispose()
@@ -182,6 +188,7 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
 
         foreach (var overlay in _overlays.Values)
         {
+            overlay.DpiChanged -= OnOverlayDpiChanged;
             overlay.Close();
             overlay.Dispose();
         }
@@ -207,7 +214,7 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
                 if (!overlay.IsVisible)
                 {
                     overlay.Show();
-                    overlay.ApplyWin32ClickThrough();
+                    overlay.ApplyCachedPlacement();
                 }
 
                 overlay.SetOverlayPaused(paused: false);
@@ -267,6 +274,8 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
 
     private void OnScreensChanged(object? sender, EventArgs e) => ScheduleReconcile();
 
+    private void OnOverlayDpiChanged(object? sender, EventArgs e) => ScheduleReconcile(invalidateGpu: true);
+
     private void OnDebounceTimerTick(object? sender, EventArgs e)
     {
         _reconcileTimer?.Stop();
@@ -277,9 +286,12 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
     {
         if (msg is Win32Native.WM_DISPLAYCHANGE or Win32Native.WM_DPICHANGED)
         {
-            ScheduleReconcile();
+            ScheduleReconcile(invalidateGpu: true);
         }
-        else if (msg == Win32Native.WM_POWERBROADCAST && wParam == Win32Native.PBT_APMRESUMEAUTOMATIC)
+        else if (msg == Win32Native.WM_POWERBROADCAST &&
+                 wParam is Win32Native.PBT_APMRESUMEAUTOMATIC
+                     or Win32Native.PBT_APMRESUMESUSPEND
+                     or Win32Native.PBT_POWERSETTINGCHANGE)
         {
             ScheduleReconcile(invalidateGpu: true);
         }

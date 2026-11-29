@@ -15,7 +15,8 @@ namespace LyricPulse.App;
 
 public static class Program
 {
-    public const long MaxSkiaGpuResourceBytes = 32L * 1024L * 1024L;
+    // 256 MB Skia Ganesh GPU resource cache prevents HiDPI/4K Windows 11 offscreen surface & blur eviction.
+    public const long MaxSkiaGpuResourceBytes = 256L * 1024L * 1024L;
 
     [STAThread]
     public static int Main(string[] args)
@@ -46,7 +47,7 @@ public static class Program
             var smokeServices = BuildServiceProvider(forHeadlessSmokeTest: true);
             try
             {
-                return SmokeTestRunner.RunAsync(smokeServices).GetAwaiter().GetResult();
+                return SmokeTestRunner.RunAsync(smokeServices, launchOptions).GetAwaiter().GetResult();
             }
             finally
             {
@@ -108,22 +109,7 @@ public static class Program
             {
                 fontManager.AddFontCollection(new LyricPulseFontCollection());
             })
-            .With(new Win32PlatformOptions
-            {
-                RenderingMode =
-                [
-                    Win32RenderingMode.AngleEgl,
-                    Win32RenderingMode.Software
-                ],
-                CompositionMode =
-                [
-                    Win32CompositionMode.WinUIComposition,
-                    Win32CompositionMode.DirectComposition,
-                    Win32CompositionMode.RedirectionSurface
-                ],
-                WinUICompositionBackdropCornerRadius = 0f,
-                OverlayPopups = false
-            })
+            .With(CreateWin32PlatformOptions(App.LaunchOptions))
             .With(new SkiaOptions
             {
                 MaxGpuResourceSizeBytes = MaxSkiaGpuResourceBytes
@@ -132,5 +118,31 @@ public static class Program
         builder = builder.LogToTrace();
 #endif
         return builder;
+    }
+
+    internal static Win32PlatformOptions CreateWin32PlatformOptions(LaunchOptions? launchOptions = null)
+    {
+        var options = launchOptions ?? new LaunchOptions(StartInDemoMode: false, RunSmokeTest: false);
+
+        IReadOnlyList<Win32RenderingMode> renderingModes = options.ForceSoftwareRendering
+            ? [Win32RenderingMode.Software]
+            : options.PreferWgl
+                ? [Win32RenderingMode.Wgl, Win32RenderingMode.AngleEgl, Win32RenderingMode.Software]
+                : [Win32RenderingMode.AngleEgl, Win32RenderingMode.Wgl, Win32RenderingMode.Software];
+
+        // Keep WinUIComposition/DirectComposition ahead of RedirectionSurface even under --software so
+        // transparent click-through desktop overlays keep per-pixel alpha instead of becoming opaque curtains.
+        IReadOnlyList<Win32CompositionMode> compositionModes = options.PreferDirectComposition
+            ? [Win32CompositionMode.DirectComposition, Win32CompositionMode.WinUIComposition, Win32CompositionMode.RedirectionSurface]
+            : [Win32CompositionMode.WinUIComposition, Win32CompositionMode.DirectComposition, Win32CompositionMode.RedirectionSurface];
+
+        return new Win32PlatformOptions
+        {
+            RenderingMode = renderingModes,
+            CompositionMode = compositionModes,
+            DpiAwareness = Win32DpiAwareness.PerMonitorDpiAware,
+            WinUICompositionBackdropCornerRadius = 0f,
+            OverlayPopups = false
+        };
     }
 }

@@ -13,7 +13,8 @@ public enum ShaderPipelineState
     Active = 1,
     DisabledSoftwareFallback = 2,
     DisabledReducedMotion = 3,
-    DegradedCompilationFailed = 4
+    DegradedCompilationFailed = 4,
+    ActiveCpuFallback = 5
 }
 
 public readonly record struct FrameTelemetrySnapshot(
@@ -59,7 +60,8 @@ public sealed class FrameBudgetTelemetry
         bool isGpuBackend,
         bool reducedMotion,
         bool shadersReady,
-        double targetFrameBudgetMs = DefaultFrameBudgetMs)
+        double targetFrameBudgetMs = DefaultFrameBudgetMs,
+        bool allowCpuShaders = false)
     {
         var safeMs = double.IsFinite(elapsedMs) && elapsedMs >= 0.0 ? elapsedMs : 0.0;
         var frameNumber = Interlocked.Increment(ref _totalFrames);
@@ -74,7 +76,7 @@ public sealed class FrameBudgetTelemetry
         }
 
         Volatile.Write(ref _backend, (int)(isGpuBackend ? RenderBackendKind.GpuAngleEgl : RenderBackendKind.SoftwareCpu));
-        Volatile.Write(ref _shaderState, (int)ResolveShaderState(isGpuBackend, reducedMotion, shadersReady));
+        Volatile.Write(ref _shaderState, (int)ResolveShaderState(isGpuBackend, reducedMotion, shadersReady, allowCpuShaders));
     }
 
     public FrameTelemetrySnapshot GetSnapshot()
@@ -140,7 +142,7 @@ public sealed class FrameBudgetTelemetry
         Volatile.Write(ref _shaderState, (int)ShaderPipelineState.Unknown);
     }
 
-    private static ShaderPipelineState ResolveShaderState(bool isGpuBackend, bool reducedMotion, bool shadersReady)
+    private static ShaderPipelineState ResolveShaderState(bool isGpuBackend, bool reducedMotion, bool shadersReady, bool allowCpuShaders)
     {
         if (reducedMotion)
         {
@@ -149,6 +151,13 @@ public sealed class FrameBudgetTelemetry
 
         if (!isGpuBackend)
         {
+            if (allowCpuShaders)
+            {
+                return shadersReady
+                    ? ShaderPipelineState.ActiveCpuFallback
+                    : ShaderPipelineState.DegradedCompilationFailed;
+            }
+
             return ShaderPipelineState.DisabledSoftwareFallback;
         }
 

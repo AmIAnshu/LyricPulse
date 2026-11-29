@@ -749,7 +749,7 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
         {
             if (_snapshot.Settings.ReducedMotion != value)
             {
-                _ = SafeRunAsync(() => _runtime.ToggleReducedMotionAsync());
+                _ = SafeRunAsync(() => _runtime.UpdateSettingsAsync(s => s with { ReducedMotion = value }));
             }
         }
     }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using LyricPulse.Core.Abstractions;
@@ -16,7 +17,8 @@ namespace LyricPulse.App.Platform;
 public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
 {
     private const int DataFlowRender = 0;
-    private const int RoleConsole = 1;
+    private const int RoleConsole = 0;
+    private const int RoleMultimedia = 1;
     private const int ShareModeShared = 0;
     private const int StreamFlagsLoopback = 0x00020000;
     private const int ClsCtxAll = 0x17;
@@ -88,12 +90,16 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
             }
         }
 
+        var joined = true;
         if (thread is not null && thread.IsAlive)
         {
-            thread.Join(TimeSpan.FromMilliseconds(500));
+            joined = thread.Join(TimeSpan.FromMilliseconds(500));
         }
 
-        cts?.Dispose();
+        if (joined)
+        {
+            cts?.Dispose();
+        }
     }
 
     public AudioFrameMetrics GetCurrentMetrics(double timeSeconds, bool isPlaying, float partyEnergy) =>
@@ -113,7 +119,7 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
     private void CaptureLoop(CancellationToken ct)
     {
         var backoffMs = 500;
-        while (!ct.IsCancellationRequested)
+        while (!IsCancelledSafely(ct))
         {
             try
             {
@@ -124,10 +130,14 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
             {
                 break;
             }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
             catch (Exception ex)
             {
                 LogLoopbackWarning(_logger, ex);
-                if (ct.WaitHandle.WaitOne(backoffMs))
+                if (WaitOrCancelled(backoffMs, ct))
                 {
                     break;
                 }
@@ -149,10 +159,15 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
         try
         {
             enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
-            var hr = enumerator.GetDefaultAudioEndpoint(DataFlowRender, RoleConsole, out device);
+            var hr = enumerator.GetDefaultAudioEndpoint(DataFlowRender, RoleMultimedia, out device);
             if (hr < 0 || device is null)
             {
-                Thread.Sleep(750);
+                hr = enumerator.GetDefaultAudioEndpoint(DataFlowRender, RoleConsole, out device);
+            }
+
+            if (hr < 0 || device is null)
+            {
+                _ = WaitOrCancelled(750, ct);
                 return;
             }
 
@@ -160,7 +175,7 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
             hr = device.Activate(ref audioClientIid, ClsCtxAll, 0, out var audioClientObj);
             if (hr < 0 || audioClientObj is not IAudioClient ac)
             {
-                Thread.Sleep(750);
+                _ = WaitOrCancelled(750, ct);
                 return;
             }
 
@@ -168,11 +183,17 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
             hr = audioClient.GetMixFormat(out mixFormatPtr);
             if (hr < 0 || mixFormatPtr == 0)
             {
-                Thread.Sleep(750);
+                _ = WaitOrCancelled(750, ct);
                 return;
             }
 
             var format = ParseWaveFormat(mixFormatPtr);
+            if (!format.IsSupported)
+            {
+                _ = WaitOrCancelled(750, ct);
+                return;
+            }
+
             _analyzer.SampleRateHz = format.SampleRate;
 
             const long FiftyMsIn100Ns = 500_000;
@@ -185,7 +206,7 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
                 0);
             if (hr < 0)
             {
-                Thread.Sleep(750);
+                _ = WaitOrCancelled(750, ct);
                 return;
             }
 
@@ -204,10 +225,23 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
 
             var activeDeviceId = SafeGetDeviceId(device);
             clientStarted = true;
-            var idleSilenceTicks = 0;
+            var emptyPolls = 0;
+            var lastEndpointCheckTicks = Stopwatch.GetTimestamp();
 
-            while (!ct.IsCancellationRequested)
+            while (!IsCancelledSafely(ct))
             {
+                if (Stopwatch.GetElapsedTime(lastEndpointCheckTicks).TotalSeconds >= 1.5)
+                {
+                    lastEndpointCheckTicks = Stopwatch.GetTimestamp();
+                    var latestDeviceId = TryGetDefaultEndpointId(enumerator);
+                    if (!string.IsNullOrEmpty(latestDeviceId) &&
+                        !string.IsNullOrEmpty(activeDeviceId) &&
+                        !string.Equals(latestDeviceId, activeDeviceId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        break;
+                    }
+                }
+
                 hr = captureClient.GetNextPacketSize(out var packetFrames);
                 if (hr < 0)
                 {
@@ -216,20 +250,14 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
 
                 if (packetFrames == 0)
                 {
-                    idleSilenceTicks++;
-                    if (idleSilenceTicks >= 200) // ~2.0s without packets -> verify default output endpoint didn't change
+                    emptyPolls++;
+                    if (emptyPolls >= 5)
                     {
-                        idleSilenceTicks = 0;
-                        var latestDeviceId = TryGetDefaultEndpointId(enumerator);
-                        if (!string.IsNullOrEmpty(latestDeviceId) &&
-                            !string.IsNullOrEmpty(activeDeviceId) &&
-                            !string.Equals(latestDeviceId, activeDeviceId, StringComparison.OrdinalIgnoreCase))
-                        {
-                            break;
-                        }
+                        emptyPolls = 0;
+                        _analyzer.PushSilenceFrames(256);
                     }
 
-                    if (ct.WaitHandle.WaitOne(10))
+                    if (WaitOrCancelled(10, ct))
                     {
                         break;
                     }
@@ -237,9 +265,9 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
                     continue;
                 }
 
-                idleSilenceTicks = 0;
+                emptyPolls = 0;
 
-                while (packetFrames > 0 && !ct.IsCancellationRequested)
+                while (packetFrames > 0 && !IsCancelledSafely(ct))
                 {
                     hr = captureClient.GetBuffer(out var dataPtr, out var framesRead, out var flags, out _, out _);
                     if (hr < 0)
@@ -252,11 +280,13 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
                         var isSilent = framesRead == 0 || dataPtr == 0 || (flags & BufferSilentFlag) != 0;
                         if (isSilent)
                         {
-                            idleSilenceTicks++;
+                            if (framesRead > 0)
+                            {
+                                _analyzer.PushSilenceFrames((int)Math.Min(framesRead, (uint)AudioSpectrumAnalyzer.FftSize));
+                            }
                         }
                         else
                         {
-                            idleSilenceTicks = 0;
                             var sampleCount = (int)framesRead * format.Channels;
                             if (format.IsFloat32)
                             {
@@ -268,23 +298,21 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
                                 var span = new ReadOnlySpan<short>((void*)dataPtr, sampleCount);
                                 _analyzer.PushInterleavedInt16Samples(span, format.Channels);
                             }
+                            else if (format.IsPcm32)
+                            {
+                                var span = new ReadOnlySpan<int>((void*)dataPtr, sampleCount);
+                                _analyzer.PushInterleavedInt32Samples(span, format.Channels);
+                            }
+                            else if (format.IsPcm24)
+                            {
+                                var span = new ReadOnlySpan<byte>((void*)dataPtr, sampleCount * 3);
+                                _analyzer.PushInterleavedInt24Samples(span, format.Channels);
+                            }
                         }
                     }
                     finally
                     {
                         _ = captureClient.ReleaseBuffer(framesRead);
-                    }
-
-                    if (idleSilenceTicks >= 200)
-                    {
-                        idleSilenceTicks = 0;
-                        var latestDeviceId = TryGetDefaultEndpointId(enumerator);
-                        if (!string.IsNullOrEmpty(latestDeviceId) &&
-                            !string.IsNullOrEmpty(activeDeviceId) &&
-                            !string.Equals(latestDeviceId, activeDeviceId, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return;
-                        }
                     }
 
                     if (captureClient.GetNextPacketSize(out packetFrames) < 0)
@@ -319,24 +347,59 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
         }
     }
 
-    private static (int SampleRate, int Channels, bool IsFloat32, bool IsPcm16) ParseWaveFormat(nint formatPtr)
+    private static bool IsCancelledSafely(CancellationToken ct)
+    {
+        try
+        {
+            return ct.IsCancellationRequested;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
+    }
+
+    private static bool WaitOrCancelled(int milliseconds, CancellationToken ct)
+    {
+        try
+        {
+            return ct.IsCancellationRequested || ct.WaitHandle.WaitOne(milliseconds);
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
+    }
+
+    private static (int SampleRate, int Channels, bool IsFloat32, bool IsPcm16, bool IsPcm24, bool IsPcm32, bool IsSupported) ParseWaveFormat(nint formatPtr)
     {
         var wfx = Marshal.PtrToStructure<WaveFormatEx>(formatPtr);
         var isFloat = wfx.wFormatTag == WaveFormatIeeeFloat && wfx.wBitsPerSample == 32;
         var isPcm16 = wfx.wFormatTag == WaveFormatPcm && wfx.wBitsPerSample == 16;
+        var isPcm24 = wfx.wFormatTag == WaveFormatPcm && wfx.wBitsPerSample == 24;
+        var isPcm32 = wfx.wFormatTag == WaveFormatPcm && wfx.wBitsPerSample == 32;
 
         if (wfx.wFormatTag == WaveFormatExtensible && wfx.cbSize >= 22)
         {
             var ext = Marshal.PtrToStructure<WaveFormatExtensibleStruct>(formatPtr);
             isFloat = ext.SubFormat == KsDataFormatSubTypeIeeeFloat && wfx.wBitsPerSample == 32;
             isPcm16 = ext.SubFormat == KsDataFormatSubTypePcm && wfx.wBitsPerSample == 16;
+            isPcm24 = ext.SubFormat == KsDataFormatSubTypePcm && wfx.wBitsPerSample == 24;
+            isPcm32 = ext.SubFormat == KsDataFormatSubTypePcm && wfx.wBitsPerSample == 32;
         }
 
+        var channels = (int)wfx.nChannels;
+        var validChannels = channels is >= 1 and <= AudioSpectrumAnalyzer.MaxSupportedChannels;
+        var isSupported = validChannels && (isFloat || isPcm16 || isPcm24 || isPcm32);
+
         return (
-            Math.Clamp((int)wfx.nSamplesPerSec, 8_000, 192_000),
-            Math.Clamp((int)wfx.nChannels, 1, 16),
+            Math.Clamp((int)wfx.nSamplesPerSec, 8_000, AudioSpectrumAnalyzer.MaxSupportedSampleRateHz),
+            validChannels ? channels : 0,
             isFloat,
-            isPcm16);
+            isPcm16,
+            isPcm24,
+            isPcm32,
+            isSupported);
     }
 
     private static readonly Action<ILogger, Exception?> LogLoopbackWarning =
@@ -433,6 +496,11 @@ public sealed partial class WasapiLoopbackAudioProvider : IAudioSpectrumProvider
         IMMDevice? current = null;
         try
         {
+            if (enumerator.GetDefaultAudioEndpoint(DataFlowRender, RoleMultimedia, out current) >= 0 && current is not null)
+            {
+                return SafeGetDeviceId(current);
+            }
+
             if (enumerator.GetDefaultAudioEndpoint(DataFlowRender, RoleConsole, out current) >= 0 && current is not null)
             {
                 return SafeGetDeviceId(current);

@@ -235,7 +235,7 @@ public sealed partial class WindowsGsmtcSessionProvider : IMediaSessionProvider
                 _manager.CurrentSessionChanged += OnManagerCurrentSessionChanged;
                 return;
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or COMException)
+            catch (Exception ex) when (ex is UnauthorizedAccessException or COMException or InvalidOperationException or TypeInitializationException)
             {
                 _logger.LogGsmtcInitFailed(ex, attempt + 1);
                 if (attempt >= InitBackoffDelays.Length)
@@ -250,13 +250,20 @@ public sealed partial class WindowsGsmtcSessionProvider : IMediaSessionProvider
 
     private async Task DrainRefreshLoopAsync(CancellationToken ct)
     {
+        var lastInitRetryUtc = DateTimeOffset.UtcNow;
         try
         {
             // Immediate initial snapshot scan on startup before event-driven + watchdog loop
-            await RefreshSnapshotAsync(ct).ConfigureAwait(false);
+            await SafeRefreshSnapshotAsync(ct).ConfigureAwait(false);
 
             while (!ct.IsCancellationRequested)
             {
+                if (_manager is null && (DateTimeOffset.UtcNow - lastInitRetryUtc) >= TimeSpan.FromSeconds(10))
+                {
+                    lastInitRetryUtc = DateTimeOffset.UtcNow;
+                    await InitializeManagerWithBackoffAsync(ct).ConfigureAwait(false);
+                }
+
                 var current = _coordinator.CurrentSession;
                 var pollDelayMs = _transientEmptyStartUtc.HasValue ||
                                   current is { PlaybackState: MediaPlaybackState.Changing } ||
@@ -290,12 +297,29 @@ public sealed partial class WindowsGsmtcSessionProvider : IMediaSessionProvider
                     }
                 }
 
-                await RefreshSnapshotAsync(ct).ConfigureAwait(false);
+                await SafeRefreshSnapshotAsync(ct).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
         {
             // Clean shutdown.
+        }
+    }
+
+    private async Task SafeRefreshSnapshotAsync(CancellationToken ct)
+    {
+        try
+        {
+            await RefreshSnapshotAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Never let a transient Windows 11 WinRT COM / RPC disconnect permanently kill the media pump.
+            _logger.LogGsmtcEnumerateError(ex);
         }
     }
 
@@ -397,17 +421,25 @@ public sealed partial class WindowsGsmtcSessionProvider : IMediaSessionProvider
             }
         }
 
+        // Track all simultaneous sessions even when Chrome/Edge expose multiple tabs under identical AUMIDs.
+        var aumidCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var liveMap = new Dictionary<string, GlobalSystemMediaTransportControlsSession>(StringComparer.OrdinalIgnoreCase);
         foreach (var session in liveSessions)
         {
             var aumid = SafeGetAumid(session);
-            if (!string.IsNullOrWhiteSpace(aumid))
+            if (string.IsNullOrWhiteSpace(aumid))
             {
-                liveMap[aumid] = session;
+                continue;
             }
+
+            aumidCounts.TryGetValue(aumid, out var ordinal);
+            aumidCounts[aumid] = ordinal + 1;
+            var sessionKey = ordinal == 0 ? aumid : $"{aumid}#{ordinal}";
+            liveMap[sessionKey] = session;
         }
 
         List<GsmtcSessionHandle>? detached = null;
+        List<GsmtcSessionHandle>? toAttach = null;
         GsmtcSessionHandle[] snapshot;
         lock (_sessionsLock)
         {
@@ -419,24 +451,27 @@ public sealed partial class WindowsGsmtcSessionProvider : IMediaSessionProvider
                 _trackedSessions.Remove(key);
             }
 
-            foreach (var (aumid, session) in liveMap)
+            foreach (var (sessionKey, session) in liveMap)
             {
-                if (_trackedSessions.TryGetValue(aumid, out var existing))
+                if (_trackedSessions.TryGetValue(sessionKey, out var existing))
                 {
                     if (!ReferenceEquals(existing.Session, session))
                     {
                         detached ??= new List<GsmtcSessionHandle>();
                         detached.Add(existing);
                         var replacement = new GsmtcSessionHandle(session, SignalRefresh);
-                        replacement.Attach();
-                        _trackedSessions[aumid] = replacement;
+                        replacement.CopyCachedMetadataFrom(existing);
+                        _trackedSessions[sessionKey] = replacement;
+                        toAttach ??= new List<GsmtcSessionHandle>();
+                        toAttach.Add(replacement);
                     }
                 }
                 else
                 {
                     var handle = new GsmtcSessionHandle(session, SignalRefresh);
-                    handle.Attach();
-                    _trackedSessions[aumid] = handle;
+                    _trackedSessions[sessionKey] = handle;
+                    toAttach ??= new List<GsmtcSessionHandle>();
+                    toAttach.Add(handle);
                 }
             }
 
@@ -448,6 +483,14 @@ public sealed partial class WindowsGsmtcSessionProvider : IMediaSessionProvider
             foreach (var h in detached)
             {
                 h.Detach();
+            }
+        }
+
+        if (toAttach is not null)
+        {
+            foreach (var h in toAttach)
+            {
+                _ = h.Attach();
             }
         }
 

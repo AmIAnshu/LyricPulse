@@ -175,7 +175,8 @@ public sealed class EdgeGlowRenderer : IDisposable
                         orbStrength: intensity * (0.20f + (beatImpact * 0.30f)) * scale,
                         thicknessMult, spillMult, autoIntensity, autoReach, beatImpact,
                         isRevolvingRush: false,
-                        drawCornerBlooms: isAnimated && beatImpact > 0.18f);
+                        drawCornerBlooms: isAnimated && beatImpact > 0.18f,
+                        renderScaling: packet.RenderScaling);
                     break;
 
                 case EdgeGlowMode.BeatPulse:
@@ -194,7 +195,8 @@ public sealed class EdgeGlowRenderer : IDisposable
                         autoReach: Math.Clamp(0.78f + (pulseWave * 0.48f), 0.75f, 1.65f),
                         beatImpact,
                         isRevolvingRush: false,
-                        drawCornerBlooms: true);
+                        drawCornerBlooms: true,
+                        renderScaling: packet.RenderScaling);
                     break;
 
                 case EdgeGlowMode.NeonRim:
@@ -207,7 +209,8 @@ public sealed class EdgeGlowRenderer : IDisposable
                         orbStrength: intensity * (0.34f + (beatImpact * 0.42f)) * scale,
                         thicknessMult, spillMult, autoIntensity, autoReach, beatImpact,
                         isRevolvingRush: false,
-                        drawCornerBlooms: true);
+                        drawCornerBlooms: true,
+                        renderScaling: packet.RenderScaling);
                     break;
 
                 case EdgeGlowMode.NeonRush:
@@ -220,7 +223,8 @@ public sealed class EdgeGlowRenderer : IDisposable
                         orbStrength: intensity * (0.68f + (beatImpact * 0.52f)) * scale,
                         thicknessMult, spillMult, autoIntensity, autoReach, beatImpact,
                         isRevolvingRush: isAnimated,
-                        drawCornerBlooms: isAnimated && (beatImpact > 0.22f || _dropSurge > 0.16f));
+                        drawCornerBlooms: isAnimated && (beatImpact > 0.22f || _dropSurge > 0.16f),
+                        renderScaling: packet.RenderScaling);
                     break;
             }
 
@@ -461,7 +465,8 @@ public sealed class EdgeGlowRenderer : IDisposable
         float autoReach,
         float beatImpact,
         bool isRevolvingRush,
-        bool drawCornerBlooms)
+        bool drawCornerBlooms,
+        float renderScaling)
     {
         var cx = w * 0.5f;
         var cy = h * 0.5f;
@@ -477,6 +482,8 @@ public sealed class EdgeGlowRenderer : IDisposable
         var radiantSecondary = StyleLayoutHelper.BlendSrgb(secondaryColor, new RgbColor(255, 255, 255), shimmerLift * 0.90f);
 
         var thicknessReach = 0.54f + (0.46f * thicknessMult);
+        // Cap physical Gaussian mask blur sigma on Windows 11 4K/HiDPI displays to avoid exceeding maxTextureSize.
+        var maxDipBlurSigma = 64f / Math.Max(renderScaling, 1f);
 
         // Pass 1: Wide Off-Bezel Atmospheric Aurora Spill (pushed outside the viewport so ONLY smooth inward falloff enters)
         var spillAlpha = Math.Clamp(0.54f * spillStrength * autoIntensity, 0f, 0.90f);
@@ -484,7 +491,7 @@ public sealed class EdgeGlowRenderer : IDisposable
         if (spillAlpha > 0.01f)
         {
             var spillOutset = spillStrokeWidth * 0.34f;
-            var spillSigma = Math.Clamp(spillStrokeWidth * 0.56f, 9f, minSide * 0.112f);
+            var spillSigma = Math.Min(Math.Clamp(spillStrokeWidth * 0.56f, 9f, minSide * 0.112f), maxDipBlurSigma);
 
             _spillPath.Reset();
             _spillPath.AddRoundRect(
@@ -517,7 +524,7 @@ public sealed class EdgeGlowRenderer : IDisposable
         {
             var counterWidth = Math.Clamp(spillStrokeWidth * 0.68f, 12f, minSide * 0.165f);
             var counterOutset = counterWidth * 0.40f;
-            var counterSigma = Math.Clamp(counterWidth * 0.60f, 7.5f, minSide * 0.088f);
+            var counterSigma = Math.Min(Math.Clamp(counterWidth * 0.60f, 7.5f, minSide * 0.088f), maxDipBlurSigma);
 
             _counterPath.Reset();
             _counterPath.AddRoundRect(
@@ -553,7 +560,7 @@ public sealed class EdgeGlowRenderer : IDisposable
                 8f,
                 minSide * 0.084f);
             var velvetOutset = velvetWidth * 0.40f;
-            var velvetSigma = Math.Clamp(velvetWidth * 0.66f, 6.0f, minSide * 0.048f);
+            var velvetSigma = Math.Min(Math.Clamp(velvetWidth * 0.66f, 6.0f, minSide * 0.048f), maxDipBlurSigma);
 
             _velvetPath.Reset();
             _velvetPath.AddRoundRect(
@@ -766,7 +773,8 @@ public sealed class EdgeGlowRenderer : IDisposable
 
     private static SKMaskFilter GetOrCreateCachedBlur(ref SKMaskFilter? field, ref float cachedSigma, float sigma)
     {
-        var quantized = MathF.Round(sigma * 2f) * 0.5f;
+        // Quantize to 1.5 DIP buckets to prevent per-frame Skia mask cache thrashing on high-refresh Win11 displays.
+        var quantized = MathF.Round(sigma / 1.5f) * 1.5f;
         if (field is not null && MathF.Abs(cachedSigma - quantized) < 0.01f)
         {
             return field;

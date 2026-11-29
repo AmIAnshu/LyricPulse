@@ -11,7 +11,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "1.2.0",
+    [string]$Version = "1.3.0",
     [string]$Runtime = "win-x64",
     [string]$OutputRoot = "",
     [string]$CertThumbprint = $env:LYRICPULSE_SIGN_CERT_THUMBPRINT,

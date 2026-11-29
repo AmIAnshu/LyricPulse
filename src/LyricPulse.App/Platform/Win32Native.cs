@@ -45,9 +45,12 @@ internal static partial class Win32Native
     public const uint DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     public const uint DWMWA_BORDER_COLOR = 34;
     public const uint DWMWA_CAPTION_COLOR = 35;
+    public const uint DWMWA_SYSTEMBACKDROP_TYPE = 38;
 
     public const int DWMNCRP_DISABLED = 1;
     public const int DWMWCP_DONOTROUND = 1;
+    public const int DWMWCP_ROUND = 2;
+    public const int DWMSBT_NONE = 1;
     public const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
 
     public const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
@@ -62,7 +65,9 @@ internal static partial class Win32Native
     public const uint WM_HOTKEY = 0x0312;
     public const uint WM_APP = 0x8000;
 
+    public const nint PBT_APMRESUMESUSPEND = 0x0007;
     public const nint PBT_APMRESUMEAUTOMATIC = 0x0012;
+    public const nint PBT_POWERSETTINGCHANGE = 0x8013;
 
     public const uint MOD_ALT = 0x0001;
     public const uint MOD_CONTROL = 0x0002;

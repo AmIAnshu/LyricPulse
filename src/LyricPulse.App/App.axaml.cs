@@ -114,7 +114,10 @@ public sealed class App : Application, IDisposable
         _logger = _services.GetService<ILogger<App>>() ?? NullLogger<App>.Instance;
 
         _runtime = _services.GetRequiredService<OverlayRuntimeController>();
-        _runtime.SetOsReducedMotion(!Win32OverlayInterop.IsSystemClientAreaAnimationEnabled());
+        // Do not force Reduced Motion from Windows 11's SPI_GETCLIENTAREAANIMATION flag:
+        // Windows 11 Energy Saver, Performance Options, and RDP flip that shell-chrome flag to 0,
+        // which silently stripped animations/shaders across all 11 styles and locked out the user toggle.
+        // Users control Reduced Motion directly in LyricPulse Settings or the system tray.
 
         var overlayPlatform = _services.GetRequiredService<IOverlayWindowPlatform>();
         var trayIconFactory = _services.GetRequiredService<TrayIconFactory>();
@@ -124,6 +127,7 @@ public sealed class App : Application, IDisposable
             overlayPlatform,
             CreateOverlayCanvas);
         _overlayCoordinator.SystemSettingsChanged += OnWindowsSystemSettingsChanged;
+        _overlayCoordinator.DisplaysChanged += OnCoordinatorDisplaysChanged;
 
         _hiddenAnchorWindow = CreateHiddenAnchorWindow();
         _hiddenAnchorWindow.Show();
@@ -211,7 +215,17 @@ public sealed class App : Application, IDisposable
     {
         if (_stageWindow?.TryGetPlatformHandle() is { HandleDescriptor: "HWND", Handle: not 0 } platformHandle)
         {
-            Win32OverlayInterop.ApplyStageWindowDarkChrome(platformHandle.Handle);
+            var isFullscreenOrMaximized = _stageWindow.WindowState is WindowState.Maximized or WindowState.FullScreen;
+            Win32OverlayInterop.ApplyStageWindowDarkChrome(platformHandle.Handle, isFullscreenOrMaximized);
+        }
+    }
+
+    private void ApplyObsChromeIfHandleReady()
+    {
+        if (_obsWindow?.TryGetPlatformHandle() is { HandleDescriptor: "HWND", Handle: not 0 } platformHandle)
+        {
+            var isFullscreenOrMaximized = _obsWindow.WindowState is WindowState.Maximized or WindowState.FullScreen;
+            Win32OverlayInterop.ApplyStageWindowDarkChrome(platformHandle.Handle, isFullscreenOrMaximized);
         }
     }
 
@@ -260,8 +274,18 @@ public sealed class App : Application, IDisposable
                     var telemetry = _services.GetRequiredService<FrameBudgetTelemetry>();
                     var rendererFactory = _services.GetRequiredService<ILyricSceneRendererFactory>();
                     _obsWindow = new ObsBroadcastWindow(_stageViewModel, fonts, shaders, telemetry, rendererFactory);
+                    _obsWindow.Opened += (_, _) => ApplyObsChromeIfHandleReady();
+                    _obsWindow.Activated += (_, _) => ApplyObsChromeIfHandleReady();
+                    _obsWindow.PropertyChanged += (_, args) =>
+                    {
+                        if (args.Property == Window.WindowStateProperty)
+                        {
+                            ApplyObsChromeIfHandleReady();
+                        }
+                    };
                     _obsWindow.Closed += (_, _) => _obsWindow = null;
                     _obsWindow.Show();
+                    ApplyObsChromeIfHandleReady();
                 }
                 else
                 {
@@ -388,7 +412,8 @@ public sealed class App : Application, IDisposable
                     allowDesktopEdgeGlow: snapshot.Settings.EdgeGlowDesktopEnabled,
                     renderDesktopLyrics: snapshot.Settings.DesktopOverlayEnabled && snapshot.Settings.LyricsVisible);
             },
-            ownsRenderer: true);
+            ownsRenderer: true,
+            allowCpuShaders: true);
     }
 
     private void OnRuntimeStateChanged(object? sender, OverlayPlaybackSnapshot snapshot)
@@ -446,8 +471,17 @@ public sealed class App : Application, IDisposable
             return;
         }
 
-        _runtime?.SetOsReducedMotion(!Win32OverlayInterop.IsSystemClientAreaAnimationEnabled());
         _trayController?.RefreshThemeIcon();
+    }
+
+    private void OnCoordinatorDisplaysChanged(object? sender, EventArgs e)
+    {
+        if (_disposed || _overlayCoordinator is null || _stageViewModel is null)
+        {
+            return;
+        }
+
+        _stageViewModel.UpdateDisplays(MapMonitorDisplays(_overlayCoordinator.EnumerateCurrentMonitors()));
     }
 
     private void OnFullscreenStateChanged(object? sender, bool isFullscreen)
@@ -649,6 +683,7 @@ public sealed class App : Application, IDisposable
         if (_overlayCoordinator is not null)
         {
             _overlayCoordinator.SystemSettingsChanged -= OnWindowsSystemSettingsChanged;
+            _overlayCoordinator.DisplaysChanged -= OnCoordinatorDisplaysChanged;
             _overlayCoordinator.Dispose();
             _overlayCoordinator = null;
         }

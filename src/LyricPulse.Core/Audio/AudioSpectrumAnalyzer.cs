@@ -40,9 +40,12 @@ public sealed class AudioSpectrumAnalyzer
     private bool _hasCachedMetrics;
     private AudioFrameMetrics? _cachedMetrics;
 
+    public const int MaxSupportedSampleRateHz = 384_000;
+    public const int MaxSupportedChannels = 64;
+
     public AudioSpectrumAnalyzer(int sampleRateHz = 48_000)
     {
-        _sampleRateHz = Math.Clamp(sampleRateHz, 8_000, 192_000);
+        _sampleRateHz = Math.Clamp(sampleRateHz, 8_000, MaxSupportedSampleRateHz);
         _lastComputeTicks = Stopwatch.GetTimestamp();
     }
 
@@ -59,14 +62,34 @@ public sealed class AudioSpectrumAnalyzer
         {
             lock (_sync)
             {
-                _sampleRateHz = Math.Clamp(value, 8_000, 192_000);
+                _sampleRateHz = Math.Clamp(value, 8_000, MaxSupportedSampleRateHz);
             }
+        }
+    }
+
+    public void PushSilenceFrames(int frameCount)
+    {
+        if (frameCount <= 0)
+        {
+            return;
+        }
+
+        var count = Math.Min(frameCount, FftSize);
+        lock (_sync)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                _pcmRing[_ringWriteIdx] = 0f;
+                _ringWriteIdx = (_ringWriteIdx + 1) & (FftSize - 1);
+            }
+
+            _hasCachedMetrics = false;
         }
     }
 
     public void PushInterleavedFloatSamples(ReadOnlySpan<float> interleaved, int channels)
     {
-        if (interleaved.IsEmpty || channels <= 0)
+        if (interleaved.IsEmpty || channels <= 0 || channels > MaxSupportedChannels)
         {
             return;
         }
@@ -116,7 +139,7 @@ public sealed class AudioSpectrumAnalyzer
 
     public void PushInterleavedInt16Samples(ReadOnlySpan<short> interleaved, int channels)
     {
-        if (interleaved.IsEmpty || channels <= 0)
+        if (interleaved.IsEmpty || channels <= 0 || channels > MaxSupportedChannels)
         {
             return;
         }
@@ -139,6 +162,110 @@ public sealed class AudioSpectrumAnalyzer
                 for (var c = 0; c < channels; c++)
                 {
                     sum += interleaved[baseIdx + c] * Inv32768;
+                }
+
+                var mono = Math.Clamp(sum * invChannels, -1f, 1f);
+                var abs = MathF.Abs(mono);
+                if (abs > maxAbs)
+                {
+                    maxAbs = abs;
+                }
+
+                _pcmRing[_ringWriteIdx] = mono;
+                _ringWriteIdx = (_ringWriteIdx + 1) & (FftSize - 1);
+            }
+
+            if (maxAbs > 0.0008f)
+            {
+                _lastNonSilentTicks = Stopwatch.GetTimestamp();
+            }
+
+            _hasCachedMetrics = false;
+        }
+    }
+
+    public void PushInterleavedInt32Samples(ReadOnlySpan<int> interleaved, int channels)
+    {
+        if (interleaved.IsEmpty || channels <= 0 || channels > MaxSupportedChannels)
+        {
+            return;
+        }
+
+        var frameCount = interleaved.Length / channels;
+        if (frameCount <= 0)
+        {
+            return;
+        }
+
+        const float Inv2147483648 = 1f / 2147483648f;
+        var maxAbs = 0f;
+        lock (_sync)
+        {
+            var invChannels = 1f / channels;
+            for (var f = 0; f < frameCount; f++)
+            {
+                var baseIdx = f * channels;
+                var sum = 0f;
+                for (var c = 0; c < channels; c++)
+                {
+                    sum += interleaved[baseIdx + c] * Inv2147483648;
+                }
+
+                var mono = Math.Clamp(sum * invChannels, -1f, 1f);
+                var abs = MathF.Abs(mono);
+                if (abs > maxAbs)
+                {
+                    maxAbs = abs;
+                }
+
+                _pcmRing[_ringWriteIdx] = mono;
+                _ringWriteIdx = (_ringWriteIdx + 1) & (FftSize - 1);
+            }
+
+            if (maxAbs > 0.0008f)
+            {
+                _lastNonSilentTicks = Stopwatch.GetTimestamp();
+            }
+
+            _hasCachedMetrics = false;
+        }
+    }
+
+    public void PushInterleavedInt24Samples(ReadOnlySpan<byte> interleavedBytes, int channels)
+    {
+        if (interleavedBytes.IsEmpty || channels <= 0 || channels > MaxSupportedChannels)
+        {
+            return;
+        }
+
+        var bytesPerFrame = channels * 3;
+        var frameCount = interleavedBytes.Length / bytesPerFrame;
+        if (frameCount <= 0)
+        {
+            return;
+        }
+
+        const float Inv8388608 = 1f / 8388608f;
+        var maxAbs = 0f;
+        lock (_sync)
+        {
+            var invChannels = 1f / channels;
+            for (var f = 0; f < frameCount; f++)
+            {
+                var frameOffset = f * bytesPerFrame;
+                var sum = 0f;
+                for (var c = 0; c < channels; c++)
+                {
+                    var sampleOffset = frameOffset + (c * 3);
+                    var raw24 = interleavedBytes[sampleOffset]
+                                | (interleavedBytes[sampleOffset + 1] << 8)
+                                | (interleavedBytes[sampleOffset + 2] << 16);
+                    if ((raw24 & 0x0080_0000) != 0)
+                    {
+                        raw24 |= unchecked((int)0xFF00_0000);
+                    }
+
+                    sum += raw24 * Inv8388608;
                 }
 
                 var mono = Math.Clamp(sum * invChannels, -1f, 1f);

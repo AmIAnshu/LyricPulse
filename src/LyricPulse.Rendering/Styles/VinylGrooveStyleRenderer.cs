@@ -39,7 +39,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
     private readonly SKPath _cardClipPath = new();
     private readonly SKPath _tracePath = new();
     private readonly SKPath _starPath = new();
-    private readonly SKImageFilter _backdropLightBlur = SKImageFilter.CreateBlur(11f, 11f);
+    private readonly SKImageFilter _backdropLightBlur = SKImageFilter.CreateBlur(11f, 11f, SKShaderTileMode.Clamp);
     private readonly SKImageFilter _cardShadowBlur = SKImageFilter.CreateBlur(22f, 22f);
     private readonly SKImageFilter _moteBlur = SKImageFilter.CreateBlur(4.5f, 4.5f);
     private readonly SKImageFilter _orbBadgeShadow = SKImageFilter.CreateBlur(5.5f, 5.5f);
@@ -661,7 +661,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
             }
 
             // 2. 18 deterministic 3D depth-parallax floating bokeh light motes
-            var focal = PerspectiveFocalLength * Math.Max(packet.RenderScaling, 1f);
+            var focal = PerspectiveFocalLength;
             var yawDeg = _cameraYawDeg.Value * 1.15f;
             var pitchDeg = RestingPitchDegrees + (_smoothedBass * 1.8f);
             for (var i = 0; i < SpatialMotes.Length; i++)
@@ -754,6 +754,24 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
         var cardYaw = use3DCard ? 4.2f + (MathF.Cos(t * 0.52f) * 2.2f) + (_cameraYawDeg.Value * 0.24f) : 0f;
         var cardRoll = use3DCard ? MathF.Sin(t * 0.42f) * 0.85f : 0f;
 
+        // 1. Soft elevation shadow behind cover card (drawn under affine CTM so Skia Ganesh blur never clips on Win11 GPU)
+        var shadowOffX = use3DCard ? -cardYaw * 0.75f : 0f;
+        var shadowRect = new SKRect(
+            drawRect.Left - 6f + shadowOffX,
+            drawRect.Top + 9f,
+            drawRect.Right + 6f + shadowOffX,
+            drawRect.Bottom + 18f);
+        _glowPaint.Color = SKColors.Black.WithAlpha(148);
+        _glowPaint.ImageFilter = _cardShadowBlur;
+        try
+        {
+            canvas.DrawRoundRect(shadowRect, radius + 4f, radius + 4f, _glowPaint);
+        }
+        finally
+        {
+            _glowPaint.ImageFilter = null;
+        }
+
         var cardSave = canvas.Save();
         try
         {
@@ -763,28 +781,10 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
                     cardPitch,
                     cardYaw,
                     cardRoll,
-                    PerspectiveFocalLength * Math.Max(packet.RenderScaling, 1f),
+                    PerspectiveFocalLength,
                     drawRect.MidX,
                     drawRect.MidY);
                 canvas.Concat(in cardMatrix);
-            }
-
-            // 1. Soft elevation shadow behind cover card (tracks 3D tilt angle)
-            var shadowOffX = use3DCard ? -cardYaw * 0.75f : 0f;
-            var shadowRect = new SKRect(
-                drawRect.Left - 6f + shadowOffX,
-                drawRect.Top + 9f,
-                drawRect.Right + 6f + shadowOffX,
-                drawRect.Bottom + 18f);
-            _glowPaint.Color = SKColors.Black.WithAlpha(148);
-            _glowPaint.ImageFilter = _cardShadowBlur;
-            try
-            {
-                canvas.DrawRoundRect(shadowRect, radius + 4f, radius + 4f, _glowPaint);
-            }
-            finally
-            {
-                _glowPaint.ImageFilter = null;
             }
 
             // 1.5 Extruded 3D Frosted Glass Slab Side-Edge (visible thickness behind tilted cover)
@@ -948,7 +948,8 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
         var side = MathF.Min(cardRect.Width, cardRect.Height);
         var cx = cardRect.MidX;
         var cy = cardRect.MidY;
-        var focal = PerspectiveFocalLength * Math.Max(renderScaling, 1f);
+        var focal = PerspectiveFocalLength;
+        _ = renderScaling;
 
         for (var ringIdx = 0; ringIdx < 2; ringIdx++)
         {
@@ -958,10 +959,10 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
             var yaw = ringIdx == 0 ? -18f + (MathF.Cos(t * 0.32f) * 10f) : 24f + (MathF.Sin(t * 0.28f) * 10f);
             var roll = (ringIdx == 0 ? 18f : -22f) + (t * (ringIdx == 0 ? 12f : -9f));
 
+            var mat = KineticWallStyleRenderer.Create3DPerspectiveMatrix(pitch, yaw, roll, focal, cx, cy);
             var save = canvas.Save();
             try
             {
-                var mat = KineticWallStyleRenderer.Create3DPerspectiveMatrix(pitch, yaw, roll, focal, cx, cy);
                 canvas.Concat(in mat);
 
                 var ringRect = new SKRect(cx - rX, cy - rY, cx + rX, cy + rY);
@@ -981,25 +982,29 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
                 {
                     _strokePaint.Shader = null;
                 }
+            }
+            finally
+            {
+                canvas.RestoreToCount(save);
+            }
 
-                // Orbiting luminous specular bead riding the tilted 3D glass ring
-                var beadAngle = (t * (ringIdx == 0 ? 0.85f : -0.62f)) + (ringIdx * 2.4f);
-                var bx = cx + (MathF.Cos(beadAngle) * rX);
-                var by = cy + (MathF.Sin(beadAngle) * rY);
+            // Orbiting luminous specular bead projected to 2D affine space so _moteBlur never runs under steep projective CTM
+            var beadAngle = (t * (ringIdx == 0 ? 0.85f : -0.62f)) + (ringIdx * 2.4f);
+            var bx = cx + (MathF.Cos(beadAngle) * rX);
+            var by = cy + (MathF.Sin(beadAngle) * rY);
+            var projectedBead = mat.MapPoint(bx, by);
+            if (float.IsFinite(projectedBead.X) && float.IsFinite(projectedBead.Y))
+            {
                 _glowPaint.Color = SKColors.White.WithAlpha((byte)Math.Clamp((int)(145 + (_smoothedBeat * 85)), 120, 240));
                 _glowPaint.ImageFilter = _moteBlur;
                 try
                 {
-                    canvas.DrawCircle(bx, by, 2.8f + (_smoothedBeat * 1.4f), _glowPaint);
+                    canvas.DrawCircle(projectedBead.X, projectedBead.Y, 2.8f + (_smoothedBeat * 1.4f), _glowPaint);
                 }
                 finally
                 {
                     _glowPaint.ImageFilter = null;
                 }
-            }
-            finally
-            {
-                canvas.RestoreToCount(save);
             }
         }
     }
@@ -1160,7 +1165,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
         var pitchDeg = packet.ReducedMotion ? 0f : RestingPitchDegrees + (_smoothedBass * 2.2f);
         var yawDeg = packet.ReducedMotion ? 0f : _cameraYawDeg.Value;
         var rollDeg = packet.ReducedMotion ? 0f : MathF.Sin(t * 0.52f) * 1.15f;
-        var focal = PerspectiveFocalLength * Math.Max(packet.RenderScaling, 1f);
+        var focal = PerspectiveFocalLength;
         var rowHeight = fontSize * 1.30f;
         var scrollY = packet.ReducedMotion ? 0f : _lineScrollOffsetY.Value;
         var startRowY = (centerY + scrollY) - ((_rowBuckets.Count - 1) * rowHeight * 0.5f);
@@ -1869,7 +1874,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
         var lineGap = contextSize * 0.42f;
         var pitchDeg = packet.ReducedMotion ? 0f : RestingPitchDegrees;
         var yawDeg = packet.ReducedMotion ? 0f : _cameraYawDeg.Value;
-        var focal = PerspectiveFocalLength * Math.Max(packet.RenderScaling, 1f);
+        var focal = PerspectiveFocalLength;
         var pivotX = leftX + (colWidth * 0.25f);
         var tintedWhite = StyleLayoutHelper.BlendSrgb(theme.Tertiary, new RgbColor(248, 250, 252), 0.78f);
 
@@ -2114,7 +2119,14 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
         font.GetFontMetrics(out var metrics);
         var baselineOffset = -((metrics.Ascent + metrics.Descent) * 0.5f);
 
-        var layerSave = dofLayerPaint is not null ? context.Canvas.SaveLayer(dofLayerPaint) : -1;
+        var halfRowH = MathF.Max(14f, font.Size * finalScale * 1.15f);
+        var rowBounds = new SKRect(
+            pos.X - 18f,
+            pos.Y - halfRowH,
+            pos.X + (measured * finalScale) + 28f,
+            pos.Y + halfRowH);
+
+        var layerSave = dofLayerPaint is not null ? context.Canvas.SaveLayer(rowBounds, dofLayerPaint) : -1;
         var save = context.Canvas.Save();
         try
         {

@@ -197,14 +197,26 @@ public static class HotkeyGestureParser
             case "DOWN":
                 vk = 0x28; displayKey = "Down"; return true;
             case "COMMA":
+            case "OEMCOMMA":
                 vk = 0xBC; displayKey = ","; return true;
             case "PERIOD":
+            case "OEMPERIOD":
                 vk = 0xBE; displayKey = "."; return true;
             case "MINUS":
+            case "OEMMINUS":
                 vk = 0xBD; displayKey = "-"; return true;
             case "PLUS":
             case "OEMPLUS":
                 vk = 0xBB; displayKey = "+"; return true;
+            case "OEMSEMICOLON":
+            case "OEM1":
+                vk = 0xBA; displayKey = ";"; return true;
+            case "OEMQUESTION":
+            case "OEM2":
+                vk = 0xBF; displayKey = "/"; return true;
+            case "OEMPIPE":
+            case "OEM5":
+                vk = 0xDC; displayKey = "\\"; return true;
             default:
                 vk = 0;
                 displayKey = null;

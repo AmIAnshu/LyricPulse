@@ -22,10 +22,27 @@ public sealed class OffscreenSurfacePool : IDisposable
 
     private readonly PooledSlot[] _slots = new PooledSlot[3];
     private nint _lastGrContextHandle;
+    private bool _gpuOffscreenUnsupported;
     private int _purgeCount;
     private bool _disposed;
 
     public int PurgeCount => _purgeCount;
+
+    internal bool HasGpuSurfaces
+    {
+        get
+        {
+            for (var i = 0; i < _slots.Length; i++)
+            {
+                if (_slots[i].Surface is not null && _slots[i].IsGpuSurface)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 
     public static int ComputeBucketSizePx(int requiredPx)
     {
@@ -49,6 +66,7 @@ public sealed class OffscreenSurfacePool : IDisposable
         {
             ReleaseAllSurfaces();
             _lastGrContextHandle = isAbandoned ? 0 : currentHandle;
+            _gpuOffscreenUnsupported = false;
             _purgeCount++;
             return true;
         }
@@ -57,7 +75,7 @@ public sealed class OffscreenSurfacePool : IDisposable
     }
 
     /// <summary>
-    /// Rents (or lazily allocates) a 64px-bucketed premultiplied BGRA8888 <see cref="SKSurface"/>
+    /// Rents (or lazily allocates) a 64px-bucketed premultiplied <see cref="SKSurface"/>
     /// sized in physical pixels for the requested slot. Caller must NOT dispose the returned surface.
     /// </summary>
     public SKSurface RentSurface(
@@ -71,9 +89,11 @@ public sealed class OffscreenSurfacePool : IDisposable
         var index = (int)slotKind;
         var bucketW = ComputeBucketSizePx(requiredWidthPx);
         var bucketH = ComputeBucketSizePx(requiredHeightPx);
+        var wantsGpu = grContext is not null && !grContext.IsAbandoned && !_gpuOffscreenUnsupported;
         ref var slot = ref _slots[index];
 
         var canReuse = slot.Surface is not null &&
+                       slot.IsGpuSurface == wantsGpu &&
                        slot.WidthPx >= requiredWidthPx &&
                        slot.HeightPx >= requiredHeightPx &&
                        slot.WidthPx <= bucketW + MaxOversizeSlackPx &&
@@ -86,17 +106,38 @@ public sealed class OffscreenSurfacePool : IDisposable
 
         slot.Dispose();
 
-        var info = new SKImageInfo(bucketW, bucketH, SKColorType.Bgra8888, SKAlphaType.Premul);
-        var surface = grContext is not null && !grContext.IsAbandoned
-            ? SKSurface.Create(grContext, budgeted: true, info) ?? SKSurface.Create(info)
-            : SKSurface.Create(info);
+        var bgraInfo = new SKImageInfo(bucketW, bucketH, SKColorType.Bgra8888, SKAlphaType.Premul);
+        SKSurface? surface = null;
+        var isGpuSurface = false;
+        if (wantsGpu)
+        {
+            surface = SKSurface.Create(grContext!, budgeted: true, bgraInfo);
+            if (surface is null)
+            {
+                // WGL and strict GLES drivers on Windows 11 often require RGBA8888 FBO render targets.
+                var rgbaInfo = new SKImageInfo(bucketW, bucketH, SKColorType.Rgba8888, SKAlphaType.Premul);
+                surface = SKSurface.Create(grContext!, budgeted: true, rgbaInfo);
+            }
+
+            if (surface is not null)
+            {
+                isGpuSurface = true;
+            }
+            else
+            {
+                // Remember per-context GPU offscreen failure so we reuse CPU surfaces instead of thrashing every frame.
+                _gpuOffscreenUnsupported = true;
+            }
+        }
+
+        surface ??= SKSurface.Create(bgraInfo);
 
         if (surface is null)
         {
             throw new InvalidOperationException($"Failed to allocate offscreen SKSurface ({bucketW}x{bucketH}).");
         }
 
-        slot = new PooledSlot(surface, bucketW, bucketH);
+        slot = new PooledSlot(surface, bucketW, bucketH, isGpuSurface);
         return surface;
     }
 
@@ -105,6 +146,8 @@ public sealed class OffscreenSurfacePool : IDisposable
         var slot = _slots[(int)slotKind];
         return (slot.WidthPx, slot.HeightPx);
     }
+
+    internal bool IsSlotGpuBacked(OffscreenSurfaceSlot slotKind) => _slots[(int)slotKind].IsGpuSurface;
 
     public void ReleaseAllSurfaces()
     {
@@ -125,11 +168,12 @@ public sealed class OffscreenSurfacePool : IDisposable
         ReleaseAllSurfaces();
     }
 
-    private struct PooledSlot(SKSurface? surface, int widthPx, int heightPx) : IDisposable
+    private struct PooledSlot(SKSurface? surface, int widthPx, int heightPx, bool isGpuSurface) : IDisposable
     {
         public SKSurface? Surface = surface;
         public int WidthPx = widthPx;
         public int HeightPx = heightPx;
+        public bool IsGpuSurface = isGpuSurface;
 
         public void Dispose()
         {
@@ -137,6 +181,7 @@ public sealed class OffscreenSurfacePool : IDisposable
             Surface = null;
             WidthPx = 0;
             HeightPx = 0;
+            IsGpuSurface = false;
         }
     }
 }

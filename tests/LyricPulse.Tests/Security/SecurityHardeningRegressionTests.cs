@@ -307,8 +307,17 @@ public sealed class SecurityHardeningRegressionTests
     [Fact]
     public void Win32Native_RestrictsDllImportSearchPath_ToSystem32()
     {
-        var pinvokeMethods = typeof(Win32Native)
-            .GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+        var productAssemblies = new[]
+        {
+            typeof(Win32Native).Assembly,
+            typeof(AppSettings).Assembly,
+            typeof(LyricPulse.Rendering.RenderingModule).Assembly,
+            typeof(LyricPulse.UI.ViewModels.StageViewModel).Assembly
+        };
+
+        var pinvokeMethods = productAssemblies
+            .SelectMany(static asm => asm.GetTypes())
+            .SelectMany(static t => t.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             .Where(static m => m.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>() is not null ||
                                (m.Attributes & MethodAttributes.PinvokeImpl) != 0)
             .ToList();
@@ -317,7 +326,7 @@ public sealed class SecurityHardeningRegressionTests
         foreach (var method in pinvokeMethods)
         {
             var attr = method.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>();
-            attr.Should().NotBeNull($"Win32Native.{method.Name} must restrict DLL search path to System32");
+            attr.Should().NotBeNull($"{method.DeclaringType?.FullName}.{method.Name} must restrict DLL search path to System32");
             attr!.Paths.Should().Be(DllImportSearchPath.System32);
         }
     }

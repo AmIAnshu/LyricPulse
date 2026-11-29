@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using LyricPulse.Core.Audio;
 using LyricPulse.Core.Lyrics;
 using LyricPulse.Core.Models;
 using LyricPulse.Core.Runtime;
@@ -40,6 +41,7 @@ public sealed class StageCardCanvasHost : ContentControl, IDisposable
         AvaloniaProperty.Register<StageCardCanvasHost, bool>(nameof(BottomFadeToBlack), false);
 
     private static LyricsDocument? s_fallbackDemoDoc;
+    private static WordVisualMatch? s_fallbackDemoMoodVisual;
     private static readonly Lock s_demoLock = new();
 
     private readonly OverlayRuntimeController _runtime;
@@ -68,7 +70,8 @@ public sealed class StageCardCanvasHost : ContentControl, IDisposable
             telemetry,
             renderer,
             packetFactory: BuildPacket,
-            ownsRenderer: true);
+            ownsRenderer: true,
+            allowCpuShaders: true);
 
         Content = _canvas;
         IsHitTestVisible = false;
@@ -180,6 +183,14 @@ public sealed class StageCardCanvasHost : ContentControl, IDisposable
             var demoDoc = GetFallbackDemoDocument();
             var phaseSec = (timeSec + PreviewPhaseSeconds) % DemoSongProvider.LoopDuration.TotalSeconds;
             var demoPos = TimeSpan.FromSeconds(phaseSec);
+            var audioMetrics = snap.EffectiveAudioMetrics.IsLiveAudioActive
+                ? snap.EffectiveAudioMetrics
+                : snap.IsEffectiveReducedMotion
+                    ? AudioFrameMetrics.Silent
+                    : AudioSpectrumAnalyzer.ComputeSyntheticPulse(
+                        timeSec + PreviewPhaseSeconds,
+                        isPlaying: true,
+                        snap.Settings.PartyEnergyLevel);
             snap = snap with
             {
                 Track = demoDoc.Track,
@@ -193,6 +204,8 @@ public sealed class StageCardCanvasHost : ContentControl, IDisposable
                     ? DemoSongProvider.DemoPalette
                     : snap.ActivePalette,
                 IsPlaying = true,
+                TrackMoodVisual = snap.TrackMoodVisual ?? s_fallbackDemoMoodVisual,
+                AudioMetrics = audioMetrics,
                 Settings = snap.Settings with { LyricsVisible = true }
             };
         }
@@ -241,6 +254,7 @@ public sealed class StageCardCanvasHost : ContentControl, IDisposable
             using var matcher = new Core.Visuals.GloveSemanticVisualMatcher();
             matcher.InitializeAsync().GetAwaiter().GetResult();
             s_fallbackDemoDoc = matcher.AnnotateDocument(doc, VisualPreference.Balanced);
+            s_fallbackDemoMoodVisual = matcher.InferTrackMoodVisual(doc.Track, s_fallbackDemoDoc, VisualPreference.Balanced);
             return s_fallbackDemoDoc;
         }
     }

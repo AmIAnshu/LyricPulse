@@ -121,9 +121,28 @@ public sealed class MonotonicPlaybackClock
             return new ClockUpdateResult(ClockUpdateKind.PausedFreeze, currentEst, frozen);
         }
 
-        // Transition Paused -> Playing or still Paused with new position.
+        // Transition Paused -> Playing or still Paused.
         if (!current.IsPlaying)
         {
+            var unchangedStaleSample =
+                reportedPosition == current.LastReportedPosition &&
+                timelineLastUpdatedUtc == current.LastTimelineUpdatedUtc;
+
+            if (!isPlaying && unchangedStaleSample)
+            {
+                // Preserve exact frozen pause position across periodic GSMTC polls (never snap back to stale 00:00).
+                return new ClockUpdateResult(ClockUpdateKind.IgnoredJitter, currentEst, currentEst);
+            }
+
+            if (isPlaying && unchangedStaleSample)
+            {
+                // Resume from frozen position until the media player pushes an updated post-resume timeline sample
+                // (prevents extrapolating straight through the paused duration on Spotify/browser resume).
+                var resumed = ClampPosition(current.BasePosition, safeStart, safeEnd);
+                WriteAnchor(trackKey, resumed, nowTicks, rate, safeStart, safeEnd, isPlaying: true, TimeSpan.Zero, reportedPosition, timelineLastUpdatedUtc);
+                return new ClockUpdateResult(ClockUpdateKind.HardSnap, currentEst, resumed);
+            }
+
             WriteAnchor(trackKey, reportedNow, nowTicks, rate, safeStart, safeEnd, isPlaying, TimeSpan.Zero, reportedPosition, timelineLastUpdatedUtc);
             return new ClockUpdateResult(ClockUpdateKind.HardSnap, currentEst, reportedNow);
         }

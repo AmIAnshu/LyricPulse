@@ -213,6 +213,7 @@ public sealed class VisualStackStyleRenderer : IKineticStyleRenderer
             packet.ScrimIntensity,
             packet.HighContrastScrim);
 
+        var allowCpuShaders = context.AllowCpuShaders || AllowCpuShadersForTesting;
         var shouldBlur = !context.Shaders.ShouldBypassMotionBlur(
             context.IsGpuBackend,
             packet.ReducedMotion,
@@ -220,7 +221,7 @@ public sealed class VisualStackStyleRenderer : IKineticStyleRenderer
             VerticalShutterFactor,
             dpi,
             out _,
-            AllowCpuShadersForTesting);
+            allowCpuShaders);
 
         if (!shouldBlur)
         {
@@ -228,8 +229,11 @@ public sealed class VisualStackStyleRenderer : IKineticStyleRenderer
         }
         else
         {
-            var physW = Math.Clamp((int)MathF.Ceiling(destRect.Width * dpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
-            var physH = Math.Clamp((int)MathF.Ceiling(destRect.Height * dpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+            var effectiveDpi = MathF.Max(
+                0.25f,
+                MathF.Min(dpi, OffscreenSurfacePool.MaxSurfaceDimensionPx / MathF.Max(MathF.Max(destRect.Width, destRect.Height), 1f)));
+            var physW = Math.Clamp((int)MathF.Ceiling(destRect.Width * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+            var physH = Math.Clamp((int)MathF.Ceiling(destRect.Height * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
 
             var scratchSurface = context.SurfacePool.RentSurface(OffscreenSurfaceSlot.Scratch, context.GrContext, physW, physH);
             scratchSurface.Canvas.Clear(SKColors.Transparent);
@@ -237,7 +241,7 @@ public sealed class VisualStackStyleRenderer : IKineticStyleRenderer
             var save = scratchSurface.Canvas.Save();
             try
             {
-                scratchSurface.Canvas.Scale(dpi, dpi);
+                scratchSurface.Canvas.Scale(effectiveDpi, effectiveDpi);
                 DrawStackGlyphs(
                     scratchSurface.Canvas,
                     context,
@@ -260,12 +264,12 @@ public sealed class VisualStackStyleRenderer : IKineticStyleRenderer
                 destRect,
                 physW,
                 physH,
-                dpi,
+                effectiveDpi,
                 velocityPxPerSec,
                 VerticalShutterFactor,
                 context.IsGpuBackend,
                 packet.ReducedMotion,
-                AllowCpuShadersForTesting);
+                allowCpuShaders);
         }
 
         _aesthetics.DrawFollowingDot(

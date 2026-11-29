@@ -167,6 +167,7 @@ public sealed class ShaderLibrary : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
+            offscreenSurface.Flush();
             using var snapshot = offscreenSurface.Snapshot(new SKRectI(0, 0, physWidth, physHeight));
             if (snapshot is null)
             {
@@ -180,9 +181,11 @@ public sealed class ShaderLibrary : IDisposable
                 return false;
             }
 
+            // Clamp avoids Windows 11 ANGLE D3D11 Decal border-color lowering bugs;
+            // EllipticalBulge.sksl already clamps inside [0, iSize] and feathers borderMetric >= 0.975 to transparent.
             using var contentShader = snapshot.ToShader(
-                SKShaderTileMode.Decal,
-                SKShaderTileMode.Decal,
+                SKShaderTileMode.Clamp,
+                SKShaderTileMode.Clamp,
                 LinearSampling);
 
             Span<float> centerSpan = stackalloc float[2];
@@ -247,6 +250,7 @@ public sealed class ShaderLibrary : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
+            offscreenSurface.Flush();
             using var snapshot = offscreenSurface.Snapshot(new SKRectI(0, 0, physWidth, physHeight));
             if (snapshot is null)
             {
@@ -260,9 +264,11 @@ public sealed class ShaderLibrary : IDisposable
                 return false;
             }
 
+            // Clamp avoids Windows 11 ANGLE D3D11 Decal border-color lowering bugs;
+            // EllipticalBulge.sksl already clamps inside [0, iSize] and feathers borderMetric >= 0.975 to transparent.
             using var contentShader = snapshot.ToShader(
-                SKShaderTileMode.Decal,
-                SKShaderTileMode.Decal,
+                SKShaderTileMode.Clamp,
+                SKShaderTileMode.Clamp,
                 LinearSampling);
 
             Span<float> velocitySpan = stackalloc float[2];
@@ -270,6 +276,14 @@ public sealed class ShaderLibrary : IDisposable
             velocitySpan[1] = clampedVelocity.Y;
 
             _motionBlurUniforms["iVelocity"] = (ReadOnlySpan<float>)velocitySpan;
+            if (_motionBlurUniforms.Contains("iSize"))
+            {
+                Span<float> sizeSpan = stackalloc float[2];
+                sizeSpan[0] = physWidth;
+                sizeSpan[1] = physHeight;
+                _motionBlurUniforms["iSize"] = (ReadOnlySpan<float>)sizeSpan;
+            }
+
             _motionBlurChildren["content"] = contentShader;
 
             try

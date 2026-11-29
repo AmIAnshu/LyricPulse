@@ -215,9 +215,10 @@ public sealed class FisheyeStyleRenderer : IKineticStyleRenderer
             packet.ScrimIntensity,
             packet.HighContrastScrim);
 
-        var useShaders = (context.ShadersEnabled || AllowCpuShadersForTesting) &&
+        var allowCpuShaders = context.AllowCpuShaders || AllowCpuShadersForTesting;
+        var useShaders = (context.ShadersEnabled || allowCpuShaders) &&
                          !packet.ReducedMotion &&
-                         context.Shaders.AreAllShadersReady;
+                         (context.Shaders.IsBulgeReady || context.Shaders.IsMotionBlurReady);
 
         if (!useShaders)
         {
@@ -238,8 +239,11 @@ public sealed class FisheyeStyleRenderer : IKineticStyleRenderer
         }
         else
         {
-            var physW = Math.Clamp((int)MathF.Ceiling(destRect.Width * dpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
-            var physH = Math.Clamp((int)MathF.Ceiling(destRect.Height * dpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+            var effectiveDpi = MathF.Max(
+                0.25f,
+                MathF.Min(dpi, OffscreenSurfacePool.MaxSurfaceDimensionPx / MathF.Max(MathF.Max(destRect.Width, destRect.Height), 1f)));
+            var physW = Math.Clamp((int)MathF.Ceiling(destRect.Width * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+            var physH = Math.Clamp((int)MathF.Ceiling(destRect.Height * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
 
             var bulgeSurface = context.SurfacePool.RentSurface(OffscreenSurfaceSlot.Bulge, context.GrContext, physW, physH);
             var offCanvas = bulgeSurface.Canvas;
@@ -248,7 +252,7 @@ public sealed class FisheyeStyleRenderer : IKineticStyleRenderer
             var offSave = offCanvas.Save();
             try
             {
-                offCanvas.Scale(dpi, dpi);
+                offCanvas.Scale(effectiveDpi, effectiveDpi);
                 DrawTriadGlyphs(
                     offCanvas,
                     context,
@@ -275,28 +279,28 @@ public sealed class FisheyeStyleRenderer : IKineticStyleRenderer
                     packet.ReducedMotion,
                     velocityPxPerSec,
                     VerticalShutterFactor,
-                    dpi,
+                    effectiveDpi,
                     out _,
-                    AllowCpuShadersForTesting))
+                    allowCpuShaders))
             {
                 var blurSurface = context.SurfacePool.RentSurface(OffscreenSurfaceSlot.MotionBlur, context.GrContext, physW, physH);
                 blurSurface.Canvas.Clear(SKColors.Transparent);
                 var blurSave = blurSurface.Canvas.Save();
                 try
                 {
-                    blurSurface.Canvas.Scale(dpi, dpi);
+                    blurSurface.Canvas.Scale(effectiveDpi, effectiveDpi);
                     context.Shaders.ApplyDirectionalMotionBlur(
                         blurSurface.Canvas,
                         bulgeSurface,
                         new SKRect(0f, 0f, destRect.Width, destRect.Height),
                         physW,
                         physH,
-                        dpi,
+                        effectiveDpi,
                         velocityPxPerSec,
                         VerticalShutterFactor,
                         context.IsGpuBackend,
                         packet.ReducedMotion,
-                        AllowCpuShadersForTesting);
+                        allowCpuShaders);
                 }
                 finally
                 {
@@ -315,12 +319,12 @@ public sealed class FisheyeStyleRenderer : IKineticStyleRenderer
                 destRect,
                 physW,
                 physH,
-                dpi,
+                effectiveDpi,
                 strength,
                 power,
                 context.IsGpuBackend,
                 packet.ReducedMotion,
-                AllowCpuShadersForTesting);
+                allowCpuShaders);
         }
 
         // Following Pulse Dot & optional bilingual sub-line rendered crisply above lens pass

@@ -3,7 +3,12 @@ namespace LyricPulse.App;
 /// <summary>
 /// Immutable CLI launch options parsed from <c>Program.Main(string[] args)</c>.
 /// </summary>
-public sealed record LaunchOptions(bool StartInDemoMode, bool RunSmokeTest)
+public sealed record LaunchOptions(
+    bool StartInDemoMode,
+    bool RunSmokeTest,
+    bool PreferDirectComposition = false,
+    bool PreferWgl = false,
+    bool ForceSoftwareRendering = false)
 {
     public static LaunchOptions Parse(string[]? args)
     {
@@ -14,6 +19,9 @@ public sealed record LaunchOptions(bool StartInDemoMode, bool RunSmokeTest)
 
         var demo = false;
         var smoke = false;
+        var directComp = false;
+        var wgl = false;
+        var software = false;
 
         foreach (var arg in args)
         {
@@ -26,8 +34,25 @@ public sealed record LaunchOptions(bool StartInDemoMode, bool RunSmokeTest)
             {
                 smoke = true;
             }
+            else if (string.Equals(arg, "--direct-comp", StringComparison.OrdinalIgnoreCase))
+            {
+                directComp = true;
+            }
+            else if (string.Equals(arg, "--wgl", StringComparison.OrdinalIgnoreCase))
+            {
+                wgl = true;
+            }
+            else if (string.Equals(arg, "--software", StringComparison.OrdinalIgnoreCase))
+            {
+                software = true;
+            }
         }
 
-        return new LaunchOptions(StartInDemoMode: demo, RunSmokeTest: smoke);
+        return new LaunchOptions(
+            StartInDemoMode: demo,
+            RunSmokeTest: smoke,
+            PreferDirectComposition: directComp,
+            PreferWgl: wgl,
+            ForceSoftwareRendering: software);
     }
 }

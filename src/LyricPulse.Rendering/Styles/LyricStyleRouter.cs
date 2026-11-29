@@ -138,7 +138,9 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             var isNeonRushStage = IsNeonRushStage(in packet);
             var settings = packet.PlaybackSnapshot?.Settings ?? AppSettings.Default;
             var edgeGlowAnimating =
-                (packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas ||
+                (packet.SurfaceMode is StageRenderSurfaceMode.StageCanvas
+                    or StageRenderSurfaceMode.GalleryCard
+                    or StageRenderSurfaceMode.ObsBroadcast ||
                  (packet.SurfaceMode == StageRenderSurfaceMode.DesktopOverlay && packet.AllowDesktopEdgeGlow)) &&
                 settings.EdgeGlowMode != EdgeGlowMode.Off &&
                 settings.EdgeGlowAnimation != EdgeGlowAnimationMode.Still &&
@@ -152,7 +154,10 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
 
             var backdropActive = !isNeonRushStage && _backdrop.Advance(in packet);
             _lastLifecycle = _lifecycle.Advance(in packet);
-            var styleActive = _lastLifecycle.ShouldRenderLyrics && renderer.Advance(in packet, in _lastLifecycle);
+            var vinylStageMode = packet.ShouldDrawStageBackdrop &&
+                                 !isNeonRushStage &&
+                                 renderer is VinylGrooveStyleRenderer;
+            var styleActive = (_lastLifecycle.ShouldRenderLyrics || vinylStageMode) && renderer.Advance(in packet, in _lastLifecycle);
             return backdropActive || _lastLifecycle.IsAnimating || styleActive || edgeGlowAnimating;
         }
     }
@@ -173,7 +178,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             var canvas = context.Canvas;
             var packet = context.Packet;
             var isNeonRushStage = IsNeonRushStage(in packet);
-            if (!packet.ShouldDrawStageBackdrop)
+            if (packet.SurfaceMode == StageRenderSurfaceMode.DesktopOverlay)
             {
                 canvas.Clear(SKColors.Transparent);
             }

@@ -12,11 +12,24 @@ namespace LyricPulse.Core.Settings;
 /// </summary>
 public sealed partial class JsonSettingsStore : ISettingsStore, IDisposable
 {
+    private static readonly int[] MoveRetryDelaysMs = [15, 40, 80];
+
     private readonly string _filePath;
     private readonly SemaphoreSlim _ioLock = new(1, 1);
     private volatile AppSettings _current = AppSettings.Default;
+    private int _disposed;
 
-    public void Dispose() => _ioLock.Dispose();
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0)
+        {
+            if (_ioLock.Wait(250))
+            {
+                _ioLock.Release();
+                _ioLock.Dispose();
+            }
+        }
+    }
 
     public JsonSettingsStore(string? filePath = null)
     {
@@ -115,13 +128,32 @@ public sealed partial class JsonSettingsStore : ISettingsStore, IDisposable
                 await fs.FlushAsync(ct).ConfigureAwait(false);
             }
 
-            File.Move(tempPath, _filePath, overwrite: true);
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(tempPath, _filePath, overwrite: true);
+                    break;
+                }
+                catch (Exception ex) when (attempt < MoveRetryDelaysMs.Length &&
+                                           ex is IOException or UnauthorizedAccessException)
+                {
+                    await Task.Delay(MoveRetryDelaysMs[attempt], ct).ConfigureAwait(false);
+                }
+            }
         }
         finally
         {
-            if (File.Exists(tempPath))
+            try
             {
-                File.Delete(tempPath);
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Best-effort temp cleanup under Defender/indexer file scans.
             }
         }
     }

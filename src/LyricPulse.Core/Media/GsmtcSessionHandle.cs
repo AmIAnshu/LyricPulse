@@ -22,11 +22,39 @@ internal sealed class GsmtcSessionHandle(
 
     public GlobalSystemMediaTransportControlsSession Session { get; } = session;
 
-    public void Attach()
+    public bool Attach()
     {
-        Session.MediaPropertiesChanged += OnMediaPropertiesChanged;
-        Session.PlaybackInfoChanged += OnPlaybackInfoChanged;
-        Session.TimelinePropertiesChanged += OnTimelinePropertiesChanged;
+        try
+        {
+            Session.MediaPropertiesChanged += OnMediaPropertiesChanged;
+            Session.PlaybackInfoChanged += OnPlaybackInfoChanged;
+            Session.TimelinePropertiesChanged += OnTimelinePropertiesChanged;
+            return true;
+        }
+        catch (Exception ex) when (ex is COMException or ObjectDisposedException or InvalidOperationException)
+        {
+            Detach();
+            return false;
+        }
+    }
+
+    public void CopyCachedMetadataFrom(GsmtcSessionHandle previous)
+    {
+        var (title, artist, album) = previous.GetCachedMediaProperties();
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return;
+        }
+
+        lock (_cacheLock)
+        {
+            if (string.IsNullOrWhiteSpace(_cachedTitle))
+            {
+                _cachedTitle = title;
+                _cachedArtist = artist;
+                _cachedAlbum = album;
+            }
+        }
     }
 
     public void Detach()

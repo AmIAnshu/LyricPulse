@@ -149,4 +149,5 @@ public readonly record struct StyleRenderContext(
     LegibilityPipeline Legibility,
     FrameRenderPacket Packet,
     bool IsGpuBackend,
-    bool ShadersEnabled);
+    bool ShadersEnabled,
+    bool AllowCpuShaders = false);

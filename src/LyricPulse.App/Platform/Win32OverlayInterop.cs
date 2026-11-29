@@ -65,12 +65,27 @@ public sealed class Win32OverlayInterop : IOverlayWindowPlatform
             ref excludeFromPeek,
             sizeof(int));
 
-        // Safely ignored on Windows 10 (returns E_INVALIDARG); removes forced 8px corner rounding on Win11.
+        // Safely ignored on Windows 10 (returns E_INVALIDARG); removes forced 8px corner rounding,
+        // 1px accent/gray border, and default Mica/Acrylic backdrop bleed on Windows 11 overlays.
         var doNotRound = Win32Native.DWMWCP_DONOTROUND;
         _ = Win32Native.DwmSetWindowAttribute(
             windowHandle,
             Win32Native.DWMWA_WINDOW_CORNER_PREFERENCE,
             ref doNotRound,
+            sizeof(int));
+
+        var borderNone = Win32Native.DWMWA_COLOR_NONE;
+        _ = Win32Native.DwmSetWindowAttribute(
+            windowHandle,
+            Win32Native.DWMWA_BORDER_COLOR,
+            ref borderNone,
+            sizeof(int));
+
+        var systemBackdropNone = Win32Native.DWMSBT_NONE;
+        _ = Win32Native.DwmSetWindowAttribute(
+            windowHandle,
+            Win32Native.DWMWA_SYSTEMBACKDROP_TYPE,
+            ref systemBackdropNone,
             sizeof(int));
 
         _ = Win32Native.SetWindowPos(
@@ -87,10 +102,11 @@ public sealed class Win32OverlayInterop : IOverlayWindowPlatform
     }
 
     /// <summary>
-    /// Removes Windows 11 active accent blue window border &amp; caption seam (especially visible along the
-    /// very top monitor edge when maximizing an extended-client-area Stage window).
+    /// Applies native Windows 11 dark immersive chrome: removes active accent window border &amp; caption seam,
+    /// disables unwanted system backdrop tint bleed, and uses native rounded corners in windowed mode
+    /// (square edges when maximized or fullscreen). Safely ignored on Windows 10 where unsupported.
     /// </summary>
-    public static void ApplyStageWindowDarkChrome(nint windowHandle)
+    public static void ApplyStageWindowDarkChrome(nint windowHandle, bool isFullscreenOrMaximized = false)
     {
         if (windowHandle == 0 || !OperatingSystem.IsWindows())
         {
@@ -116,6 +132,22 @@ public sealed class Win32OverlayInterop : IOverlayWindowPlatform
             windowHandle,
             Win32Native.DWMWA_CAPTION_COLOR,
             ref blackCaption,
+            sizeof(int));
+
+        var cornerPreference = isFullscreenOrMaximized
+            ? Win32Native.DWMWCP_DONOTROUND
+            : Win32Native.DWMWCP_ROUND;
+        _ = Win32Native.DwmSetWindowAttribute(
+            windowHandle,
+            Win32Native.DWMWA_WINDOW_CORNER_PREFERENCE,
+            ref cornerPreference,
+            sizeof(int));
+
+        var systemBackdropNone = Win32Native.DWMSBT_NONE;
+        _ = Win32Native.DwmSetWindowAttribute(
+            windowHandle,
+            Win32Native.DWMWA_SYSTEMBACKDROP_TYPE,
+            ref systemBackdropNone,
             sizeof(int));
     }
 

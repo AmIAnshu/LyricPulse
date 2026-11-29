@@ -70,7 +70,8 @@ public static class ServiceCollectionExtensions
             sp.GetRequiredService<DemoSongProvider>(),
             sp.GetService<IAlbumColorExtractor>(),
             sp.GetService<IFullscreenDetector>(),
-            sp.GetService<ILogger<OverlayRuntimeController>>()));
+            sp.GetService<ILogger<OverlayRuntimeController>>(),
+            audioSpectrumProvider: sp.GetService<IAudioSpectrumProvider>()));
 
         return services;
     }

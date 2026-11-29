@@ -29,15 +29,19 @@ public sealed class LyricCanvasControl : Control, IDisposable
     private readonly Func<float, float, float, double, float, FrameRenderPacket> _packetFactory;
     private readonly Lock _renderSync = new();
     private readonly bool _ownsRenderer;
+    private readonly bool _allowCpuShaders;
 
     private ILyricSceneRenderer _renderer;
     private TopLevel? _topLevel;
     private bool _isAttached;
     private bool _rafScheduled;
+    private int _rafGeneration;
+    private int _pendingGpuSurfacePurge;
     private bool _hasLastFrameTime;
     private TimeSpan _lastFrameTime;
     private double _lastRenderTimeSeconds;
     private float _lastDeltaSeconds = 1f / 60f;
+    private float _lastRenderScaling;
     private TimeSpan _lastCommittedFrameTime;
     private bool _hasCommittedFrame;
     private int _targetMaxFps;
@@ -53,7 +57,8 @@ public sealed class LyricCanvasControl : Control, IDisposable
         Func<float, float, float, double, float, FrameRenderPacket>? packetFactory = null,
         OffscreenSurfacePool? surfacePool = null,
         LegibilityPipeline? legibility = null,
-        bool ownsRenderer = true)
+        bool ownsRenderer = true,
+        bool allowCpuShaders = false)
     {
         ArgumentNullException.ThrowIfNull(fonts);
         ArgumentNullException.ThrowIfNull(shaders);
@@ -65,6 +70,7 @@ public sealed class LyricCanvasControl : Control, IDisposable
         _telemetry = telemetry;
         _renderer = renderer;
         _ownsRenderer = ownsRenderer;
+        _allowCpuShaders = allowCpuShaders;
         _surfacePool = surfacePool ?? new OffscreenSurfacePool();
         _legibility = legibility ?? new LegibilityPipeline();
         _packetFactory = packetFactory ?? FrameRenderPacket.CreateDefault;
@@ -100,6 +106,7 @@ public sealed class LyricCanvasControl : Control, IDisposable
             }
             else
             {
+                Interlocked.Increment(ref _rafGeneration);
                 _rafScheduled = false;
             }
         }
@@ -160,7 +167,8 @@ public sealed class LyricCanvasControl : Control, IDisposable
             _hasLastFrameTime = false;
             _hasCommittedFrame = false;
             _rafScheduled = true;
-            _topLevel.RequestAnimationFrame(OnAnimationFrame);
+            var gen = Volatile.Read(ref _rafGeneration);
+            _topLevel.RequestAnimationFrame(t => OnAnimationFrame(t, gen));
         }
     }
 
@@ -168,7 +176,18 @@ public sealed class LyricCanvasControl : Control, IDisposable
     {
         lock (_renderSync)
         {
-            if (!_disposed)
+            if (_disposed)
+            {
+                return;
+            }
+
+            // Never invoke native glDeleteTextures / SkSurface.Dispose for GPU-backed surfaces on the UI thread
+            // where ANGLE EGL / WGL has no current context. Defer purge to the compositor render thread instead.
+            if (_surfacePool.HasGpuSurfaces)
+            {
+                Interlocked.Exchange(ref _pendingGpuSurfacePurge, 1);
+            }
+            else
             {
                 _surfacePool.ReleaseAllSurfaces();
             }
@@ -186,6 +205,7 @@ public sealed class LyricCanvasControl : Control, IDisposable
 
             _disposed = true;
             _isAttached = false;
+            Interlocked.Increment(ref _rafGeneration);
             _rafScheduled = false;
             _topLevel = null;
 
@@ -194,7 +214,13 @@ public sealed class LyricCanvasControl : Control, IDisposable
                 disposableRenderer.Dispose();
             }
 
-            _surfacePool.Dispose();
+            // Avoid calling native GL teardown from UI thread if GPU-backed surfaces are still live;
+            // ANGLE/WGL tears down the display context cleanly on window/process shutdown.
+            if (!_surfacePool.HasGpuSurfaces)
+            {
+                _surfacePool.Dispose();
+            }
+
             _legibility.Dispose();
         }
     }
@@ -216,7 +242,8 @@ public sealed class LyricCanvasControl : Control, IDisposable
             if (Volatile.Read(ref _singleFramePending) && _topLevel is not null && !_rafScheduled)
             {
                 _rafScheduled = true;
-                _topLevel.RequestAnimationFrame(OnAnimationFrame);
+                var gen = Volatile.Read(ref _rafGeneration);
+                _topLevel.RequestAnimationFrame(t => OnAnimationFrame(t, gen));
             }
             else
             {
@@ -230,6 +257,7 @@ public sealed class LyricCanvasControl : Control, IDisposable
     {
         base.OnDetachedFromVisualTree(e);
         _isAttached = false;
+        Interlocked.Increment(ref _rafGeneration);
         _rafScheduled = false;
         _topLevel = null;
         ReleaseGpuResources();
@@ -247,6 +275,7 @@ public sealed class LyricCanvasControl : Control, IDisposable
             }
             else
             {
+                Interlocked.Increment(ref _rafGeneration);
                 _rafScheduled = false;
             }
         }
@@ -303,12 +332,19 @@ public sealed class LyricCanvasControl : Control, IDisposable
         }
 
         _rafScheduled = true;
-        _topLevel.RequestAnimationFrame(OnAnimationFrame);
+        var gen = Volatile.Read(ref _rafGeneration);
+        _topLevel.RequestAnimationFrame(t => OnAnimationFrame(t, gen));
     }
 
     [ExcludeFromCodeCoverage]
-    private void OnAnimationFrame(TimeSpan frameTime)
+    private void OnAnimationFrame(TimeSpan frameTime, int generation)
     {
+        if (generation != Volatile.Read(ref _rafGeneration))
+        {
+            // Stale RAF callback invalidated by pause/hide/detach; do not clear _rafScheduled or spawn duplicate loops.
+            return;
+        }
+
         _rafScheduled = false;
         var isSingle = Volatile.Read(ref _singleFramePending);
         if (Volatile.Read(ref _disposed) || (Volatile.Read(ref _isPaused) && !isSingle) || !_isAttached || !IsVisible)
@@ -399,8 +435,20 @@ public sealed class LyricCanvasControl : Control, IDisposable
             var startTimestamp = Stopwatch.GetTimestamp();
             _surfacePool.EnsureContextCurrent(grContext);
 
+            if (Interlocked.Exchange(ref _pendingGpuSurfacePurge, 0) != 0)
+            {
+                _surfacePool.ReleaseAllSurfaces();
+            }
+
+            if (_lastRenderScaling > 0f && MathF.Abs(packet.RenderScaling - _lastRenderScaling) > 0.01f)
+            {
+                _surfacePool.ReleaseAllSurfaces();
+            }
+
+            _lastRenderScaling = packet.RenderScaling;
+
             var isGpuBackend = grContext is not null && !grContext.IsAbandoned;
-            var shadersEnabled = isGpuBackend && !packet.ReducedMotion && _shaders.AreAllShadersReady;
+            var shadersEnabled = (isGpuBackend || _allowCpuShaders) && !packet.ReducedMotion && _shaders.AreAllShadersReady;
 
             var saveCount = canvas.Save();
             try
@@ -416,7 +464,8 @@ public sealed class LyricCanvasControl : Control, IDisposable
                     Legibility: _legibility,
                     Packet: packet,
                     IsGpuBackend: isGpuBackend,
-                    ShadersEnabled: shadersEnabled);
+                    ShadersEnabled: shadersEnabled,
+                    AllowCpuShaders: _allowCpuShaders);
 
                 _renderer.Render(in renderCtx);
             }
@@ -426,7 +475,7 @@ public sealed class LyricCanvasControl : Control, IDisposable
             }
 
             var elapsedMs = Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
-            _telemetry.RecordFrame(elapsedMs, isGpuBackend, packet.ReducedMotion, _shaders.AreAllShadersReady);
+            _telemetry.RecordFrame(elapsedMs, isGpuBackend, packet.ReducedMotion, _shaders.AreAllShadersReady, allowCpuShaders: _allowCpuShaders);
         }
     }
 

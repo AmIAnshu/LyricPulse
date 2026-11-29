@@ -770,6 +770,11 @@ public partial class StageWindow : Window, IDisposable
             Key.OemCloseBrackets => "]",
             Key.OemComma => ",",
             Key.OemPeriod => ".",
+            Key.OemMinus => "-",
+            Key.OemPlus => "+",
+            Key.OemSemicolon => ";",
+            Key.OemQuestion => "/",
+            Key.OemPipe => "\\",
             _ => key.ToString()
         };
         parts.Add(keyName);

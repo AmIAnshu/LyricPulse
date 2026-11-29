@@ -318,7 +318,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
 
         var pitch = packet.ReducedMotion ? 0f : RestingPitchDegrees * 0.55f;
         var yaw = packet.ReducedMotion ? 0f : _cameraYawDeg.Value * 0.38f;
-        var f = PerspectiveFocalLength * Math.Max(packet.RenderScaling, 1f);
+        var f = PerspectiveFocalLength;
         var panX = packet.ReducedMotion ? 0f : _cameraX.Value * 0.35f;
         var panY = packet.ReducedMotion ? 0f : _cameraY.Value * 0.35f;
 
@@ -497,7 +497,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
         var pitchDeg = packet.ReducedMotion ? 0f : RestingPitchDegrees + (_smoothedBass * 2.4f);
         var yawDeg = packet.ReducedMotion ? 0f : _cameraYawDeg.Value;
         var rollDeg = packet.ReducedMotion ? 0f : Math.Clamp((_cameraYawDeg.Value / MaxYawDegrees) * MaxRollDegrees, -MaxRollDegrees, MaxRollDegrees);
-        var focal = PerspectiveFocalLength * Math.Max(packet.RenderScaling, 1f);
+        var focal = PerspectiveFocalLength;
         var camX = packet.ReducedMotion ? 0f : _cameraX.Value;
         var camY = packet.ReducedMotion ? 0f : _cameraY.Value;
 

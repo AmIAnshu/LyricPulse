@@ -20,7 +20,7 @@ public sealed class StageBackdropRenderer : IDisposable
 
     private readonly SKPaint _fillPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private readonly SKPaint _imagePaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
-    private readonly SKImageFilter _backdropLightBlur = SKImageFilter.CreateBlur(11f, 11f);
+    private readonly SKImageFilter _backdropLightBlur = SKImageFilter.CreateBlur(11f, 11f, SKShaderTileMode.Clamp);
     private readonly SKColor[] _linear2Colors = new SKColor[2];
     private readonly float[] _linear2Stops = [0f, 1f];
     private readonly SKColor[] _radialColors = new SKColor[3];
@@ -147,6 +147,7 @@ public sealed class StageBackdropRenderer : IDisposable
         var bass = Math.Clamp(audio.BassEnergy + (audio.BeatPulse * 0.45f), 0f, 1f);
         var totalEnergy = Math.Clamp(packet.SafePartyEnergy + _beatPulse + (bass * 0.28f), 0.5f, 2.0f);
 
+        var allowCpuShaders = context.AllowCpuShaders || AllowCpuShadersForTesting;
         var renderedShader = context.Shaders.DrawAmbientPartyMesh(
             context.Canvas,
             rect,
@@ -156,7 +157,7 @@ public sealed class StageBackdropRenderer : IDisposable
             resolvedPalette,
             isGpuBackend: context.IsGpuBackend,
             reducedMotion: packet.ReducedMotion,
-            allowCpuForTesting: AllowCpuShadersForTesting,
+            allowCpuForTesting: allowCpuShaders,
             bassEnergy: bass,
             bottomFadeToBlack: packet.BottomFadeToBlack);
 
