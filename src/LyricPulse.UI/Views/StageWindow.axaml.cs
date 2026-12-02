@@ -526,10 +526,6 @@ public partial class StageWindow : Window, IDisposable
         else if (e.PropertyName == nameof(StageViewModel.IsGlassStageActive))
         {
             UpdateGlassCoverHoverSlot();
-            if (GlassCoverTransportScrim is not null)
-            {
-                GlassCoverTransportScrim.Opacity = 0.0;
-            }
         }
         else if (e.PropertyName is nameof(StageViewModel.AutoSyncColors)
                  or nameof(StageViewModel.ThemeVariantMode))
@@ -619,22 +615,6 @@ public partial class StageWindow : Window, IDisposable
         if (GlassCoverTransportScrim is not null)
         {
             GlassCoverTransportScrim.CornerRadius = new CornerRadius(radius);
-        }
-    }
-
-    private void OnGlassCoverPointerEntered(object? sender, PointerEventArgs e)
-    {
-        if (GlassCoverTransportScrim is not null)
-        {
-            GlassCoverTransportScrim.Opacity = 1.0;
-        }
-    }
-
-    private void OnGlassCoverPointerExited(object? sender, PointerEventArgs e)
-    {
-        if (GlassCoverTransportScrim is not null)
-        {
-            GlassCoverTransportScrim.Opacity = 0.0;
         }
     }
 

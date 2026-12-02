@@ -42,104 +42,65 @@
     </Style>
     <Style Selector="Button.chip.active:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
     </Style>
 
     <Style Selector="Button.pill-nav">
       <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Foreground" Value="#D6DEE9"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="12,6"/>
-      <Setter Property="CornerRadius" Value="999"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="MinHeight" Value="36"/>
+      <Setter Property="CornerRadius" Value="{StaticResource LpRadiusControl}"/>
+      <Setter Property="FontSize" Value="14"/>
       <Setter Property="FontWeight" Value="Medium"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="RenderTransform" Value="scale(1)"/>
     </Style>
-    <Style Selector="Button.pill-nav:pointerover">
-      <Setter Property="RenderTransform" Value="translateY(-1px) scale(1.03)"/>
-    </Style>
-    <Style Selector="Button.pill-nav:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#2EFFFFFF"/>
-      <Setter Property="BorderBrush" Value="#5CFFFFFF"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
-    </Style>
-    <Style Selector="Button.pill-nav:pressed">
-      <Setter Property="RenderTransform" Value="scale(0.97)"/>
+    <Style Selector="Button.pill-nav:pointerover /template/ ContentPresenter, Button.glass-capsule:pointerover /template/ ContentPresenter, ToggleButton.toolbar-toggle:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileHoverBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderHoverBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
     </Style>
     <Style Selector="Button.pill-nav.active">
       <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
     </Style>
     <Style Selector="Button.pill-nav.active:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
-      <Setter Property="BorderBrush" Value="#B4BCFF"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
     </Style>
 
     <Style Selector="Button.glass-capsule">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="999"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="RenderTransform" Value="scale(1)"/>
-    </Style>
-    <Style Selector="Button.glass-capsule:pointerover">
-      <Setter Property="RenderTransform" Value="translateY(-1px) scale(1.015)"/>
-    </Style>
-    <Style Selector="Button.glass-capsule:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#24FFFFFF"/>
-      <Setter Property="BorderBrush" Value="#48FFFFFF"/>
+      <Setter Property="CornerRadius" Value="{StaticResource LpRadiusControl}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     </Style>
 
-    <Style Selector="ToggleButton.glass-toggle">
-      <Setter Property="Background" Value="#14FFFFFF"/>
-      <Setter Property="Foreground" Value="#DCE3EE"/>
-      <Setter Property="BorderBrush" Value="#24FFFFFF"/>
+    <Style Selector="ToggleButton.toolbar-toggle">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="{StaticResource LpRadiusControl}"/>
       <Setter Property="FontWeight" Value="Medium"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="RenderTransform" Value="scale(1)"/>
     </Style>
-    <Style Selector="ToggleButton.glass-toggle:pointerover">
-      <Setter Property="RenderTransform" Value="translateY(-1px) scale(1.03)"/>
-    </Style>
-    <Style Selector="ToggleButton.glass-toggle:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#2EFFFFFF"/>
-      <Setter Property="BorderBrush" Value="#66FFFFFF"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
-    </Style>
-    <Style Selector="ToggleButton.glass-toggle:checked /template/ ContentPresenter">
+    <Style Selector="ToggleButton.toolbar-toggle:checked /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
     </Style>
 
-    <Style Selector="ToggleButton.glass-icon-toggle">
-      <Setter Property="Background" Value="#12FFFFFF"/>
-      <Setter Property="Foreground" Value="#DCE3EE"/>
-      <Setter Property="BorderBrush" Value="#24FFFFFF"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="RenderTransform" Value="scale(1)"/>
+    <Style Selector="Border.cover-transport">
+      <Setter Property="Opacity" Value="0"/>
     </Style>
-    <Style Selector="ToggleButton.glass-icon-toggle:pointerover">
-      <Setter Property="RenderTransform" Value="translateY(-1px) scale(1.06)"/>
-    </Style>
-    <Style Selector="ToggleButton.glass-icon-toggle:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#2EFFFFFF"/>
-      <Setter Property="BorderBrush" Value="#66FFFFFF"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
-    </Style>
-    <Style Selector="ToggleButton.glass-icon-toggle:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
+    <Style Selector="Border.cover-hover-zone:pointerover > Border.cover-transport, Border.cover-hover-zone:focus-within > Border.cover-transport">
+      <Setter Property="Opacity" Value="1"/>
     </Style>
 
     <Style Selector="Button.glass-circle">
@@ -246,23 +207,16 @@
             <!-- Apple GlassOS Medium Cover Hover Transport Controls -->
             <Canvas IsVisible="{Binding IsGlassStageActive}">
               <Border x:Name="GlassCoverHoverZone"
+                      Classes="cover-hover-zone"
                       Background="#01000000"
                       CornerRadius="20"
-                      ClipToBounds="True"
-                      Cursor="Hand"
-                      PointerEntered="OnGlassCoverPointerEntered"
-                      PointerExited="OnGlassCoverPointerExited">
+                      ClipToBounds="True">
                 <Border x:Name="GlassCoverTransportScrim"
-                        Opacity="0"
+                        Classes="cover-transport"
                         CornerRadius="20"
                         Background="#4C090C14"
                         BorderBrush="#48FFFFFF"
                         BorderThickness="1">
-                  <Border.Transitions>
-                    <Transitions>
-                      <DoubleTransition Property="Opacity" Duration="0:0:0.18"/>
-                    </Transitions>
-                  </Border.Transitions>
                   <Border HorizontalAlignment="Center"
                           VerticalAlignment="Center"
                           Padding="10,8"
@@ -507,22 +461,21 @@
         </Grid.Transitions>
 
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-          <!-- Left Pill: Brand + Size | Font | Screen | Aesthetics | Visualizer -->
+          <!-- Stage controls -->
           <Border Grid.Column="0"
-                  Background="{DynamicResource LpGlassChromeBrush}"
-                  BorderBrush="{DynamicResource LpGlassChromeBorderBrush}"
+                  Background="{DynamicResource LpSurfaceBrush}"
+                  BorderBrush="{DynamicResource LpBorderDefaultBrush}"
                   BorderThickness="1"
-                  BoxShadow="0 10 28 0 #70000000"
-                  CornerRadius="999"
-                  Padding="8,4">
+                  CornerRadius="{StaticResource LpRadiusCard}"
+                  Padding="6,4">
             <StackPanel Orientation="Horizontal" Spacing="2">
               <StackPanel Orientation="Horizontal" Spacing="6" Margin="6,0,8,0" VerticalAlignment="Center">
                 <PathIcon Data="{StaticResource LpIconWaveform}" Width="14" Height="14"
                           Foreground="{DynamicResource LpAccentTextBrush}"/>
-                <TextBlock Text="LyricPulse" FontFamily="{StaticResource LpFontDisplay}" FontWeight="Bold" FontSize="12.5"
-                           VerticalAlignment="Center" Foreground="#F8FAFC"/>
+                <TextBlock Text="LyricPulse" FontWeight="SemiBold" FontSize="14"
+                           VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
               </StackPanel>
-              <Border Width="1" Height="18" Background="#2EFFFFFF" Margin="2,0"/>
+              <Border Width="1" Height="18" Background="{DynamicResource LpBorderDefaultBrush}" Margin="2,0"/>
               <Button Classes="pill-nav" Classes.active="{Binding IsSizeFlyoutOpen}" Content="Size"
                       Command="{Binding ToggleFlyoutCommand}" CommandParameter="{x:Static vm:StageFlyoutKind.Size}"/>
               <Button Classes="pill-nav" Classes.active="{Binding IsFontFlyoutOpen}" Content="Font"
@@ -536,67 +489,65 @@
             </StackPanel>
           </Border>
 
-          <!-- Center Compact Now-Playing Capsule (Mini Album Art + Health + Title + Sync Offset Badge -> opens Diagnostics/Sync Popover) -->
+          <!-- Now playing and media diagnostics -->
           <Border Grid.Column="1"
-                  HorizontalAlignment="Center"
-                  Background="{DynamicResource LpGlassChromeBrush}"
-                  BorderBrush="{DynamicResource LpGlassChromeBorderBrush}"
+                  MaxWidth="290"
+                  Background="{DynamicResource LpSurfaceBrush}"
+                  BorderBrush="{DynamicResource LpBorderDefaultBrush}"
                   BorderThickness="1"
-                  BoxShadow="0 10 28 0 #70000000"
-                  CornerRadius="999"
-                  Padding="5,4">
+                  CornerRadius="{StaticResource LpRadiusCard}"
+                  Padding="4">
             <Button x:Name="DiagnosticsPillBtn"
                     Classes="glass-capsule"
-                    Padding="7,3"
+                    Padding="7,3" MinHeight="36"
                     Command="{Binding ToggleFlyoutCommand}" CommandParameter="{x:Static vm:StageFlyoutKind.Diagnostics}"
-                    ToolTip.Tip="Click for Lyrics Sync Offset &amp; Media Diagnostics">
-              <StackPanel Orientation="Horizontal" Spacing="8">
+                    ToolTip.Tip="Lyrics sync and media diagnostics"
+                    AutomationProperties.HelpText="Open lyrics sync and media diagnostics">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
                 <Border Width="22" Height="22" CornerRadius="6" ClipToBounds="True"
-                        Background="#1E2232" BorderBrush="#34FFFFFF" BorderThickness="1">
+                        Background="{DynamicResource LpSurfaceElevatedBrush}" BorderBrush="{DynamicResource LpBorderDefaultBrush}" BorderThickness="1">
                   <Grid>
                     <Image IsVisible="{Binding HasAlbumArt}"
                            Source="{Binding AlbumArtBitmap}"
                            Stretch="UniformToFill"/>
                     <PathIcon IsVisible="{Binding !HasAlbumArt}"
                               Data="{StaticResource LpIconMusicNote}" Width="12" Height="12"
-                              Foreground="#A5B4FC"/>
+                              Foreground="{DynamicResource LpAccentTextBrush}"/>
                   </Grid>
                 </Border>
-                <Ellipse Width="7" Height="7" VerticalAlignment="Center"
+                <Ellipse Grid.Column="1" Width="7" Height="7" VerticalAlignment="Center"
                          Fill="{Binding MediaHealthDotBrush}"/>
-                <TextBlock Text="{Binding MediaTrackTitle}" MaxWidth="150"
-                           FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                           VerticalAlignment="Center" Foreground="#F8FAFC"/>
-                <TextBlock Text="{Binding AudioStatusLabel}"
-                           FontSize="11" VerticalAlignment="Center" Foreground="#A6B0C3"/>
-                <Border Padding="7,2" CornerRadius="999" Background="#24FFFFFF" BorderBrush="#2EFFFFFF" BorderThickness="1">
+                <TextBlock Grid.Column="2" Text="{Binding MediaTrackTitle}"
+                           FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                <Border Grid.Column="3" Padding="5,2" CornerRadius="{StaticResource LpRadiusBadge}"
+                        IsVisible="{Binding !ShowTroubleshootingPill}"
+                        Background="{DynamicResource LpSurfaceElevatedBrush}" VerticalAlignment="Center">
                   <TextBlock Text="{Binding TimingOffsetDisplay}" FontFamily="{StaticResource LpFontMono}"
-                             FontFeatures="tnum" FontSize="11" FontWeight="SemiBold" Foreground="#F1F5F9"/>
+                             FontFeatures="tnum" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
                 </Border>
-                <Border IsVisible="{Binding ShowTroubleshootingPill}"
-                        Padding="6,2" CornerRadius="999"
-                        Background="{DynamicResource LpWarningSoftBgBrush}">
-                  <TextBlock Text="Fix?" FontSize="10" FontWeight="SemiBold"
-                             Foreground="{DynamicResource LpWarningTextBrush}"/>
+                <Border Grid.Column="3" Padding="5,2" CornerRadius="{StaticResource LpRadiusBadge}"
+                        IsVisible="{Binding ShowTroubleshootingPill}"
+                        Background="{DynamicResource LpWarningSoftBgBrush}" VerticalAlignment="Center">
+                  <TextBlock Text="Check lyrics" FontSize="12" Foreground="{DynamicResource LpWarningTextBrush}"/>
                 </Border>
-              </StackPanel>
+              </Grid>
             </Button>
           </Border>
 
-          <!-- Right Pill: Demo + Desktop Overlay + Settings + Fullscreen F11 -->
+          <!-- Stage actions -->
           <Border Grid.Column="2"
-                  Background="{DynamicResource LpGlassChromeBrush}"
-                  BorderBrush="{DynamicResource LpGlassChromeBorderBrush}"
+                  Background="{DynamicResource LpSurfaceBrush}"
+                  BorderBrush="{DynamicResource LpBorderDefaultBrush}"
                   BorderThickness="1"
-                  BoxShadow="0 10 28 0 #70000000"
-                  CornerRadius="999"
+                  CornerRadius="{StaticResource LpRadiusCard}"
                   Padding="6,4">
             <StackPanel Orientation="Horizontal" Spacing="5">
-              <ToggleButton Classes="glass-toggle" Content="Demo" FontSize="11.5" Padding="11,6" MinHeight="34" CornerRadius="999"
+              <ToggleButton Classes="toolbar-toggle" Content="Demo" FontSize="14" Padding="10,6" MinHeight="36"
                             IsChecked="{Binding IsDemoMode, Mode=OneWay}"
                             Command="{Binding ToggleDemoModeCommand}"
                             ToolTip.Tip="Toggle looping Neon Horizon demo preview"/>
-              <ToggleButton Classes="glass-icon-toggle" Width="36" Height="36" Padding="0" CornerRadius="999"
+              <ToggleButton Classes="toolbar-toggle" Width="36" Height="36" Padding="0"
                             IsChecked="{Binding DesktopOverlayEnabled, Mode=OneWay}"
                             Command="{Binding ToggleDesktopOverlayCommand}"
                             ToolTip.Tip="Toggle transparent click-through desktop overlay"
@@ -604,23 +555,20 @@
                 <PathIcon Data="{StaticResource LpIconEyeRegular}" Width="16" Height="16"/>
               </ToggleButton>
               <ToggleButton x:Name="SettingsToggleBtn"
-                            Classes="glass-icon-toggle"
-                            Width="36" Height="36" Padding="0" CornerRadius="999"
+                            Classes="toolbar-toggle"
+                            Width="36" Height="36" Padding="0"
                             IsChecked="{Binding IsSettingsDrawerOpen, Mode=OneWay}"
                             Command="{Binding ToggleSettingsDrawerCommand}"
                             ToolTip.Tip="Settings (Ctrl+,)"
                             AutomationProperties.Name="Toggle Settings drawer">
                 <PathIcon Data="{StaticResource LpIconSettingsRegular}" Width="16" Height="16"/>
               </ToggleButton>
-              <Button Classes="glass-circle"
+              <Button CornerRadius="{StaticResource LpRadiusControl}"
                       Width="36" Height="36" Padding="0"
-                      Background="{DynamicResource LpAccentPrimaryBrush}"
-                      BorderBrush="#66FFFFFF"
                       Command="{Binding ToggleFullscreenCommand}"
-                      ToolTip.Tip="Toggle Pure Fullscreen Party Stage (F11)"
-                      AutomationProperties.Name="Toggle Fullscreen Party Mode">
-                <PathIcon Data="{StaticResource LpIconFullscreenEnter}" Width="15" Height="15"
-                          Foreground="{DynamicResource LpOnAccentPrimaryBrush}"/>
+                      ToolTip.Tip="Full screen (F11)"
+                      AutomationProperties.Name="Toggle full screen">
+                <PathIcon Data="{StaticResource LpIconFullscreenEnter}" Width="15" Height="15"/>
               </Button>
             </StackPanel>
           </Border>
