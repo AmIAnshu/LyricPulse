@@ -47,12 +47,21 @@ jobs:
 
           $setup = Get-Item "publish/LyricPulse-v$env:RELEASE_VERSION-win-x64-setup.exe"
           $installDir = Join-Path $env:RUNNER_TEMP 'LyricPulse installer test'
-          $install = Start-Process $setup.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', ('/DIR="{0}"' -f $installDir) -Wait -PassThru
+          $install = Start-Process $setup.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=startmenu,desktopshortcut', ('/DIR="{0}"' -f $installDir) -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)." }
+          $startMenuLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'LyricPulse.lnk'
+          $desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'LyricPulse.lnk'
+          if (!(Test-Path -LiteralPath $startMenuLink) -or !(Test-Path -LiteralPath $desktopLink)) {
+            throw 'Expected installer shortcuts were not created.'
+          }
+          $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LyricPulse.Desktop_is1'
+          $icon = Get-ItemPropertyValue -LiteralPath $uninstallKey -Name DisplayIcon
+          if (!(Test-Path -LiteralPath (($icon -replace ',\d+$', '').Trim('"')))) { throw "Uninstall icon is missing: $icon" }
           $app = Start-Process (Join-Path $installDir 'LyricPulse.App.exe') -ArgumentList '--smoke-test' -WindowStyle Hidden -Wait -PassThru
           if ($app.ExitCode -ne 0) { throw "Installed app smoke test exited with $($app.ExitCode)." }
           $uninstall = Start-Process (Join-Path $installDir 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
-          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $installDir 'LyricPulse.App.exe'))) {
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $installDir 'LyricPulse.App.exe')) -or
+              (Test-Path -LiteralPath $startMenuLink) -or (Test-Path -LiteralPath $desktopLink)) {
             throw 'Installer uninstall test failed.'
           }
 

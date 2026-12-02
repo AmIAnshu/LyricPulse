@@ -21,6 +21,10 @@
   #define RuntimeBundled 0
 #endif
 
+#if PayloadExists("Assets\Visuals\glove-100d-q8.bin") && PayloadExists("Assets\Visuals\glove-vocab.txt")
+  #define HasVisualAssets
+#endif
+
 [Setup]
 AppId=LyricPulse.Desktop
 AppName=LyricPulse
@@ -29,7 +33,8 @@ VersionInfoVersion={#ReleaseVersion}.0
 AppPublisher=LyricPulse Contributors
 AppPublisherURL=https://github.com/AmIAnshu/LyricPulse
 DefaultDirName={localappdata}\Programs\LyricPulse
-UninstallDisplayIcon={app}\{#AppExe}
+DisableDirPage=no
+UninstallDisplayIcon={app}\LyricPulse.ico
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -42,16 +47,46 @@ SetupIconFile=..\src\LyricPulse.App\Assets\LyricPulse.ico
 SolidCompression=yes
 WizardStyle=modern dynamic
 
+[Tasks]
+Name: "startmenu"; Description: "Add LyricPulse to the Start menu"; GroupDescription: "Shortcuts:"
+Name: "desktopshortcut"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
+#ifdef HasVisualAssets
+Name: "semanticvisuals"; Description: "Install the optional semantic lyric visual model"; GroupDescription: "Optional dependencies:"; Flags: unchecked
+#endif
+
 [Files]
-Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PayloadDir}\*"; Excludes: "\Assets\Visuals\glove-100d-q8.bin,\Assets\Visuals\glove-vocab.txt"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\src\LyricPulse.App\Assets\LyricPulse.ico"; DestDir: "{app}"; Flags: ignoreversion
+#ifdef HasVisualAssets
+Source: "{#PayloadDir}\Assets\Visuals\glove-100d-q8.bin"; DestDir: "{app}\Assets\Visuals"; Tasks: semanticvisuals; Flags: ignoreversion
+Source: "{#PayloadDir}\Assets\Visuals\glove-vocab.txt"; DestDir: "{app}\Assets\Visuals"; Tasks: semanticvisuals; Flags: ignoreversion
+#endif
 
 [Icons]
-Name: "{userprograms}\LyricPulse"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+Name: "{userprograms}\LyricPulse"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: startmenu
+Name: "{userdesktop}\LyricPulse"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopshortcut
+
+[InstallDelete]
+Type: files; Name: "{userprograms}\LyricPulse.lnk"; Tasks: not startmenu
+Type: files; Name: "{userdesktop}\LyricPulse.lnk"; Tasks: not desktopshortcut
+#ifdef HasVisualAssets
+Type: files; Name: "{app}\Assets\Visuals\glove-100d-q8.bin"; Tasks: not semanticvisuals
+Type: files; Name: "{app}\Assets\Visuals\glove-vocab.txt"; Tasks: not semanticvisuals
+#endif
+
+[Run]
+Filename: "{app}\{#AppExe}"; Description: "Launch LyricPulse"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Flags: nowait skipifnotsilent; Check: IsUpdateInstall
 
 [Code]
 const
   DotNetX64RegistryKey = 'SOFTWARE\dotnet\Setup\InstalledVersions\x64';
   DotNetDownloadUrl = 'https://dotnet.microsoft.com/en-us/download/dotnet/10.0';
+
+function IsUpdateInstall: Boolean;
+begin
+  Result := ExpandConstant('{param:LYRICPULSEUPDATE|0}') = '1';
+end;
 
 function HasDotNet10At(const Root: String): Boolean;
 var

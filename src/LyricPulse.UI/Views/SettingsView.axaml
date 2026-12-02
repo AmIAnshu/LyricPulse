@@ -604,6 +604,19 @@
 
         <Border Height="1" Background="{DynamicResource LpGlassDividerBrush}"/>
 
+        <StackPanel Spacing="8">
+          <TextBlock Text="Updates" FontSize="15" FontWeight="SemiBold" AutomationProperties.HeadingLevel="2"
+                     Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="StartupUpdateLabel" Text="Check for updates on startup" TextWrapping="Wrap"
+                       VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding CheckForUpdatesOnStartup}" OnContent="" OffContent=""
+                          AutomationProperties.LabeledBy="{Binding #StartupUpdateLabel}"/>
+          </Grid>
+        </StackPanel>
+
+        <Border Height="1" Background="{DynamicResource LpGlassDividerBrush}"/>
+
         <!-- 5. Global Hotkeys -->
         <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto">

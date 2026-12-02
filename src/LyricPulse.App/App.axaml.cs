@@ -22,7 +22,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LyricPulse.App;
 
-public sealed class App : Application, IDisposable
+public sealed partial class App : Application, IDisposable
 {
     private const int ShutdownTimeoutMs = 1500;
 
@@ -146,7 +146,8 @@ public sealed class App : Application, IDisposable
             () => desktop.Shutdown(0),
             trayLogger,
             onOpenStageRequested: openSettings => OpenOrFocusStageWindow(openSettings),
-            onToggleFullscreenRequested: ToggleStageFullscreen);
+            onToggleFullscreenRequested: ToggleStageFullscreen,
+            onCheckForUpdatesRequested: () => _ = CheckForUpdatesAsync(userRequested: true));
 
         _hotkeys = _services.GetService<IGlobalHotkeyService>();
         if (_hotkeys is not null)
@@ -370,6 +371,10 @@ public sealed class App : Application, IDisposable
                 }
 
                 ApplySnapshotToHost(initialSnapshot);
+                if (initialSnapshot.Settings.CheckForUpdatesOnStartup)
+                {
+                    _ = CheckForUpdatesAsync(userRequested: false);
+                }
             });
         }
         catch (OperationCanceledException)
@@ -663,6 +668,9 @@ public sealed class App : Application, IDisposable
         {
             return;
         }
+
+        _updateCancellation.Cancel();
+        _updateCancellation.Dispose();
 
         // 1. FIRST on UI thread: remove tray icon, close Stage/OBS/overlays immediately (stops RAF & SampleFrame()!)
         _trayController?.Dispose();

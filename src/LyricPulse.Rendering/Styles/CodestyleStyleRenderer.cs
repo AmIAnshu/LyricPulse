@@ -325,7 +325,7 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
         for (var i = 0; i <= activeIdx; i++)
         {
             var word = words[i];
-            if (i > 0 && word.IsSpaceSeparated)
+            if (i > 0 && words[i - 1].IsSpaceSeparated)
             {
                 currentX += spaceWidth;
             }
@@ -491,7 +491,7 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
         return StyleLayoutHelper.SliceByGraphemes(text, best).TrimEnd() + "\u2026";
     }
 
-    private string BuildFullLineText(LyricLine line)
+    internal string BuildFullLineText(LyricLine line)
     {
         if (line.Words.IsEmpty)
         {
@@ -501,7 +501,7 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
         _lineScratch.Clear();
         for (var i = 0; i < line.Words.Length; i++)
         {
-            if (i > 0 && line.Words[i].IsSpaceSeparated)
+            if (i > 0 && line.Words[i - 1].IsSpaceSeparated)
             {
                 _lineScratch.Append(' ');
             }

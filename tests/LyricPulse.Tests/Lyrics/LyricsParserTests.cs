@@ -130,6 +130,20 @@ public sealed class LyricsParserTests
         AssertStrictMonotonicInvariants(doc);
     }
 
+    [Theory]
+    [InlineData("[00:00.00]<00:00.00>你<00:00.40>好<00:00.80> world", false)]
+    [InlineData("[0,1500](0,400,0)你(400,400,0)好(800,700,0) world", true)]
+    public void TimedLyrics_PreserveExplicitSpacesBeforeTokens(string text, bool yrc)
+    {
+        var document = yrc
+            ? _sut.ParseYrc(_track, text, LyricsSourceKind.NetEase, "NetEase", isFromCache: false)
+            : _sut.ParseLrc(_track, text, LyricsSourceKind.LrcLib, "LRCLIB", isFromCache: false);
+
+        document.Lines[0].RawText.Should().Be("你好 world");
+        document.Lines[0].Words.Select(word => word.IsSpaceSeparated).Should().Equal(false, true, false);
+        AssertStrictMonotonicInvariants(document);
+    }
+
     [Fact]
     public void CreatePlain_CreatesUnsyncedDocument()
     {

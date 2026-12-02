@@ -21,6 +21,7 @@ public sealed class TrayController : IDisposable
     private readonly Action _onQuitRequested;
     private readonly Action<bool>? _onOpenStageRequested;
     private readonly Action? _onToggleFullscreenRequested;
+    private readonly Action? _onCheckForUpdatesRequested;
     private readonly ILogger<TrayController> _logger;
     private readonly TrayIcon _trayIcon;
 
@@ -54,7 +55,8 @@ public sealed class TrayController : IDisposable
         Action onQuitRequested,
         ILogger<TrayController>? logger = null,
         Action<bool>? onOpenStageRequested = null,
-        Action? onToggleFullscreenRequested = null)
+        Action? onToggleFullscreenRequested = null,
+        Action? onCheckForUpdatesRequested = null)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentNullException.ThrowIfNull(iconFactory);
@@ -65,6 +67,7 @@ public sealed class TrayController : IDisposable
         _onQuitRequested = onQuitRequested;
         _onOpenStageRequested = onOpenStageRequested;
         _onToggleFullscreenRequested = onToggleFullscreenRequested;
+        _onCheckForUpdatesRequested = onCheckForUpdatesRequested;
         _logger = logger ?? NullLogger<TrayController>.Instance;
 
         var initialSnapshot = _runtime.SampleFrame();
@@ -399,6 +402,13 @@ public sealed class TrayController : IDisposable
         menu.Add(settingsItem);
 
         menu.Add(new NativeMenuItemSeparator());
+
+        if (_onCheckForUpdatesRequested is not null)
+        {
+            var updateItem = new NativeMenuItem("Check for updates…");
+            updateItem.Click += (_, _) => _onCheckForUpdatesRequested();
+            menu.Add(updateItem);
+        }
 
         var quitItem = new NativeMenuItem("Quit LyricPulse");
         quitItem.Click += (_, _) => _onQuitRequested();

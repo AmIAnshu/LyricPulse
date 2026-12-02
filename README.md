@@ -83,10 +83,12 @@ LyricPulse is inspired by apps like [Verci](https://www.instagram.com/verci), br
 
 Download from [GitHub Releases](https://github.com/AmIAnshu/LyricPulse/releases/latest).
 
-- **Installer:** Run the `-setup.exe` asset, then open LyricPulse from the Start menu. Windows Settings can uninstall it.
+- **Installer:** Run the `-setup.exe` asset. Choose an installation folder and whether to create Start menu or desktop shortcuts. Windows Settings can uninstall LyricPulse.
 - **Portable ZIP:** Extract the full ZIP and run `LyricPulse.App.exe` from the extracted folder.
 
 Both official packages include the .NET 10 runtime and required DLLs. If you build setup with a framework-dependent payload, setup checks for the Windows x64 .NET 10 Runtime and offers the Microsoft download when it is missing.
+
+LyricPulse checks GitHub for stable releases at startup. Turn this off under **Settings → Updates**, or use **Check for updates…** in the tray menu at any time. After you approve an update, an installed copy verifies the download, runs setup in the current installation folder, and relaunches LyricPulse. A portable copy opens the release page so you can choose the new ZIP.
 
 ### Option 2 — Build from Source
 
@@ -126,6 +128,8 @@ The Windows release script builds a self-contained portable ZIP with the executa
 ```
 
 The script writes the ZIP under `publish`. Extract the full ZIP before launching `LyricPulse.App.exe`.
+
+To package the optional semantic visual model, pass `-VisualAssetsPath` with the folder containing `glove-100d-q8.bin` and `glove-vocab.txt`. Inno Setup offers the model as a separate choice when both files are in the payload. LyricPulse includes its built-in visual lexicon in every package.
 
 ### Publish a GitHub Release
 

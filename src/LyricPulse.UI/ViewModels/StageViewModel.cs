@@ -756,6 +756,18 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
 
     public bool IsOsReducedMotion => _snapshot.IsOsReducedMotion;
 
+    public bool CheckForUpdatesOnStartup
+    {
+        get => _snapshot.Settings.CheckForUpdatesOnStartup;
+        set
+        {
+            if (_snapshot.Settings.CheckForUpdatesOnStartup != value)
+            {
+                _ = SafeRunAsync(() => _runtime.UpdateSettingsAsync(s => s with { CheckForUpdatesOnStartup = value }));
+            }
+        }
+    }
+
     public bool HighContrastScrim
     {
         get => _snapshot.Settings.HighContrastScrim;
@@ -1193,6 +1205,7 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
             OnPropertyChanged(nameof(DesktopOverlayEnabled));
             OnPropertyChanged(nameof(LyricsVisible));
             OnPropertyChanged(nameof(ReducedMotion));
+            OnPropertyChanged(nameof(CheckForUpdatesOnStartup));
             OnPropertyChanged(nameof(HighContrastScrim));
             OnPropertyChanged(nameof(UniversalPlayerMode));
             OnPropertyChanged(nameof(HideDuringFullscreen));
