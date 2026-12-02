@@ -10,7 +10,7 @@ namespace LyricPulse.Rendering.Styles;
 /// Renders full-viewport Stage Canvas and Gallery Card backdrops (<c>AmbientPartyMesh</c> via SkSL
 /// with beat-reactive energy pulses, <c>AlbumArtBlur</c> lightly-blurred full-bleed album cover,
 /// <c>PureBlack</c> OLED concert obsidian, or static gradient fallback under Reduced Motion / software rendering).
-/// Includes curated Verci-caliber style mood palettes when album covers are monochrome or grayscale.
+/// Includes style palettes when album covers are monochrome or grayscale.
 /// </summary>
 public sealed class StageBackdropRenderer : IDisposable
 {

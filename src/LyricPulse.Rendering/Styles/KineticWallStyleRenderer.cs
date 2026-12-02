@@ -12,7 +12,7 @@ namespace LyricPulse.Rendering.Styles;
 /// <summary>
 /// Style #9 — Kinetic Wall Monument Stage: multi-plane 3D-tilted pinhole perspective wall
 /// featuring an architectural beat-reactive coordinate stage, monumental active-word watermark echo,
-/// luminous completed-word trace path, editorial Verci cutouts with semantic vector emblems,
+/// luminous completed-word trace path, editorial cutouts with semantic vector emblems,
 /// chromatic RGB depth split on beats, left VU telemetry spine, and word-locked beat dot.
 /// </summary>
 public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
