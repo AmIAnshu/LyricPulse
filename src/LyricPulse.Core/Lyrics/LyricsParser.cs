@@ -275,9 +275,15 @@ public sealed partial class LyricsParser : ILyricsParser
             var ts = ApplyEmbeddedOffset(ParseTimestampGroups(match.Groups[1], match.Groups[2], match.Groups[3]), embeddedOffset);
             var chunk = match.Groups[4].Value;
             var text = chunk.Trim();
+            if (tokens.Count > 0 && chunk.Length > 0 && char.IsWhiteSpace(chunk[0]))
+            {
+                var previous = tokens[^1];
+                tokens[^1] = (previous.Start, previous.Text, true);
+            }
+
             if (text.Length > 0)
             {
-                tokens.Add((ts, text, chunk.Length > 0 && char.IsWhiteSpace(chunk[^1])));
+                tokens.Add((ts, text, char.IsWhiteSpace(chunk[^1])));
             }
         }
 
@@ -380,8 +386,13 @@ public sealed partial class LyricsParser : ILyricsParser
             var hasLeadingSpace = char.IsWhiteSpace(rawChunk[0]);
             var hasTrailingSpace = char.IsWhiteSpace(rawChunk[^1]);
 
+            if (merged.Count > 0 && hasLeadingSpace)
+            {
+                var previous = merged[^1];
+                merged[^1] = (previous.Text, previous.Start, previous.End, true);
+            }
+
             if (merged.Count > 0 &&
-                !hasLeadingSpace &&
                 !merged[^1].SpaceSeparated &&
                 WordTimingInterpolator.IsLatinToken(merged[^1].Text) &&
                 WordTimingInterpolator.IsLatinToken(trimmed))

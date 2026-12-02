@@ -16,6 +16,25 @@ namespace LyricPulse.Tests.Rendering;
 
 public sealed class KineticStylesMvpTests
 {
+    [Theory]
+    [InlineData("let go")]
+    [InlineData("你好 world")]
+    public void CodestyleStyles_RespectTrailingSpaceOnTimedWords(string text)
+    {
+        var words = WordTimingInterpolator.SynthesizeWords(text, TimeSpan.Zero, null, TimeSpan.FromSeconds(4), out var end);
+        var line = new LyricLine(0, text, TimeSpan.Zero, end, words);
+        using var fonts = new FontAssetRegistry();
+        using var font = new SKFont(SKTypeface.Default, 24);
+        var renderer = new CodestyleStyleRenderer();
+
+        renderer.BuildFullLineText(line).Should().Be(text);
+
+        var expectedWidth = words.Sum(word => TextShaperService.MeasureWidth(word.Text, font, fonts)) +
+                            TextShaperService.MeasureWidth(" ", font, fonts);
+        CodestyleVisualStyleRenderer.MeasureLineWithChips(string.Empty, line, font, fonts)
+            .Should().BeApproximately(expectedWidth, 0.01f);
+    }
+
     [Fact]
     public async Task AllThreeMvpStyles_RenderDistinctNonEmptyFramesAcrossFull36sNeonHorizonTimeline()
     {

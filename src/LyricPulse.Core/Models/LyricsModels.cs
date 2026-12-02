@@ -59,6 +59,11 @@ public sealed record WordVisualMatch(
     bool IsExactMatch,
     string? EmojiFallback = null);
 
+/// <param name="Text">The timed lyric token.</param>
+/// <param name="StartTime">The token's start time.</param>
+/// <param name="EndTime">The token's end time.</param>
+/// <param name="IsSpaceSeparated">Whether a space follows this token before the next token.</param>
+/// <param name="Visual">An optional semantic visual for the token.</param>
 public sealed record LyricWord(
     string Text,
     TimeSpan StartTime,

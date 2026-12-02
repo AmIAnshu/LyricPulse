@@ -175,6 +175,7 @@ public sealed record AppSettings
         ImmutableDictionary<string, int>.Empty;
 
     public bool ReducedMotion { get; init; }
+    public bool CheckForUpdatesOnStartup { get; init; } = true;
     public bool HighContrastScrim { get; init; }
     public ScrimIntensity ScrimIntensity { get; init; } = ScrimIntensity.Balanced;
     public ThemeVariantMode ThemeVariantMode { get; init; } = ThemeVariantMode.System;

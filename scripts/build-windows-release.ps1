@@ -14,6 +14,7 @@ param(
     [string]$Version = "1.3.0",
     [string]$Runtime = "win-x64",
     [string]$OutputRoot = "",
+    [string]$VisualAssetsPath = "",
     [string]$CertThumbprint = $env:LYRICPULSE_SIGN_CERT_THUMBPRINT,
     [string]$TimestampServer = "http://timestamp.digicert.com",
     [switch]$SkipSmokeTest
@@ -37,6 +38,15 @@ $stageDir = Join-Path $OutputRoot "LyricPulse-v$Version-$Runtime-portable"
 $zipPath = Join-Path $OutputRoot "LyricPulse-v$Version-$Runtime-portable.zip"
 $checksumPath = Join-Path $OutputRoot "SHA256SUMS.txt"
 $appProject = Join-Path $repoRoot "src\LyricPulse.App\LyricPulse.App.csproj"
+
+if ($VisualAssetsPath) {
+    $visualFiles = @('glove-100d-q8.bin', 'glove-vocab.txt') | ForEach-Object {
+        Get-Item -LiteralPath (Join-Path $VisualAssetsPath $_)
+    }
+    if ($visualFiles | Where-Object { $_.PSIsContainer -or $_.Length -eq 0 }) {
+        throw 'The optional visual model requires two nonempty files.'
+    }
+}
 
 if (Test-Path $stageDir) {
     Remove-Item -Recurse -Force $stageDir
@@ -65,6 +75,12 @@ if ($LASTEXITCODE -ne 0) {
 $exePath = Join-Path $stageDir "LyricPulse.App.exe"
 if (-not (Test-Path $exePath)) {
     throw "Expected executable not found at $exePath"
+}
+
+if ($VisualAssetsPath) {
+    $visualDestination = Join-Path $stageDir 'Assets\Visuals'
+    New-Item -ItemType Directory -Force -Path $visualDestination | Out-Null
+    Copy-Item -LiteralPath $visualFiles.FullName -Destination $visualDestination
 }
 
 if (-not [string]::IsNullOrWhiteSpace($CertThumbprint)) {

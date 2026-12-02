@@ -223,6 +223,10 @@ public static class WordTimingInterpolator
         {
             tokens.Add((current.ToString(), spaceAtEnd));
         }
+        else if (spaceAtEnd)
+        {
+            tokens[^1] = (tokens[^1].Text, true);
+        }
     }
 
     private static double PunctuationWeight(string token) =>

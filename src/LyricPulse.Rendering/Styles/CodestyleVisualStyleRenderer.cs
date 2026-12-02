@@ -262,7 +262,7 @@ public sealed class CodestyleVisualStyleRenderer : IKineticStyleRenderer
         for (var i = 0; i < line.Words.Length; i++)
         {
             var word = line.Words[i];
-            if (i > 0 && word.IsSpaceSeparated)
+            if (i > 0 && line.Words[i - 1].IsSpaceSeparated)
             {
                 currentX += spaceW;
             }
@@ -318,7 +318,7 @@ public sealed class CodestyleVisualStyleRenderer : IKineticStyleRenderer
         for (var i = 0; i <= activeIdx; i++)
         {
             var word = words[i];
-            if (i > 0 && word.IsSpaceSeparated)
+            if (i > 0 && words[i - 1].IsSpaceSeparated)
             {
                 currentX += spaceW;
             }
@@ -540,7 +540,7 @@ public sealed class CodestyleVisualStyleRenderer : IKineticStyleRenderer
         }
     }
 
-    private static float MeasureLineWithChips(string prefix, LyricLine line, SKFont monoFont, FontAssetRegistry fonts)
+    internal static float MeasureLineWithChips(string prefix, LyricLine line, SKFont monoFont, FontAssetRegistry fonts)
     {
         var total = TextShaperService.MeasureWidth(prefix, monoFont, fonts);
         if (line.Words.IsEmpty)
@@ -552,7 +552,7 @@ public sealed class CodestyleVisualStyleRenderer : IKineticStyleRenderer
         var chipW = monoFont.Size * 1.46f;
         for (var i = 0; i < line.Words.Length; i++)
         {
-            if (i > 0 && line.Words[i].IsSpaceSeparated)
+            if (i > 0 && line.Words[i - 1].IsSpaceSeparated)
             {
                 total += spaceW;
             }

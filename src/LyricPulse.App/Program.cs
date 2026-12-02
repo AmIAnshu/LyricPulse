@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Skia;
 using Avalonia.Threading;
@@ -55,24 +57,48 @@ public static class Program
             }
         }
 
-        using var singleInstance = SingleInstanceGuard.TryAcquirePrimaryOrSignalExisting(
-            requestDemoMode: launchOptions.StartInDemoMode);
-        if (singleInstance is null)
+        int exitCode;
+        using (var singleInstance = SingleInstanceGuard.TryAcquirePrimaryOrSignalExisting(
+                   requestDemoMode: launchOptions.StartInDemoMode))
         {
-            return 0;
+            if (singleInstance is null)
+            {
+                return 0;
+            }
+
+            App.ActiveSingleInstanceGuard = singleInstance;
+            App.LaunchOptions = launchOptions;
+
+            try
+            {
+                exitCode = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            }
+            finally
+            {
+                App.ActiveSingleInstanceGuard = null;
+            }
         }
 
-        App.ActiveSingleInstanceGuard = singleInstance;
-        App.LaunchOptions = launchOptions;
+        // Inno Setup checks the app's mutex. Release it before opening the installer.
+        if (App.PendingUpdateInstaller is { } installer)
+        {
+            try
+            {
+                using var setup = Process.Start(new ProcessStartInfo(installer)
+                {
+                    UseShellExecute = true,
+                    Arguments = "/SILENT /SP- /NORESTART /LYRICPULSEUPDATE=1"
+                });
+            }
+            catch (Win32Exception)
+            {
+                Win32Native.MessageBox(0, "Windows couldn't start the LyricPulse installer. Reopen LyricPulse to try again.",
+                    "LyricPulse updates", 0x30);
+                return 1;
+            }
+        }
 
-        try
-        {
-            return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
-        }
-        finally
-        {
-            App.ActiveSingleInstanceGuard = null;
-        }
+        return exitCode;
     }
 
     public static ServiceProvider BuildServiceProvider(bool forHeadlessSmokeTest = false)

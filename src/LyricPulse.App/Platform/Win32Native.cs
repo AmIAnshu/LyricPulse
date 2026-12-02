@@ -19,6 +19,10 @@ internal enum QueryUserNotificationState
 /// </summary>
 internal static partial class Win32Native
 {
+    [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    internal static partial int MessageBox(nint owner, string text, string caption, uint type);
+
     public const int GWL_EXSTYLE = -20;
 
     public const nint WS_EX_TRANSPARENT = 0x00000020;
