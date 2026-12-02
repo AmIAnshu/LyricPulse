@@ -1,0 +1,71 @@
+name: Publish Windows release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read release version from tag
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw 'Use a stable version tag such as v1.3.1.'
+          }
+          "RELEASE_VERSION=$($env:GITHUB_REF_NAME.Substring(1))" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Test Release build
+        run: dotnet test LyricPulse.sln -c Release -p:TreatWarningsAsErrors=true --verbosity minimal
+
+      - name: Build and smoke-test the portable package
+        shell: pwsh
+        run: .\scripts\build-windows-release.ps1 -Version $env:RELEASE_VERSION
+
+      - name: Build and test the Windows installer
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          & $compiler "/DReleaseVersion=$env:RELEASE_VERSION" .\scripts\LyricPulse.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
+
+          $setup = Get-Item "publish/LyricPulse-v$env:RELEASE_VERSION-win-x64-setup.exe"
+          $installDir = Join-Path $env:RUNNER_TEMP 'LyricPulse installer test'
+          $install = Start-Process $setup.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', ('/DIR="{0}"' -f $installDir) -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)." }
+          $app = Start-Process (Join-Path $installDir 'LyricPulse.App.exe') -ArgumentList '--smoke-test' -WindowStyle Hidden -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw "Installed app smoke test exited with $($app.ExitCode)." }
+          $uninstall = Start-Process (Join-Path $installDir 'unins000.exe') -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path (Join-Path $installDir 'LyricPulse.App.exe'))) {
+            throw 'Installer uninstall test failed.'
+          }
+
+          $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($setup.Name)" | Add-Content -LiteralPath publish/SHA256SUMS.txt -Encoding utf8
+
+      - name: Publish the setup, portable ZIP, and checksums to GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $zip = "publish/LyricPulse-v$env:RELEASE_VERSION-win-x64-portable.zip"
+          $setup = "publish/LyricPulse-v$env:RELEASE_VERSION-win-x64-setup.exe"
+          gh release create $tag $zip $setup publish/SHA256SUMS.txt --verify-tag --title "LyricPulse $tag" --generate-notes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
