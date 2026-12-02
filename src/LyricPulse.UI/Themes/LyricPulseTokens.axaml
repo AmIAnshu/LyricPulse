@@ -123,7 +123,7 @@
   </ResourceDictionary.ThemeDictionaries>
 
   <FontFamily x:Key="LpFontUi">Segoe UI Variable Text, Segoe UI, Inter, sans-serif</FontFamily>
-  <FontFamily x:Key="LpFontDisplay">fonts:LyricPulse#Jost, Segoe UI Variable Display, Segoe UI</FontFamily>
+  <FontFamily x:Key="LpFontDisplay">Segoe UI Variable Display, Segoe UI, Inter, sans-serif</FontFamily>
   <FontFamily x:Key="LpFontMono">Cascadia Mono, Consolas, monospace</FontFamily>
   <FontFamily x:Key="LpFontJost">fonts:LyricPulse#Jost</FontFamily>
   <FontFamily x:Key="LpFontBodoni">fonts:LyricPulse#Bodoni Moda</FontFamily>

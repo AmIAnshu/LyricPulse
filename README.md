@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://lyricpulse.vercel.app"><img src="https://img.shields.io/badge/Live%20Demo-lyricpulse.vercel.app-5B54EC?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Demo on Vercel"></a>
-  <a href="https://github.com/AmIAnshu/LyricPulse/releases/tag/LyricPulseV0.1"><img src="https://img.shields.io/badge/Download-LyricPulseV0.1%20(.EXE)-22C55E?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows LyricPulseV0.1 EXE"></a>
+  <a href="https://github.com/AmIAnshu/LyricPulse/releases/latest"><img src="https://img.shields.io/badge/Download-Windows%20x64-22C55E?style=for-the-badge&logo=windows&logoColor=white" alt="Download the latest Windows release"></a>
 </p>
 
 <p align="center">
@@ -81,8 +81,12 @@ LyricPulse is inspired by apps like [Verci](https://www.instagram.com/verci), br
 
 ### Option 1 — Download Ready-to-Run Windows Executable (No Setup Required)
 
-1. Download **`LyricPulse.App.exe`** from **[GitHub Releases (LyricPulseV0.1)](https://github.com/AmIAnshu/LyricPulse/releases/tag/LyricPulseV0.1)**.
-2. Double-click `LyricPulse.App.exe` on Windows 10 (1903+) / Windows 11 (x64) — self-contained single-file binary, no `.NET` install needed.
+Download from [GitHub Releases](https://github.com/AmIAnshu/LyricPulse/releases/latest).
+
+- **Installer:** Run the `-setup.exe` asset, then open LyricPulse from the Start menu. Windows Settings can uninstall it.
+- **Portable ZIP:** Extract the full ZIP and run `LyricPulse.App.exe` from the extracted folder.
+
+Both official packages include the .NET 10 runtime and required DLLs. If you build setup with a framework-dependent payload, setup checks for the Windows x64 .NET 10 Runtime and offers the Microsoft download when it is missing.
 
 ### Option 2 — Build from Source
 
@@ -122,6 +126,10 @@ The Windows release script builds a self-contained portable ZIP with the executa
 ```
 
 The script writes the ZIP under `publish`. Extract the full ZIP before launching `LyricPulse.App.exe`.
+
+### Publish a GitHub Release
+
+Tag the release commit with a new stable `vMAJOR.MINOR.PATCH` tag, such as `v1.3.1`, and push that tag to GitHub. The Windows release workflow tests the portable app, verifies installation and uninstallation, and publishes the setup executable, portable ZIP, and `SHA256SUMS.txt`. Use a new tag for each published build.
 
 ### Run Tests
 
