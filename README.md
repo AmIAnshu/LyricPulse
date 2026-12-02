@@ -89,7 +89,7 @@ LyricPulse is inspired by apps like [Verci](https://www.instagram.com/verci), br
 #### Prerequisites
 
 - **Windows 10** version 1903 (19041) or later
-- **.NET 10 SDK** — [Download](https://dotnet.microsoft.com/download/dotnet/10.0)
+- **.NET SDK 10.0.404** or a later compatible .NET 10 SDK, as specified in [`global.json`](global.json) — [Download](https://dotnet.microsoft.com/download/dotnet/10.0)
 
 ### Build & Run
 
@@ -107,15 +107,21 @@ dotnet run --project src/LyricPulse.App -c Release
 
 ### Publish a Self-Contained Executable
 
-```bash
-dotnet publish src/LyricPulse.App -c Release -r win-x64 \
-  --self-contained true \
-  -p:PublishSingleFile=true \
-  -p:IncludeNativeLibrariesForSelfExtract=true \
-  -o publish/win-x64
+From the repository root, run this command in PowerShell to build a single Windows x64 executable with the .NET runtime bundled:
+
+```powershell
+dotnet publish .\src\LyricPulse.App\LyricPulse.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:DebugSymbols=false -o .\publish\win-x64
 ```
 
-Then run `publish/win-x64/LyricPulse.App.exe` — no .NET runtime install needed.
+After publishing, run `.\publish\win-x64\LyricPulse.App.exe`.
+
+The Windows release script builds a self-contained portable ZIP with the executable and its DLLs, and runs a smoke test before packaging:
+
+```powershell
+.\scripts\build-windows-release.ps1
+```
+
+The script writes the ZIP under `publish`. Extract the full ZIP before launching `LyricPulse.App.exe`.
 
 ### Run Tests
 
