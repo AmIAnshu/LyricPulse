@@ -184,6 +184,11 @@ public partial class StageWindow : Window, IDisposable
             return;
         }
 
+        if (change.Property == WindowStateProperty || change.Property == WindowDecorationMarginProperty)
+        {
+            UpdateDrawerCaptionClearance();
+        }
+
         if ((change.Property == WindowStateProperty && WindowState != WindowState.Minimized) ||
             (change.Property == IsVisibleProperty && IsVisible))
         {
@@ -225,6 +230,7 @@ public partial class StageWindow : Window, IDisposable
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        UpdateDrawerCaptionClearance();
         if (DataContext is StageViewModel vm)
         {
             vm.IsCompactDrawerMode = Bounds.Width < 880.0;
@@ -240,6 +246,22 @@ public partial class StageWindow : Window, IDisposable
         }
 
         UpdateVisibleStripCards();
+    }
+
+    private void UpdateDrawerCaptionClearance()
+    {
+        var top = WindowState == WindowState.FullScreen
+            ? 0
+            : Math.Max(ExtendClientAreaTitleBarHeightHint, WindowDecorationMargin.Top);
+        var margin = new Thickness(0, top, 0, 0);
+        if (DockedSettingsDrawer is { } docked)
+        {
+            docked.Margin = margin;
+        }
+        if (OverlaySettingsDrawer is { } overlay)
+        {
+            overlay.Margin = margin;
+        }
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
@@ -637,6 +659,7 @@ public partial class StageWindow : Window, IDisposable
             }
 
             WindowState = WindowState.FullScreen;
+            ExtendClientAreaToDecorationsHint = false;
             UpdateHeroStageHeight();
             _fullscreenIdleTimer.Stop();
             _fullscreenIdleTimer.Start();
@@ -659,8 +682,8 @@ public partial class StageWindow : Window, IDisposable
                 StudioScroller.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             }
 
-            // Keep ExtendClientAreaTitleBarHeightHint constant (40) to prevent DWM/NCCALCSIZE swapchain flicker.
             WindowState = _stateBeforeFullscreen;
+            ExtendClientAreaToDecorationsHint = true;
             UpdateHeroStageHeight();
             _heroHost?.ReleaseGpuResources();
             _postFullscreenSettleTimer.Stop();

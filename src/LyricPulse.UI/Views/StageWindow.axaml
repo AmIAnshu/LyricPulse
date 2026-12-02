@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:LyricPulse.UI.ViewModels"
         xmlns:views="clr-namespace:LyricPulse.UI.Views"
+        xmlns:conv="using:Avalonia.Data.Converters"
         xmlns:m="clr-namespace:LyricPulse.Core.Models;assembly=LyricPulse.Core"
         x:Class="LyricPulse.UI.Views.StageWindow"
         x:DataType="vm:StageViewModel"
@@ -575,12 +576,17 @@
         </Grid>
       </Grid>
 
-      <!-- Subtle centered loading hairline tucked cleanly away from top monitor border -->
       <ProgressBar VerticalAlignment="Top" HorizontalAlignment="Center"
                    Width="180" Height="1.5" Margin="0,4,0,0" Opacity="0.65"
                    CornerRadius="1" IsIndeterminate="True"
-                   IsVisible="{Binding IsLoadingLyrics}"
-                   Foreground="{DynamicResource LpAccentPrimaryBrush}"/>
+                   Foreground="{DynamicResource LpAccentPrimaryBrush}">
+        <ProgressBar.IsVisible>
+          <MultiBinding Converter="{x:Static conv:BoolConverters.And}">
+            <Binding Path="IsLoadingLyrics"/>
+            <Binding Path="!IsFullscreen"/>
+          </MultiBinding>
+        </ProgressBar.IsVisible>
+      </ProgressBar>
 
       <!-- Quick Glass Flyout Popover Container -->
       <Border x:Name="FlyoutCard"
@@ -913,7 +919,7 @@
     </Grid>
 
     <!-- Standard & Wide (>= 880px): Inline Right-Docked Settings Drawer -->
-    <views:SettingsView Grid.Column="1"
+    <views:SettingsView x:Name="DockedSettingsDrawer" Grid.Column="1"
                         Width="380"
                         IsVisible="{Binding IsDockedDrawerVisible}"/>
 
@@ -921,7 +927,7 @@
     <Grid Grid.Column="0" IsVisible="{Binding IsOverlayDrawerVisible}">
       <Border Background="{DynamicResource LpDrawerScrimBrush}"
               PointerPressed="OnDrawerScrimPressed"/>
-      <Border HorizontalAlignment="Right"
+      <Border x:Name="OverlaySettingsDrawer" HorizontalAlignment="Right"
               Width="360"
               CornerRadius="{DynamicResource LpRadiusDrawer}"
               BoxShadow="{DynamicResource LpShadowDrawer}">

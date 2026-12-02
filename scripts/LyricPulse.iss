@@ -48,8 +48,8 @@ SolidCompression=yes
 WizardStyle=modern dynamic
 
 [Tasks]
-Name: "startmenu"; Description: "Add LyricPulse to the Start menu"; GroupDescription: "Shortcuts:"
-Name: "desktopshortcut"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
+Name: "nostartmenu"; Description: "Don't add LyricPulse to the Start menu"; GroupDescription: "Shortcuts:"
+Name: "desktopshortcut"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
 #ifdef HasVisualAssets
 Name: "semanticvisuals"; Description: "Install the optional semantic lyric visual model"; GroupDescription: "Optional dependencies:"; Flags: unchecked
 #endif
@@ -63,11 +63,11 @@ Source: "{#PayloadDir}\Assets\Visuals\glove-vocab.txt"; DestDir: "{app}\Assets\V
 #endif
 
 [Icons]
-Name: "{userprograms}\LyricPulse"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: startmenu
+Name: "{userprograms}\LyricPulse"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: not nostartmenu
 Name: "{userdesktop}\LyricPulse"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopshortcut
 
 [InstallDelete]
-Type: files; Name: "{userprograms}\LyricPulse.lnk"; Tasks: not startmenu
+Type: files; Name: "{userprograms}\LyricPulse.lnk"; Tasks: nostartmenu
 Type: files; Name: "{userdesktop}\LyricPulse.lnk"; Tasks: not desktopshortcut
 #ifdef HasVisualAssets
 Type: files; Name: "{app}\Assets\Visuals\glove-100d-q8.bin"; Tasks: not semanticvisuals
