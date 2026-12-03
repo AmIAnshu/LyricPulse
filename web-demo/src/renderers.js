@@ -60,6 +60,60 @@ function resolveSlice(doc, songTimeSec) {
   };
 }
 
+const messageThreads = new WeakMap();
+const speakerCue = /^(?:\[(?<tag>sender|receiver)\]|(?<role>sender|receiver):|\[(?:speaker|verse(?: \d+)?|chorus|bridge):\s*(?<speaker>[^\]\s][^\]]*)\])/iu;
+const sectionCue = /^\[(?:intro|verse|pre-chorus|chorus|post-chorus|bridge|refrain|hook|outro)(?: \d+)?\]/iu;
+
+function getMessageThread(doc) {
+  if (messageThreads.has(doc)) return messageThreads.get(doc);
+
+  const speakers = new Map();
+  let outgoing = true;
+  let hasSpeakerCue = false;
+  let turnLength = 0;
+  let previous = null;
+  const messages = [];
+  for (const line of [...doc.lines].sort((a, b) => a.start - b.start)) {
+    let text = line.text.trim();
+    if (!text || /^(?:\[(?:instrumental|solo|break)\]|[♪♫….~-]|\.\.\.)$/iu.test(text)) {
+      previous = null;
+      continue;
+    }
+
+    const cue = speakerCue.exec(text);
+    if (cue) {
+      const speaker = (cue.groups.speaker ?? cue.groups.role ?? cue.groups.tag).trim().toLowerCase();
+      if (speaker === 'sender' || speaker === 'receiver') {
+        outgoing = speaker === 'sender';
+      } else {
+        if (!speakers.has(speaker)) speakers.set(speaker, speakers.size % 2 === 0);
+        outgoing = speakers.get(speaker);
+      }
+      text = text.slice(cue[0].length).trimStart();
+      hasSpeakerCue = true;
+    }
+
+    text = text.replace(sectionCue, '').trimStart();
+    if (!text) continue;
+
+    if (!hasSpeakerCue && turnLength > 0) {
+      const interval = line.start - previous?.start;
+      const continues = previous && (/[،，,…—]$|\.\.\.$/u.test(previous.text) ||
+        /^(and|but|or|then)\b/iu.test(text) || (interval > 0 && interval <= 1.5));
+      if (turnLength >= 3 || !continues || /[?？؟]["'”’]*$/u.test(previous.text)) {
+        outgoing = !outgoing;
+        turnLength = 0;
+      }
+    }
+
+    previous = { text, start: line.start, outgoing };
+    turnLength++;
+    messages.push(previous);
+  }
+  messageThreads.set(doc, messages);
+  return messages;
+}
+
 function drawLegibleWord(ctx, text, x, y, fontStr, fill, strokeAlpha = 0.78) {
   ctx.save();
   ctx.font = fontStr;
@@ -833,41 +887,95 @@ export class StudioRenderer {
   }
 
   // Style 10: Messages (Phone Screen Chat Thread)
-  drawMessages({ ctx, width, height, slice, palette, baseSize, isCompact }) {
-    const padW = Math.min(width * 0.72, isCompact ? width * 0.85 : 460);
-    const leftX = (width - padW) * 0.5;
-    const fs = clamp(baseSize * 0.42, 11, 18);
-    const msgs = [
-      { text: slice.prev.text, incoming: true, active: false },
-      { text: slice.line.text, incoming: false, active: true },
-      { text: slice.next.text, incoming: true, active: false },
-    ];
+  drawMessages({ ctx, width, height, doc, songTimeSec, realTimeSec, settings, baseSize, isCompact }) {
+    const messages = getMessageThread(doc);
+    const active = messages.findLastIndex((message) => message.start <= songTimeSec);
+    if (active < 0) return;
 
-    msgs.forEach((m, i) => {
-      const y = height * 0.5 + (i - 1) * (fs * 3.1);
-      ctx.save();
-      ctx.font = `600 ${fs}px 'Inter', system-ui, sans-serif`;
-      const tw = Math.min(padW * 0.82, ctx.measureText(m.text).width + fs * 1.6);
-      const bh = fs * 2.15;
-      const bx = m.incoming ? leftX : leftX + padW - tw;
+    const threadW = Math.min(width * (isCompact ? 0.90 : 0.82), 460);
+    const leftX = (width - threadW) / 2;
+    const fs = isCompact ? clamp(baseSize * 0.55, 11, 14) : clamp(baseSize * 0.50, 13, 20);
+    const font = `600 ${fs}px 'Inter', system-ui, sans-serif`;
+    const reduced = settings.reducedMotion;
+    const lineH = fs * 1.35;
+    const padX = fs * 0.8;
+    const padY = fs * 0.45;
+    const maxW = threadW * 0.84;
+    const switchGap = fs * 0.55;
+    let bottom = height * (isCompact ? 0.91 : 0.79);
+    const top = height * (isCompact ? 0.08 : 0.18);
 
-      ctx.fillStyle = m.active
-        ? hexToRgba(palette.a1 === '#FFFFFF' ? '#2563EB' : palette.a1, 0.92)
-        : 'rgba(28, 32, 46, 0.88)';
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(leftX, top, threadW, bottom - top + padY);
+    ctx.clip();
+    ctx.font = font;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+
+    const next = messages[active + 1];
+    const untilNext = next ? next.start - songTimeSec : Infinity;
+    if (untilNext > 0 && untilNext < 0.65) {
+      const appearance = reduced ? 1 : 1 - (1 - clamp((0.65 - untilNext) / 0.14, 0, 1)) ** 2;
+      const pillW = fs * 3;
+      const pillH = fs * 1.55;
+      const pillX = next.outgoing ? leftX + threadW - pillW : leftX;
+      const y = bottom - pillH * appearance;
+      ctx.globalAlpha = appearance;
+      ctx.fillStyle = next.outgoing ? '#1264CC' : '#2E3346';
       ctx.beginPath();
-      ctx.roundRect(bx, y - bh * 0.5, tw, bh, 14);
+      ctx.roundRect(pillX, y, pillW, pillH, pillH / 2);
       ctx.fill();
+      ctx.fillStyle = '#CBD5E1';
+      for (let i = 0; i < 3; i++) {
+        const wave = reduced ? 0 : Math.sin(realTimeSec * 7 - i * 0.85) * fs * 0.13;
+        ctx.beginPath();
+        ctx.arc(pillX + pillW * (0.28 + i * 0.22), y + pillH / 2 + wave, fs * 0.13, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      bottom -= (pillH + switchGap) * appearance;
+    }
 
-      ctx.strokeStyle = m.active ? hexToRgba(palette.a2, 0.75) : 'rgba(255,255,255,0.12)';
+    const maxMessages = isCompact ? 3 : 4;
+    for (let age = 0; age < maxMessages && active - age >= 0 && bottom > top; age++) {
+      const i = active - age;
+      const message = messages[i];
+      const sameTurn = age > 0 && message.outgoing === messages[i + 1].outgoing;
+      if (age > 0) bottom -= sameTurn ? fs * 0.25 : switchGap;
+
+      const words = message.text.split(/\s+/u).map((text) => ({ text }));
+      const rows = this._wrapWordRows(ctx, words, maxW - padX * 2, font)
+        .map((row) => row.map((word) => word.text).join(' '));
+      const bubbleW = Math.min(maxW, Math.max(fs * 2.5, ...rows.map((row) => ctx.measureText(row).width + padX * 2)));
+      const bubbleH = rows.length * lineH + padY * 2;
+      const x = message.outgoing ? leftX + threadW - bubbleW : leftX;
+      const radius = fs * 0.85;
+      const tail = sameTurn ? radius : fs * 0.28;
+      const corners = [radius, radius, message.outgoing ? tail : radius, message.outgoing ? radius : tail];
+      const progress = age === 0 && !reduced ? clamp((songTimeSec - message.start) / 0.24, 0, 1) : 1;
+      const scale = 1 - 0.30 * (1 - progress) ** 3;
+
+      ctx.save();
+      const pivotX = message.outgoing ? x + bubbleW : x;
+      ctx.translate(pivotX, bottom);
+      ctx.scale(scale, scale);
+      ctx.translate(-pivotX, -bottom);
+      ctx.globalAlpha = (1 - age * 0.14) * (0.72 + 0.28 * progress);
+      ctx.fillStyle = message.outgoing ? '#1264CC' : '#2E3346';
+      ctx.strokeStyle = message.outgoing ? '#4C9EFF' : '#566077';
       ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(x, bottom - bubbleH, bubbleW, bubbleH, corners);
+      ctx.fill();
       ctx.stroke();
-
-      ctx.fillStyle = m.active && palette.a1.toUpperCase() === '#FFFFFF' ? '#0C0D12' : '#F8FAFC';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(m.text, bx + fs * 0.75, y, tw - fs * 1.4);
+      ctx.fillStyle = '#F8FAFC';
+      rows.forEach((row, rowIndex) => {
+        ctx.fillText(row, x + padX, bottom - bubbleH + padY + (rowIndex + 0.5) * lineH, bubbleW - 2 * padX);
+      });
       ctx.restore();
-    });
+      bottom -= bubbleH * scale;
+    }
+    ctx.restore();
   }
 
   drawAlbumArtBackdrop(ctx, width, height, realTimeSec, metrics, settings, theme, isCompact) {

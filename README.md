@@ -46,7 +46,7 @@ LyricPulse detects playback through Windows Global System Media Transport Contro
 | Spider's Web | Fans lyrics outward across a geometric web. |
 | Node Line | Reveals lyrics as nodes along a moving line. |
 | Kinetic Wall | Places words on a perspective wall with animated depth. |
-| Messages | Reveals each line in timed chat bubbles. |
+| Messages | Reveals timed lyrics as a conversation with sender and reply bubbles and typing indicators. |
 | Glass Stage | Pairs album art, playback controls, and scrolling lyrics. |
 
 The [browser demo](https://lyricpulse.vercel.app) includes the style gallery, backdrop and edge-lighting controls, a built-in synth track, and controls for loading your own audio, artwork, and LRC file.
