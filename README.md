@@ -48,6 +48,8 @@ LyricPulse supports timed LRC and YRC lyrics, local LRC overrides, and translati
 | Kinetic Wall | Places words on a perspective wall with animated depth. |
 | Messages | Reveals timed lyrics as a conversation with sender and reply bubbles and typing indicators. |
 | Glass Stage | Pairs album art, playback controls, and scrolling lyrics. |
+| Lyric Flow | Pulls one word at a time into focus, with lens pulses on replies and pauses. |
+| Lyric Flow Visual | Adds lyric-matched icons to Lyric Flow. |
 
 ## Build and test locally
 

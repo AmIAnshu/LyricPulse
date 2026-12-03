@@ -141,7 +141,7 @@ public sealed partial class NetEaseLyricsProvider : ILyricsProvider, IDisposable
         if (!string.IsNullOrWhiteSpace(lyricDto.Yrc?.Lyric))
         {
             var yrcDoc = _parser.ParseYrc(track, lyricDto.Yrc.Lyric, SourceKind, Name, isFromCache: false, tlyric, romalrc);
-            if (!yrcDoc.Lines.IsEmpty && yrcDoc.TimingKind != TimingKind.PlainUnsynced)
+            if (LyricsTimelineValidation.FitsTrack(yrcDoc))
             {
                 return new LyricsResult(LyricsStatus.Synced, yrcDoc);
             }
@@ -150,10 +150,14 @@ public sealed partial class NetEaseLyricsProvider : ILyricsProvider, IDisposable
         if (!string.IsNullOrWhiteSpace(lyricDto.Lrc?.Lyric))
         {
             var lrcDoc = _parser.ParseLrc(track, lyricDto.Lrc.Lyric, SourceKind, Name, isFromCache: false, tlyric, romalrc);
-            if (!lrcDoc.Lines.IsEmpty)
+            if (!lrcDoc.Lines.IsEmpty && lrcDoc.TimingKind == TimingKind.PlainUnsynced)
             {
-                var status = lrcDoc.TimingKind == TimingKind.PlainUnsynced ? LyricsStatus.PlainOnly : LyricsStatus.Synced;
-                return new LyricsResult(status, lrcDoc);
+                return new LyricsResult(LyricsStatus.PlainOnly, lrcDoc);
+            }
+
+            if (LyricsTimelineValidation.FitsTrack(lrcDoc))
+            {
+                return new LyricsResult(LyricsStatus.Synced, lrcDoc);
             }
         }
 
@@ -211,6 +215,7 @@ public sealed partial class NetEaseLyricsProvider : ILyricsProvider, IDisposable
 
         long? bestId = null;
         var bestScore = -1;
+        var bestDurationDelta = double.MaxValue;
 
         foreach (var song in searchDto.Result.Songs.Value)
         {
@@ -220,6 +225,13 @@ public sealed partial class NetEaseLyricsProvider : ILyricsProvider, IDisposable
 
             // NetEase returns duration in milliseconds -> convert to seconds.
             var durationSec = song.DurationMs > 0 ? song.DurationMs / 1000.0 : (double?)null;
+            var durationDelta = track.Duration > TimeSpan.Zero && durationSec.HasValue
+                ? Math.Abs(durationSec.Value - track.Duration.TotalSeconds)
+                : (double?)null;
+            if (durationDelta > LyricsTimelineValidation.MaxRecordingDurationDifferenceSeconds)
+            {
+                continue;
+            }
 
             // Score assuming line-sync baseline (+15) so strong title/artist/duration candidates qualify >= 65.
             var score = CandidateScorer.Score(
@@ -231,9 +243,12 @@ public sealed partial class NetEaseLyricsProvider : ILyricsProvider, IDisposable
                 hasLineSync: true,
                 _normalizer);
 
-            if (score >= CandidateScorer.MinimumAcceptScore && score > bestScore)
+            var rankedDurationDelta = durationDelta ?? double.MaxValue;
+            if (score >= CandidateScorer.MinimumAcceptScore &&
+                (score > bestScore || (score == bestScore && rankedDurationDelta < bestDurationDelta)))
             {
                 bestScore = score;
+                bestDurationDelta = rankedDurationDelta;
                 bestId = song.Id;
             }
         }

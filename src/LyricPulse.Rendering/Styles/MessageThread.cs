@@ -6,7 +6,7 @@ namespace LyricPulse.Rendering.Styles;
 
 internal static partial class MessageThread
 {
-    internal readonly record struct Message(string? Text, bool Outgoing);
+    internal readonly record struct Message(string? Text, bool Outgoing, bool SpeakerChanged, bool StartsReply);
 
     private static readonly ConditionalWeakTable<LyricsDocument, Message[]> Threads = new();
 
@@ -22,6 +22,7 @@ internal static partial class MessageThread
         var turnLength = 0;
         var previousStart = TimeSpan.Zero;
         string? previousText = null;
+        var previousOutgoing = true;
 
         for (var i = 0; i < messages.Length; i++)
         {
@@ -62,9 +63,11 @@ internal static partial class MessageThread
                 continue;
             }
 
+            var startsReply = !hasSpeakerCue && previousText is not null &&
+                ((EndsInQuestion(previousText) && !EndsInQuestion(text)) || ReplyOpening().IsMatch(text));
             // Keep explicitly assigned verses together. Infer turns for unmarked lyrics.
             if (!hasSpeakerCue && turnLength > 0 &&
-                (turnLength >= 3 || previousText is null || EndsInQuestion(previousText) || ReplyOpening().IsMatch(text) ||
+                (turnLength >= 3 || previousText is null || EndsInQuestion(previousText) || startsReply ||
                  (!ContinuesTurn(previousText, text, line.StartTime - previousStart) &&
                   (turnLength >= 2 || EndsInQuestion(text) || line.StartTime - previousStart > TimeSpan.FromSeconds(4)))))
             {
@@ -72,7 +75,9 @@ internal static partial class MessageThread
                 turnLength = 0;
             }
 
-            messages[i] = new Message(text, outgoing);
+            var speakerChanged = hasSpeakerCue && previousText is not null && outgoing != previousOutgoing;
+            messages[i] = new Message(text, outgoing, speakerChanged, startsReply);
+            previousOutgoing = outgoing;
             previousText = text;
             previousStart = line.StartTime;
             turnLength++;

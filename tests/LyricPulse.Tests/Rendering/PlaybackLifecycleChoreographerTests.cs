@@ -129,6 +129,30 @@ public sealed class PlaybackLifecycleChoreographerTests
     }
 
     [Fact]
+    public void MissingLyricsNote_RequiresPlayingTrackAndResolvedUnavailableLyrics()
+    {
+        var doc = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
+        var snapshot = CreateSnapshot(doc, TimeSpan.FromSeconds(4), MediaPlaybackState.Playing);
+        var packet = FrameRenderPacket.CreateDefault(640, 360) with { SurfaceMode = StageRenderSurfaceMode.StageCanvas };
+
+        bool ShowsNote(OverlayPlaybackSnapshot state) =>
+            PlaybackLifecycleChoreographer.ShouldShowMissingLyricsNote(packet with { PlaybackSnapshot = state });
+
+        var missing = snapshot with { LyricsStatus = LyricsStatus.NotFound, Document = null };
+        ShowsNote(missing).Should().BeTrue();
+        ShowsNote(missing with { PlaybackState = MediaPlaybackState.Paused }).Should().BeFalse();
+        ShowsNote(missing with { Track = null }).Should().BeFalse();
+        ShowsNote(missing with { LyricsStatus = LyricsStatus.Loading }).Should().BeFalse();
+        ShowsNote(missing with { LyricsStatus = LyricsStatus.Error }).Should().BeFalse();
+        ShowsNote(snapshot).Should().BeFalse();
+        ShowsNote(missing with
+        {
+            LyricsStatus = LyricsStatus.Instrumental,
+            Settings = missing.Settings with { HideDuringInstrumentals = true },
+        }).Should().BeFalse();
+    }
+
+    [Fact]
     public void InstrumentalDotsAndOffsetToast_DrawNonEmptyPixelsCleanly()
     {
         using var fonts = new FontAssetRegistry();

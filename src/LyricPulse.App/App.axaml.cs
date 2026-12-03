@@ -116,7 +116,7 @@ public sealed partial class App : Application, IDisposable
         _runtime = _services.GetRequiredService<OverlayRuntimeController>();
         // Do not force Reduced Motion from Windows 11's SPI_GETCLIENTAREAANIMATION flag:
         // Windows 11 Energy Saver, Performance Options, and RDP flip that shell-chrome flag to 0,
-        // which silently stripped animations/shaders across all 13 styles and locked out the user toggle.
+        // which silently stripped animations/shaders across all 15 styles and locked out the user toggle.
         // Users control Reduced Motion directly in LyricPulse Settings or the system tray.
 
         var overlayPlatform = _services.GetRequiredService<IOverlayWindowPlatform>();
@@ -192,7 +192,8 @@ public sealed partial class App : Application, IDisposable
             _runtime,
             hotkeyValidator: ValidateAndRegisterSingleHotkey,
             onObsWindowRequested: open => ToggleObsWindow(open),
-            onDisplaysRefreshRequested: RefreshStageDisplayList);
+            onDisplaysRefreshRequested: RefreshStageDisplayList,
+            onCheckForUpdatesRequested: () => _ = CheckForUpdatesAsync(userRequested: true));
 
         _stageViewModel.UpdateDisplays(MapMonitorDisplays(_overlayCoordinator?.EnumerateCurrentMonitors() ?? []));
         _stageViewModel.SetHotkeyConflicts(_lastHotkeyConflicts);

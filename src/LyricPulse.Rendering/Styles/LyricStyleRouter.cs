@@ -7,9 +7,10 @@ namespace LyricPulse.Rendering.Styles;
 
 /// <summary>
 /// Authoritative <see cref="ILyricSceneRenderer"/> coordinating <see cref="StageBackdropRenderer"/>,
-/// <see cref="PlaybackLifecycleChoreographer"/>, and all 13 registered kinetic lyric styles
+/// <see cref="PlaybackLifecycleChoreographer"/>, and all 15 registered kinetic lyric styles
 /// (<c>Fisheye</c>, <c>FisheyeVisual</c>, <c>Codestyle</c>, <c>CodestyleVisual</c>, <c>VisualStack</c>,
-/// <c>Constellation</c>, <c>SpidersWeb</c>, <c>NodeLine</c>, <c>KineticWall</c>, <c>Messages</c>, <c>VinylGroove</c>, <c>DomeGrid</c>, <c>DomeGridVisual</c>).
+/// <c>Constellation</c>, <c>SpidersWeb</c>, <c>NodeLine</c>, <c>KineticWall</c>, <c>Messages</c>, <c>VinylGroove</c>,
+/// <c>DomeGrid</c>, <c>DomeGridVisual</c>, <c>LyricFlow</c>, <c>LyricFlowVisual</c>).
 /// Synchronizes cross-thread Advance/Render/Dispose, honors per-frame <c>StyleOverride</c> for
 /// simultaneous Gallery previews, and preserves spring velocity across timing offset nudges.
 /// </summary>
@@ -67,6 +68,8 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             _styles[OverlayStyleId.VinylGroove] = new VinylGrooveStyleRenderer();
             _styles[OverlayStyleId.DomeGrid] = new DomeGridStyleRenderer();
             _styles[OverlayStyleId.DomeGridVisual] = new DomeGridStyleRenderer(withVisuals: true);
+            _styles[OverlayStyleId.LyricFlow] = new LyricFlowStyleRenderer();
+            _styles[OverlayStyleId.LyricFlowVisual] = new LyricFlowStyleRenderer(withVisuals: true);
         }
 
         _fallbackStyle = _styles.TryGetValue(OverlayStyleId.Fisheye, out var fisheye)
@@ -93,7 +96,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
 
     /// <summary>
     /// Returns the canonical staggered Neon Horizon phase offset (in seconds) for a Gallery live preview card
-    /// so all 13 style cards display their signature lyrics asynchronously per MOTION_AND_STYLES.md section 7.3.
+    /// so all 15 style cards display their signature lyrics asynchronously per MOTION_AND_STYLES.md section 7.3.
     /// </summary>
     public static double GetGalleryPreviewPhaseOffsetSeconds(OverlayStyleId styleId) =>
         StyleLayoutHelper.GetGalleryPreviewPhaseOffsetSeconds(styleId);
@@ -249,7 +252,11 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
                 }
             }
 
-            if (lifecycle.ShowInstrumentalIndicator)
+            if (PlaybackLifecycleChoreographer.ShouldShowMissingLyricsNote(packet))
+            {
+                _lifecycle.DrawMissingLyricsNote(in context);
+            }
+            else if (lifecycle.ShowInstrumentalIndicator)
             {
                 _lifecycle.DrawInstrumentalIndicator(in context, in lifecycle);
             }

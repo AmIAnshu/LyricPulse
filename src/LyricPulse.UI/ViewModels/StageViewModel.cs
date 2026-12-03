@@ -72,7 +72,8 @@ public sealed partial class StageViewModel : ViewModelBase, IDisposable
         Action<bool>? onObsWindowRequested = null,
         Action? onDisplaysRefreshRequested = null,
         ILogger<StageViewModel>? logger = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Action? onCheckForUpdatesRequested = null)
     {
         _clock = clock ?? TimeProvider.System;
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
@@ -82,6 +83,7 @@ public sealed partial class StageViewModel : ViewModelBase, IDisposable
         _logger = logger ?? NullLogger<StageViewModel>.Instance;
 
         _snapshot = _runtime.SampleFrame();
+        CheckForUpdatesCommand = new RelayCommand(() => onCheckForUpdatesRequested?.Invoke());
         InitializeStudio();
 
         SelectStyleCommand = new RelayCommand(p =>
@@ -374,6 +376,7 @@ public sealed partial class StageViewModel : ViewModelBase, IDisposable
     public ICommand SelectEdgeGlowModeCommand { get; }
     public ICommand SelectEdgeGlowAnimationCommand { get; }
     public ICommand TogglePlayPauseCommand { get; }
+    public ICommand CheckForUpdatesCommand { get; }
     public ICommand NextTrackCommand { get; }
     public ICommand PreviousTrackCommand { get; }
     public ICommand SelectAudioVisualizerModeCommand { get; }

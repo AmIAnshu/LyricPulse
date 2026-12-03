@@ -68,6 +68,7 @@ public sealed class StageBackdropRenderer : IDisposable
             OverlayStyleId.Messages => new AlbumAccentPalette(new RgbColor(0x25, 0x63, 0xEB), new RgbColor(0x06, 0xB6, 0xD4), new RgbColor(0x60, 0xA5, 0xFA), new RgbColor(0x09, 0x12, 0x24), false, albumPalette.SourceAlbumHash),
             OverlayStyleId.VinylGroove => new AlbumAccentPalette(new RgbColor(0xFE, 0xE2, 0xE2), new RgbColor(0xF5, 0x9E, 0x0B), new RgbColor(0xEC, 0x48, 0x99), new RgbColor(0x16, 0x0C, 0x14), false, albumPalette.SourceAlbumHash),
             OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual => new AlbumAccentPalette(new RgbColor(0xC9, 0xA4, 0xF4), new RgbColor(0x7A, 0x60, 0xBC), new RgbColor(0xA4, 0x82, 0xDC), new RgbColor(0x1C, 0x1B, 0x34), false, albumPalette.SourceAlbumHash),
+            OverlayStyleId.LyricFlow or OverlayStyleId.LyricFlowVisual => new AlbumAccentPalette(new RgbColor(0xC4, 0xB5, 0xFD), new RgbColor(0x5E, 0xEA, 0xD4), new RgbColor(0xF9, 0xA8, 0xD4), new RgbColor(0x11, 0x10, 0x20), false, albumPalette.SourceAlbumHash),
             _ => albumPalette
         };
     }
@@ -238,9 +239,11 @@ public sealed class StageBackdropRenderer : IDisposable
         var w = rect.Width;
         var h = rect.Height;
         var isPlaying = packet.PlaybackSnapshot?.IsPlaying ?? true;
-        var t = packet.ReducedMotion || !isPlaying ? 0f : _meshTimeSec;
+        var flow = packet.EffectiveStyle is OverlayStyleId.LyricFlow or OverlayStyleId.LyricFlowVisual;
+        var animate = !packet.ReducedMotion && !flow && isPlaying;
+        var t = _meshTimeSec;
         var audio = packet.EffectiveAudioMetrics;
-        var bass = LayoutMath.Clamp(audio.BassEnergy, 0f, 1.5f);
+        var bass = flow ? 0f : LayoutMath.Clamp(audio.BassEnergy, 0f, 1.5f);
 
         var deepTone = StyleLayoutHelper.BlendSrgb(new RgbColor(12, 10, 16), palette.AccentColor1, 0.38f);
         var warmTone = StyleLayoutHelper.BlendSrgb(new RgbColor(10, 9, 14), palette.AccentColor2, 0.34f);
@@ -258,12 +261,27 @@ public sealed class StageBackdropRenderer : IDisposable
         var coverSource = _cachedLightBlur ?? _cachedCoverArt;
         if (coverSource is not null)
         {
-            var breathe = packet.ReducedMotion || !isPlaying ? 1.10f : 1.10f + (bass * 0.03f) + (0.018f * MathF.Sin(t * 0.28f));
+            var breathe = animate ? 1.10f + (bass * 0.03f) + (0.018f * MathF.Sin(t * 0.28f)) : 1.10f;
             var scale = MathF.Max(w / Math.Max(1f, coverSource.Width), h / Math.Max(1f, coverSource.Height)) * breathe;
             var drawW = coverSource.Width * scale;
             var drawH = coverSource.Height * scale;
-            var driftX = packet.ReducedMotion || !isPlaying ? 0f : MathF.Sin(t * 0.22f) * (w * 0.024f);
-            var driftY = packet.ReducedMotion || !isPlaying ? 0f : MathF.Cos(t * 0.19f) * (h * 0.022f);
+            var driftX = animate ? MathF.Sin(t * 0.22f) * (w * 0.024f) : 0f;
+            var driftY = animate ? MathF.Cos(t * 0.19f) * (h * 0.022f) : 0f;
+            if (flow && !packet.ReducedMotion)
+            {
+                var slice = StyleLayoutHelper.ResolveSlice(packet);
+                if (slice is { PreviousLine: not null, CurrentLine: { IsInstrumentalBreak: false } line })
+                {
+                    var start = line.Words.IsDefaultOrEmpty ? line.StartTime : line.Words[0].StartTime;
+                    var age = (packet.SceneSnapshot.EffectivePosition - start).TotalSeconds;
+                    if (age is > 0 and < 0.34)
+                    {
+                        var shift = MathF.Sin((float)(age / 0.34) * MathF.PI);
+                        driftX = (line.Index % 2 == 0 ? 1f : -1f) * (w * 0.026f) * shift;
+                        driftY = h * 0.010f * shift;
+                    }
+                }
+            }
             var dest = new SKRect(
                 ((w - drawW) * 0.5f) + driftX,
                 ((h - drawH) * 0.5f) + driftY,

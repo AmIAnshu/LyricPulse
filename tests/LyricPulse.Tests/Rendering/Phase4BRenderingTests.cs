@@ -141,7 +141,7 @@ public sealed class Phase4BRenderingTests
         var doc = annotated with { Lines = bilingualLines };
 
         using var router = new LyricStyleRouter();
-        router.RegisteredStyles.Should().HaveCount(13);
+        router.RegisteredStyles.Should().HaveCount(15);
         router.BackdropRenderer.AllowCpuShadersForTesting = true;
 
         var allStyles = Enum.GetValues<OverlayStyleId>();

@@ -176,6 +176,8 @@ internal static class StyleLayoutHelper
         OverlayStyleId.Messages => 22.9,
         OverlayStyleId.VinylGroove => 25.7,
         OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual => 31.4,
+        OverlayStyleId.LyricFlow => 7.8,
+        OverlayStyleId.LyricFlowVisual => 3.8,
         _ => 0.2
     };
 
