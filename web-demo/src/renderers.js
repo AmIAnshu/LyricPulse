@@ -63,6 +63,8 @@ function resolveSlice(doc, songTimeSec) {
 const messageThreads = new WeakMap();
 const speakerCue = /^(?:\[(?<tag>sender|receiver)\]|(?<role>sender|receiver):|\[(?:speaker|verse(?: \d+)?|chorus|bridge):\s*(?<speaker>[^\]\s][^\]]*)\])/iu;
 const sectionCue = /^\[(?:intro|verse|pre-chorus|chorus|post-chorus|bridge|refrain|hook|outro)(?: \d+)?\]/iu;
+const questionEnd = /[?？؟]["'”’]*$/u;
+const replyOpening = /^(?:yes|yeah|nope|sorry|of course|me too|so do i|i did too)\b/iu;
 
 function getMessageThread(doc) {
   if (messageThreads.has(doc)) return messageThreads.get(doc);
@@ -100,7 +102,8 @@ function getMessageThread(doc) {
       const interval = line.start - previous?.start;
       const continues = previous && (/[،，,…—]$|\.\.\.$/u.test(previous.text) ||
         /^(and|but|or|then)\b/iu.test(text) || (interval > 0 && interval <= 1.5));
-      if (turnLength >= 3 || !continues || /[?？؟]["'”’]*$/u.test(previous.text)) {
+      if (turnLength >= 3 || !previous || questionEnd.test(previous.text) || replyOpening.test(text) ||
+          (!continues && (turnLength >= 2 || questionEnd.test(text) || interval > 4))) {
         outgoing = !outgoing;
         turnLength = 0;
       }
@@ -915,10 +918,13 @@ export class StudioRenderer {
 
     const next = messages[active + 1];
     const untilNext = next ? next.start - songTimeSec : Infinity;
-    if (untilNext > 0 && untilNext < 0.65) {
-      const appearance = reduced ? 1 : 1 - (1 - clamp((0.65 - untilNext) / 0.14, 0, 1)) ** 2;
+    const pillH = fs * 1.55;
+    const lead = next && next.outgoing !== messages[active].outgoing
+      ? Math.min(0.42 + next.text.length * 0.012, 1.05, (next.start - messages[active].start) * 0.42)
+      : 0;
+    if (untilNext > 0 && untilNext < lead) {
+      const appearance = reduced ? 1 : 1 - (1 - clamp((lead - untilNext) / Math.min(0.14, lead * 0.45), 0, 1)) ** 2;
       const pillW = fs * 3;
-      const pillH = fs * 1.55;
       const pillX = next.outgoing ? leftX + threadW - pillW : leftX;
       const y = bottom - pillH * appearance;
       ctx.globalAlpha = appearance;
@@ -953,7 +959,9 @@ export class StudioRenderer {
       const tail = sameTurn ? radius : fs * 0.28;
       const corners = [radius, radius, message.outgoing ? tail : radius, message.outgoing ? radius : tail];
       const progress = age === 0 && !reduced ? clamp((songTimeSec - message.start) / 0.24, 0, 1) : 1;
-      const scale = 1 - 0.30 * (1 - progress) ** 3;
+      const replacesTyping = i > 0 && messages[i - 1].outgoing !== message.outgoing;
+      const startScale = replacesTyping ? Math.min(1, pillH / bubbleH) : 0.70;
+      const scale = 1 - (1 - startScale) * (1 - progress) ** 3;
 
       ctx.save();
       const pivotX = message.outgoing ? x + bubbleW : x;

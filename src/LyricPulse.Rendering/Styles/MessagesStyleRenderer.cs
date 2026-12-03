@@ -1,4 +1,3 @@
-using System.Globalization;
 using LyricPulse.Core.Models;
 using LyricPulse.Core.Runtime;
 using LyricPulse.Rendering.Color;
@@ -12,7 +11,7 @@ namespace LyricPulse.Rendering.Styles;
 /// <summary>
 /// Style #10 — Messages / Native Design (Verci-inspired): frameless floating iMessage-style
 /// conversation thread centered on Stage Canvas (frosted glass container on transparent Desktop Overlay),
-/// <c>Today HH:mm</c> micro-header, vibrant blue outgoing &amp; obsidian frosted incoming bubbles,
+/// vibrant blue outgoing &amp; obsidian frosted incoming bubbles,
 /// <c>Spring.BubblePush</c> entrance and HarfBuzz multi-script text.
 /// </summary>
 public sealed class MessagesStyleRenderer : IKineticStyleRenderer
@@ -44,7 +43,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
     private readonly List<string> _wrappedLinesScratch = new(6);
     private readonly SKImageFilter _cardShadowFilter = SKImageFilter.CreateDropShadowOnly(0f, 10f, 18f, 18f, new SKColor(0, 0, 0, 105));
 
-    private const double TypingLeadMilliseconds = 650;
+    private const float ReplyStartScale = 0.70f;
     private SpringState _newBubbleScale = SpringState.AtRest(1.0f);
     private float _fadeIn = 1.0f;
     private double _typingPhaseSec;
@@ -84,7 +83,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             {
                 if (wasInitialized)
                 {
-                    _newBubbleScale = new SpringState(Value: 0.70f, Velocity: 0f, Target: 1.00f);
+                    _newBubbleScale = new SpringState(Value: ReplyStartScale, Velocity: 0f, Target: 1.00f);
                 }
 
                 _fadeIn = 1f;
@@ -101,7 +100,9 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         _typingPhaseSec = (_typingPhaseSec + dt) % 0.9;
         _newBubbleScale = _newBubbleScale.Step(SpringTokens.BubblePush, dt);
 
-        return !_newBubbleScale.IsAtRest || GetTypingAppearance(slice, reducedMotion: false) > 0;
+        var document = packet.SceneSnapshot.Document ?? packet.PlaybackSnapshot?.Document;
+        return !_newBubbleScale.IsAtRest ||
+            (document is not null && GetTypingAppearance(slice, MessageThread.ForDocument(document), reducedMotion: false) > 0);
     }
 
     public void Render(in StyleRenderContext context, in LifecycleFrameState lifecycle)
@@ -164,7 +165,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             context.Canvas.DrawRoundRect(cardRect, corner, corner, _cardBorderPaint);
         }
 
-        var headerH = isCompact ? 0f : (isFloatingDesktop ? 42f : 28f);
+        var headerH = isFloatingDesktop ? 42f : 0f;
         var bodyFontSize = isCompact ? 11.5f : Math.Clamp(16f * heroMult, 14f, 25f);
         var metaFontSize = isCompact ? 8.5f : Math.Clamp(11.5f * heroMult, 10f, 15f);
         var bodyFont = context.Fonts.GetOrCreateFont(LyricFontId.SystemUi, bodyFontSize, enforceMinOverlayFloor: false);
@@ -181,23 +182,6 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             {
                 DrawThreadHeader(context, cardRect, headerH, bodyFont, metaFont, packet, isCompact);
             }
-            else if (!isCompact)
-            {
-                // Verci-style minimal "Today HH:mm" micro-caption centered cleanly above the bubbles
-                var stamp = $"Today {FormatTimestamp(slice.CurrentLine.StartTime)}";
-                context.Legibility.DrawLegibleText(
-                    context.Canvas,
-                    stamp,
-                    cardRect.MidX,
-                    cardRect.Top + 18f,
-                    SKTextAlign.Center,
-                    metaFont,
-                    LyricFontId.SystemUi,
-                    new RgbColor(HeaderSecondaryColor.Red, HeaderSecondaryColor.Green, HeaderSecondaryColor.Blue),
-                    opacity: 0.78f,
-                    includeStrokeHalo: false,
-                    fonts: context.Fonts);
-            }
 
             var threadClip = new SKRect(cardRect.Left, cardRect.Top + headerH, cardRect.Right, cardRect.Bottom);
             context.Canvas.ClipRect(threadClip);
@@ -206,17 +190,18 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             var bottomY = cardRect.Bottom - (isCompact ? 8f : 14f);
             var messages = MessageThread.ForDocument(document);
             var nextIndex = slice.ActiveLineIndex + 1;
-            var typing = GetTypingAppearance(slice, packet.ReducedMotion);
+            var typing = GetTypingAppearance(slice, messages, packet.ReducedMotion);
 
-            if (typing > 0 && (uint)nextIndex < (uint)messages.Length && messages[nextIndex] is { Text: not null } next)
+            if (typing > 0)
             {
+                var next = messages[nextIndex];
                 var pillH = isCompact ? 18f : 28f;
                 var pillW = isCompact ? 34f : 48f;
                 var pillX = next.Outgoing ? (cardRect.Right - padX - pillW) : (cardRect.Left + padX);
                 var pillBottom = bottomY + (1f - typing) * pillH;
                 var pillRect = new SKRect(pillX, pillBottom - pillH, pillX + pillW, pillBottom);
                 DrawTypingIndicatorPill(context.Canvas, pillRect, next.Outgoing, packet.ReducedMotion, typing);
-                bottomY -= (pillH + (isCompact ? 5f : 9f)) * typing;
+                bottomY -= (pillH + (isCompact ? 6f : 10f)) * typing;
             }
 
             var maxBubbleW = (cardRect.Width - (padX * 2f)) * 0.84f;
@@ -257,6 +242,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
                     outgoing,
                     isNewest,
                     showTail: !sameTurn,
+                    replacesTyping: isNewest && IsSpeakerChange(messages, i),
                     bubbleScale,
                     ageFade * fadeAlpha,
                     isCompact);
@@ -368,6 +354,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         bool outgoing,
         bool isNewest,
         bool showTail,
+        bool replacesTyping,
         float scale,
         float opacity,
         bool isCompact)
@@ -396,6 +383,13 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
 
         var left = outgoing ? (cardRect.Right - padX - bubbleW) : (cardRect.Left + padX);
         var rect = new SKRect(left, bottomY - bubbleH, left + bubbleW, bottomY);
+
+        if (replacesTyping && scale < 1f)
+        {
+            var typingScale = Math.Min(1f, (isCompact ? 18f : 28f) / bubbleH);
+            var entrance = Math.Clamp((scale - ReplyStartScale) / (1f - ReplyStartScale), 0f, 1f);
+            scale = typingScale + (1f - typingScale) * entrance;
+        }
 
         var pivotX = outgoing ? rect.Right : rect.Left;
         var pivotY = rect.Bottom;
@@ -518,14 +512,27 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         }
     }
 
-    private static float GetTypingAppearance(ActiveLyricSlice slice, bool reducedMotion)
+    private static bool IsSpeakerChange(ReadOnlySpan<MessageThread.Message> messages, int index) =>
+        index > 0 && index < messages.Length && messages[index - 1].Text is not null &&
+        messages[index].Text is not null && messages[index - 1].Outgoing != messages[index].Outgoing;
+
+    private static float GetTypingAppearance(ActiveLyricSlice slice, ReadOnlySpan<MessageThread.Message> messages, bool reducedMotion)
     {
-        if (slice.TimeUntilNextLine is not { TotalMilliseconds: > 0 and < TypingLeadMilliseconds } remaining)
+        var nextIndex = slice.ActiveLineIndex + 1;
+        if (!IsSpeakerChange(messages, nextIndex) || slice.CurrentLine is not { } current ||
+            slice.NextLine is not { } next || slice.TimeUntilNextLine is not { TotalMilliseconds: > 0 } remaining)
         {
             return 0f;
         }
 
-        return reducedMotion ? 1f : Ease.Highlight((float)Math.Min(1.0, (TypingLeadMilliseconds - remaining.TotalMilliseconds) / 140.0));
+        var lead = Math.Min(420.0 + (messages[nextIndex].Text!.Length * 12.0), 1050.0);
+        lead = Math.Min(lead, (next.StartTime - current.StartTime).TotalMilliseconds * 0.42);
+        if (remaining.TotalMilliseconds >= lead)
+        {
+            return 0f;
+        }
+
+        return reducedMotion ? 1f : Ease.Highlight((float)Math.Min(1.0, (lead - remaining.TotalMilliseconds) / Math.Min(140.0, lead * 0.45)));
     }
 
     private static void WrapLineText(string text, SKFont font, float maxWidth, FontAssetRegistry fonts, List<string> destination)
@@ -565,11 +572,5 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         radii[1] = pt;
         radii[2] = pt;
         radii[3] = pt;
-    }
-
-    private static string FormatTimestamp(TimeSpan time)
-    {
-        var clamped = time < TimeSpan.Zero ? TimeSpan.Zero : time;
-        return $"{(int)clamped.TotalMinutes}:{clamped.Seconds:00}";
     }
 }

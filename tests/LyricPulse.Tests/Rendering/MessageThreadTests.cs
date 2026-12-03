@@ -18,6 +18,8 @@ public sealed class MessageThreadTests
     [InlineData("[00:00][Speaker: Alice] Hello?\n[00:02]Still there?\n[00:04][Verse 2: Bob]\n[00:06]I'm here\n[00:08][speaker: alice] Thanks", "RR-LR")]
     [InlineData("[00:00][Receiver] I got your letter\n[00:02][Chorus] It made me smile\n[00:04]Sender: I'm glad", "LLR")]
     [InlineData("[00:00]I waited\n[00:02][Instrumental]\n[00:03]And I waited", "R-L")]
+    [InlineData("[00:00]I called you last night\n[00:03]I waited by the phone\n[00:06]I fell asleep", "RRL")]
+    [InlineData("[00:00]I called you last night\n[00:03]Sorry, I fell asleep\n[00:06]And I missed your call", "RLL")]
     public void Messages_GroupsTurnsAndHonorsSpeakerCues(string lrc, string expected)
     {
         var messages = MessageThread.ForDocument(Parse(lrc));

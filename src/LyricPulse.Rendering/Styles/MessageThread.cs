@@ -64,8 +64,9 @@ internal static partial class MessageThread
 
             // Keep explicitly assigned verses together. Infer turns for unmarked lyrics.
             if (!hasSpeakerCue && turnLength > 0 &&
-                (turnLength >= 3 || previousText is null || EndsInQuestion(previousText) ||
-                 !ContinuesTurn(previousText, text, line.StartTime - previousStart)))
+                (turnLength >= 3 || previousText is null || EndsInQuestion(previousText) || ReplyOpening().IsMatch(text) ||
+                 (!ContinuesTurn(previousText, text, line.StartTime - previousStart) &&
+                  (turnLength >= 2 || EndsInQuestion(text) || line.StartTime - previousStart > TimeSpan.FromSeconds(4)))))
             {
                 outgoing = !outgoing;
                 turnLength = 0;
@@ -99,4 +100,7 @@ internal static partial class MessageThread
 
     [GeneratedRegex(@"^(?:and|but|or|then)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Continuation();
+
+    [GeneratedRegex(@"^(?:yes|yeah|nope|sorry|of course|me too|so do i|i did too)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ReplyOpening();
 }
