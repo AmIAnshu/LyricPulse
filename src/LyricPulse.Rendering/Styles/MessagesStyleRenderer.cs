@@ -1,4 +1,3 @@
-using System.Globalization;
 using LyricPulse.Core.Models;
 using LyricPulse.Core.Runtime;
 using LyricPulse.Rendering.Color;
@@ -12,8 +11,8 @@ namespace LyricPulse.Rendering.Styles;
 /// <summary>
 /// Style #10 — Messages: frameless floating iMessage-style
 /// conversation thread centered on Stage Canvas (frosted glass container on transparent Desktop Overlay),
-/// <c>Today HH:mm</c> micro-header, vibrant blue outgoing &amp; obsidian frosted incoming bubbles,
-/// <c>Spring.BubblePush</c> entrance, HarfBuzz multi-script text, and zero per-frame allocations.
+/// vibrant blue outgoing &amp; obsidian frosted incoming bubbles,
+/// <c>Spring.BubblePush</c> entrance and HarfBuzz multi-script text.
 /// </summary>
 public sealed class MessagesStyleRenderer : IKineticStyleRenderer
 {
@@ -21,8 +20,8 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
     public static readonly SKColor ThreadBorderColor = new(0xFF, 0xFF, 0xFF, 0x20);   // #20FFFFFF
     public static readonly SKColor OutgoingTopColor = new(0x0E, 0x84, 0xFF, 0xFF);    // #0E84FF
     public static readonly SKColor OutgoingBottomColor = new(0x00, 0x62, 0xD1, 0xFF); // #0062D1
-    public static readonly SKColor IncomingBgColor = new(0x22, 0x24, 0x33, 0xF2);     // #F2222433
-    public static readonly SKColor IncomingBorderColor = new(0xFF, 0xFF, 0xFF, 0x1E);
+    public static readonly SKColor IncomingBgColor = new(0x2E, 0x33, 0x46, 0xF2);
+    public static readonly SKColor IncomingBorderColor = new(0xFF, 0xFF, 0xFF, 0x30);
     public static readonly SKColor LiveGreenDot = new(0x22, 0xC5, 0x5E, 0xFF);        // #22C55E
     public static readonly SKColor HeaderPrimaryColor = new(0xF8, 0xFA, 0xFC, 0xFF);  // #F8FAFC
     public static readonly SKColor HeaderSecondaryColor = new(0x94, 0xA3, 0xB8, 0xFF);// #94A3B8
@@ -41,11 +40,10 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
     private readonly SKRoundRect _bubbleRoundRect = new();
     private readonly SKPoint[] _clipRadii = new SKPoint[4];
     private readonly SKPoint[] _bubbleRadii = new SKPoint[4];
-    private readonly List<LyricLine> _visibleLinesScratch = new(6);
     private readonly List<string> _wrappedLinesScratch = new(6);
     private readonly SKImageFilter _cardShadowFilter = SKImageFilter.CreateDropShadowOnly(0f, 10f, 18f, 18f, new SKColor(0, 0, 0, 105));
 
-    private SpringState _bubblePushY = SpringState.AtRest(0f);
+    private const float ReplyStartScale = 0.70f;
     private SpringState _newBubbleScale = SpringState.AtRest(1.0f);
     private float _fadeIn = 1.0f;
     private double _typingPhaseSec;
@@ -56,7 +54,6 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
 
     public void ResetState()
     {
-        _bubblePushY = SpringState.AtRest(0f);
         _newBubbleScale = SpringState.AtRest(1.0f);
         _fadeIn = 1.0f;
         _typingPhaseSec = 0.0;
@@ -79,7 +76,6 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
 
             if (packet.ReducedMotion)
             {
-                _bubblePushY = SpringState.AtRest(0f);
                 _newBubbleScale = SpringState.AtRest(1.0f);
                 _fadeIn = 0f;
             }
@@ -87,8 +83,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             {
                 if (wasInitialized)
                 {
-                    _bubblePushY = new SpringState(Value: 26f, Velocity: 0f, Target: 0f);
-                    _newBubbleScale = new SpringState(Value: 0.86f, Velocity: 0f, Target: 1.00f);
+                    _newBubbleScale = new SpringState(Value: ReplyStartScale, Velocity: 0f, Target: 1.00f);
                 }
 
                 _fadeIn = 1f;
@@ -97,18 +92,17 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
 
         if (packet.ReducedMotion)
         {
-            _bubblePushY = SpringState.AtRest(0f);
             _newBubbleScale = SpringState.AtRest(1.0f);
             _fadeIn = Math.Min(1f, _fadeIn + (dt / 0.14f));
             return _fadeIn < 0.999f;
         }
 
         _typingPhaseSec = (_typingPhaseSec + dt) % 0.9;
-        _bubblePushY = _bubblePushY.Step(SpringTokens.BubblePush, dt);
         _newBubbleScale = _newBubbleScale.Step(SpringTokens.BubblePush, dt);
 
-        var showTyping = IsTypingCueVisible(slice);
-        return !_bubblePushY.IsAtRest || !_newBubbleScale.IsAtRest || showTyping;
+        var document = packet.SceneSnapshot.Document ?? packet.PlaybackSnapshot?.Document;
+        return !_newBubbleScale.IsAtRest ||
+            (document is not null && GetTypingAppearance(slice, MessageThread.ForDocument(document), reducedMotion: false) > 0);
     }
 
     public void Render(in StyleRenderContext context, in LifecycleFrameState lifecycle)
@@ -117,7 +111,8 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
 
         var packet = context.Packet;
         var slice = StyleLayoutHelper.ResolveSlice(packet);
-        if (slice.CurrentLine is null)
+        var document = packet.SceneSnapshot.Document ?? packet.PlaybackSnapshot?.Document;
+        if (slice.CurrentLine is null || document is null)
         {
             return;
         }
@@ -170,7 +165,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             context.Canvas.DrawRoundRect(cardRect, corner, corner, _cardBorderPaint);
         }
 
-        var headerH = isCompact ? 20f : (isFloatingDesktop ? 42f : 28f);
+        var headerH = isFloatingDesktop ? 42f : 0f;
         var bodyFontSize = isCompact ? 11.5f : Math.Clamp(16f * heroMult, 14f, 25f);
         var metaFontSize = isCompact ? 8.5f : Math.Clamp(11.5f * heroMult, 10f, 15f);
         var bodyFont = context.Fonts.GetOrCreateFont(LyricFontId.SystemUi, bodyFontSize, enforceMinOverlayFloor: false);
@@ -187,57 +182,56 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             {
                 DrawThreadHeader(context, cardRect, headerH, bodyFont, metaFont, packet, isCompact);
             }
-            else if (!isCompact)
-            {
-                // Minimal "Today HH:mm" micro-caption centered cleanly above the bubbles
-                var stamp = $"Today {FormatTimestamp(slice.CurrentLine.StartTime)}";
-                context.Legibility.DrawLegibleText(
-                    context.Canvas,
-                    stamp,
-                    cardRect.MidX,
-                    cardRect.Top + 18f,
-                    SKTextAlign.Center,
-                    metaFont,
-                    LyricFontId.SystemUi,
-                    new RgbColor(HeaderSecondaryColor.Red, HeaderSecondaryColor.Green, HeaderSecondaryColor.Blue),
-                    opacity: 0.78f,
-                    includeStrokeHalo: false,
-                    fonts: context.Fonts);
-            }
 
             var threadClip = new SKRect(cardRect.Left, cardRect.Top + headerH, cardRect.Right, cardRect.Bottom);
             context.Canvas.ClipRect(threadClip);
 
             var padX = isCompact ? 8f : 14f;
-            var pushY = packet.ReducedMotion ? 0f : _bubblePushY.Value;
-            var bottomY = cardRect.Bottom - (isCompact ? 8f : 14f) + pushY;
+            var bottomY = cardRect.Bottom - (isCompact ? 8f : 14f);
+            var messages = MessageThread.ForDocument(document);
+            var nextIndex = slice.ActiveLineIndex + 1;
+            var typing = GetTypingAppearance(slice, messages, packet.ReducedMotion);
 
-            if (IsTypingCueVisible(slice))
+            if (typing > 0)
             {
-                var nextOutgoing = IsOutgoingSide(slice.ActiveLineIndex + 1);
+                var next = messages[nextIndex];
                 var pillH = isCompact ? 18f : 28f;
                 var pillW = isCompact ? 34f : 48f;
-                var pillX = nextOutgoing ? (cardRect.Right - padX - pillW) : (cardRect.Left + padX);
-                var pillRect = new SKRect(pillX, bottomY - pillH, pillX + pillW, bottomY);
-                DrawTypingIndicatorPill(context.Canvas, pillRect, packet.ReducedMotion);
-                bottomY -= pillH + (isCompact ? 5f : 10f);
+                var pillX = next.Outgoing ? (cardRect.Right - padX - pillW) : (cardRect.Left + padX);
+                var pillBottom = bottomY + (1f - typing) * pillH;
+                var pillRect = new SKRect(pillX, pillBottom - pillH, pillX + pillW, pillBottom);
+                DrawTypingIndicatorPill(context.Canvas, pillRect, next.Outgoing, packet.ReducedMotion, typing);
+                bottomY -= (pillH + (isCompact ? 6f : 10f)) * typing;
             }
 
-            CollectVisibleLines(packet, slice, maxCount: isCompact ? 3 : 4, _visibleLinesScratch);
             var maxBubbleW = (cardRect.Width - (padX * 2f)) * 0.84f;
-            var fadeAlpha = packet.ReducedMotion ? (0.90f + (0.10f * Ease.Highlight(_fadeIn))) : 1.0f;
+            var maxCount = isCompact ? 3 : 4;
+            var age = 0;
+            bool? newerOutgoing = null;
 
-            for (var i = _visibleLinesScratch.Count - 1; i >= 0; i--)
+            for (var i = Math.Min(slice.ActiveLineIndex, messages.Length - 1); i >= 0 && age < maxCount; i--)
             {
-                var line = _visibleLinesScratch[i];
-                var isNewest = i == _visibleLinesScratch.Count - 1;
-                var outgoing = IsOutgoingSide(line.Index);
+                var (text, outgoing) = messages[i];
+                if (text is null)
+                {
+                    continue;
+                }
+
+                var isNewest = i == slice.ActiveLineIndex;
+                var sameTurn = newerOutgoing == outgoing;
+                if (age > 0)
+                {
+                    bottomY -= sameTurn ? (isCompact ? 3f : 4f) : (isCompact ? 6f : 10f);
+                }
+
                 var bubbleScale = isNewest && !packet.ReducedMotion ? _newBubbleScale.Value : 1.0f;
-                var ageFade = Math.Clamp(1.0f - ((_visibleLinesScratch.Count - 1 - i) * 0.14f), 0.55f, 1.0f);
+                var ageFade = 1.0f - (age * 0.14f);
+                var fadeAlpha = isNewest && packet.ReducedMotion ? 0.90f + (0.10f * Ease.Highlight(_fadeIn)) : 1.0f;
 
                 var bubbleH = DrawMessageBubble(
                     in context,
-                    line,
+                    document.Lines[i],
+                    text,
                     slice,
                     bodyFont,
                     metaFont,
@@ -247,12 +241,16 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
                     bottomY,
                     outgoing,
                     isNewest,
+                    showTail: !sameTurn,
+                    replacesTyping: isNewest && IsSpeakerChange(messages, i),
                     bubbleScale,
                     ageFade * fadeAlpha,
                     isCompact);
 
-                bottomY -= bubbleH + (isCompact ? 5f : 9f);
-                if (bottomY < threadClip.Top - 24f)
+                age++;
+                newerOutgoing = outgoing;
+                bottomY -= bubbleH;
+                if (bottomY <= threadClip.Top)
                 {
                     break;
                 }
@@ -282,8 +280,6 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         _bubbleBorderPaint.Dispose();
         _dotPaint.Dispose();
     }
-
-    internal static bool IsOutgoingSide(int lineIndex) => ((Math.Max(0, lineIndex) / 2) % 2) == 0;
 
     private void DrawThreadHeader(
         in StyleRenderContext context,
@@ -347,6 +343,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
     private float DrawMessageBubble(
         in StyleRenderContext context,
         LyricLine line,
+        string text,
         ActiveLyricSlice slice,
         SKFont bodyFont,
         SKFont metaFont,
@@ -356,6 +353,8 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         float bottomY,
         bool outgoing,
         bool isNewest,
+        bool showTail,
+        bool replacesTyping,
         float scale,
         float opacity,
         bool isCompact)
@@ -365,7 +364,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         var lineH = bodyFont.Size * 1.32f;
         var maxTextW = Math.Max(40f, maxBubbleW - (bPadX * 2f));
 
-        WrapLineText(line.RawText, bodyFont, maxTextW, context.Fonts, _wrappedLinesScratch);
+        WrapLineText(text, bodyFont, maxTextW, context.Fonts, _wrappedLinesScratch);
         var widest = 0f;
         for (var i = 0; i < _wrappedLinesScratch.Count; i++)
         {
@@ -385,6 +384,13 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         var left = outgoing ? (cardRect.Right - padX - bubbleW) : (cardRect.Left + padX);
         var rect = new SKRect(left, bottomY - bubbleH, left + bubbleW, bottomY);
 
+        if (replacesTyping && scale < 1f)
+        {
+            var typingScale = Math.Min(1f, (isCompact ? 18f : 28f) / bubbleH);
+            var entrance = Math.Clamp((scale - ReplyStartScale) / (1f - ReplyStartScale), 0f, 1f);
+            scale = typingScale + (1f - typingScale) * entrance;
+        }
+
         var pivotX = outgoing ? rect.Right : rect.Left;
         var pivotY = rect.Bottom;
         var save = context.Canvas.Save();
@@ -401,8 +407,8 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             var tailR = isCompact ? 4f : 5f;
             _bubbleRadii[0] = new SKPoint(r, r);
             _bubbleRadii[1] = new SKPoint(r, r);
-            _bubbleRadii[2] = outgoing ? new SKPoint(tailR, tailR) : new SKPoint(r, r);
-            _bubbleRadii[3] = outgoing ? new SKPoint(r, r) : new SKPoint(tailR, tailR);
+            _bubbleRadii[2] = showTail && outgoing ? new SKPoint(tailR, tailR) : new SKPoint(r, r);
+            _bubbleRadii[3] = showTail && !outgoing ? new SKPoint(tailR, tailR) : new SKPoint(r, r);
             _bubbleRoundRect.SetRectRadii(rect, _bubbleRadii);
 
             if (outgoing)
@@ -484,13 +490,13 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             context.Canvas.RestoreToCount(save);
         }
 
-        return bubbleH;
+        return bubbleH * scale;
     }
 
-    private void DrawTypingIndicatorPill(SKCanvas canvas, SKRect rect, bool reducedMotion)
+    private void DrawTypingIndicatorPill(SKCanvas canvas, SKRect rect, bool outgoing, bool reducedMotion, float opacity)
     {
         var r = rect.Height * 0.5f;
-        _bubbleFillPaint.Color = IncomingBgColor;
+        _bubbleFillPaint.Color = (outgoing ? OutgoingBottomColor : IncomingBgColor).WithAlpha((byte)(230f * opacity));
         canvas.DrawRoundRect(rect, r, r, _bubbleFillPaint);
 
         var dotR = Math.Clamp(rect.Height * 0.14f, 2.0f, 3.6f);
@@ -501,39 +507,32 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             var wave = reducedMotion
                 ? 0f
                 : MathF.Sin((float)((_typingPhaseSec / 0.9) * Math.PI * 2.0) - (i * 0.85f)) * 2.4f;
-            _dotPaint.Color = TypingDotColor.WithAlpha((byte)(reducedMotion ? 200 : 175 + (int)(MathF.Max(0f, -wave) * 30f)));
+            _dotPaint.Color = TypingDotColor.WithAlpha((byte)(opacity * (reducedMotion ? 200 : 175 + (MathF.Max(0f, -wave) * 30f))));
             canvas.DrawCircle(dx, rect.MidY + wave, dotR, _dotPaint);
         }
     }
 
-    private static bool IsTypingCueVisible(ActiveLyricSlice slice) =>
-        slice.NextLine is not null &&
-        (slice.TimeUntilNextLine is { TotalMilliseconds: > 0 and <= 450 } || slice.LineProgress >= 0.82);
+    private static bool IsSpeakerChange(ReadOnlySpan<MessageThread.Message> messages, int index) =>
+        index > 0 && index < messages.Length && messages[index - 1].Text is not null &&
+        messages[index].Text is not null && messages[index - 1].Outgoing != messages[index].Outgoing;
 
-    private static void CollectVisibleLines(FrameRenderPacket packet, ActiveLyricSlice slice, int maxCount, List<LyricLine> destination)
+    private static float GetTypingAppearance(ActiveLyricSlice slice, ReadOnlySpan<MessageThread.Message> messages, bool reducedMotion)
     {
-        destination.Clear();
-        var doc = packet.SceneSnapshot.Document;
-        if (doc is not null && !doc.Lines.IsEmpty && slice.ActiveLineIndex >= 0)
+        var nextIndex = slice.ActiveLineIndex + 1;
+        if (!IsSpeakerChange(messages, nextIndex) || slice.CurrentLine is not { } current ||
+            slice.NextLine is not { } next || slice.TimeUntilNextLine is not { TotalMilliseconds: > 0 } remaining)
         {
-            var start = Math.Max(0, slice.ActiveLineIndex - (maxCount - 1));
-            for (var i = start; i <= slice.ActiveLineIndex && i < doc.Lines.Length; i++)
-            {
-                destination.Add(doc.Lines[i]);
-            }
-
-            return;
+            return 0f;
         }
 
-        if (slice.PreviousLine is not null)
+        var lead = Math.Min(420.0 + (messages[nextIndex].Text!.Length * 12.0), 1050.0);
+        lead = Math.Min(lead, (next.StartTime - current.StartTime).TotalMilliseconds * 0.42);
+        if (remaining.TotalMilliseconds >= lead)
         {
-            destination.Add(slice.PreviousLine);
+            return 0f;
         }
 
-        if (slice.CurrentLine is not null)
-        {
-            destination.Add(slice.CurrentLine);
-        }
+        return reducedMotion ? 1f : Ease.Highlight((float)Math.Min(1.0, (lead - remaining.TotalMilliseconds) / Math.Min(140.0, lead * 0.45)));
     }
 
     private static void WrapLineText(string text, SKFont font, float maxWidth, FontAssetRegistry fonts, List<string> destination)
@@ -573,11 +572,5 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         radii[1] = pt;
         radii[2] = pt;
         radii[3] = pt;
-    }
-
-    private static string FormatTimestamp(TimeSpan time)
-    {
-        var clamped = time < TimeSpan.Zero ? TimeSpan.Zero : time;
-        return $"{(int)clamped.TotalMinutes}:{clamped.Seconds:00}";
     }
 }
