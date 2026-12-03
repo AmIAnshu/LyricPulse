@@ -120,6 +120,4 @@ The [Windows release workflow](.github/workflows/windows-release.yml) runs the t
 
 LyricPulse is a collaboration between **[Anshu (@AmIAnshu)](https://github.com/AmIAnshu)** and **[Manya Michelle (@justaguy1337)](https://github.com/justaguy1337)**, with contributions from the [LyricPulse community](https://github.com/AmIAnshu/LyricPulse/graphs/contributors).
 
-The project draws inspiration from [Verci](https://www.instagram.com/verci).
-
 Distributed under the [MIT License](LICENSE).

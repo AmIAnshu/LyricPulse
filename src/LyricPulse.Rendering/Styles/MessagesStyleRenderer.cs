@@ -9,7 +9,7 @@ using SkiaSharp;
 namespace LyricPulse.Rendering.Styles;
 
 /// <summary>
-/// Style #10 — Messages / Native Design (Verci-inspired): frameless floating iMessage-style
+/// Style #10 — Messages: frameless floating iMessage-style
 /// conversation thread centered on Stage Canvas (frosted glass container on transparent Desktop Overlay),
 /// vibrant blue outgoing &amp; obsidian frosted incoming bubbles,
 /// <c>Spring.BubblePush</c> entrance and HarfBuzz multi-script text.
@@ -143,7 +143,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         var cardRect = StyleLayoutHelper.ClampLayerRectToViewport(anchorX, anchorY, threadW, threadH, packet.ViewportWidthDip, packet.ViewportHeightDip);
         var corner = isCompact ? 14f : 22f;
 
-        // Frameless floating chat bubbles on StageCanvas / GalleryCard (per Verci Native Design!),
+        // Frameless floating chat bubbles on StageCanvas / GalleryCard,
         // with clean glass phone container on transparent DesktopOverlay.
         if (isFloatingDesktop)
         {

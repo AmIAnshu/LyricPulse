@@ -12,7 +12,7 @@ namespace LyricPulse.Rendering.Styles;
 /// Style #2 — Fisheye Visual (Optical Lens &amp; Editorial Overhaul):
 /// Spherical convex-bulge 5-word depth triad with wide organic scatter, optical lens glass
 /// refraction bezel &amp; glint arcs, RGB chromatic split dispersion on beat hits, larger
-/// orbiting custom procedural vector illustrations, rotated Verci cutout stickers,
+/// orbiting custom procedural vector illustrations, rotated cutout stickers,
 /// 13-tap vertical motion blur (0.48 shutter), and word-locked beat dot hopping.
 /// </summary>
 public sealed class FisheyeVisualStyleRenderer : IKineticStyleRenderer

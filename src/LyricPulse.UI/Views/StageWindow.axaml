@@ -449,7 +449,7 @@
         </StackPanel>
       </ScrollViewer>
 
-      <!-- Sleek Verci-Style Floating Top Glass Pill Bar Overlay -->
+      <!-- Floating stage toolbar -->
       <Grid x:Name="TopGlassBar"
             VerticalAlignment="Top"
             Margin="18,38,18,0"

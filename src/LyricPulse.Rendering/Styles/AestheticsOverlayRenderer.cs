@@ -11,7 +11,7 @@ namespace LyricPulse.Rendering.Styles;
 /// <summary>
 /// Shared kinetic aesthetics layer providing:
 /// 1) Luminous Color-Changing Highlight Sweep gliding cleanly across active word bounds,
-/// 2) Verci-style tilted inverted sticker cutout pill with HarfBuzz multi-script support,
+/// 2) tilted inverted sticker cutout pill with HarfBuzz multi-script support,
 /// 3) Word-locked spring-driven Following Beat Dot (hops smoothly ONLY on word changes, zero jitter),
 /// 4) Bespoke animated vector illustrations &amp; duotone Fluent glyphs via <see cref="ReactiveVisualIconRenderer"/>.
 /// </summary>
