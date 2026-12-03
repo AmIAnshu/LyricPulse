@@ -19,8 +19,6 @@ public sealed class LyricFlowStyleRenderer : IKineticStyleRenderer
 
     private readonly Dictionary<LyricLine, ImmutableArray<LyricWord>> _words = [];
     private readonly SKPaint _pulsePaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke };
-    private readonly SKPaint _phraseFill = new() { IsAntialias = true };
-    private readonly SKPaint _phraseBorder = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1f };
 
     private readonly ReactiveVisualIconRenderer? _icons;
 
@@ -37,8 +35,6 @@ public sealed class LyricFlowStyleRenderer : IKineticStyleRenderer
     {
         ResetState();
         _pulsePaint.Dispose();
-        _phraseFill.Dispose();
-        _phraseBorder.Dispose();
         _icons?.Dispose();
     }
 
@@ -101,12 +97,11 @@ public sealed class LyricFlowStyleRenderer : IKineticStyleRenderer
     private void DrawBracketedPhrase(in StyleRenderContext context, WordFrame frame, float x, float y,
         float roomX, float roomY, bool compact)
     {
-        var size = Math.Clamp(Math.Min(context.Packet.ViewportWidthDip * 0.054f, context.Packet.ViewportHeightDip * 0.115f) *
-            Math.Clamp(context.Packet.EffectiveHeroFontSizeDip / 44f, 0.8f, 1.25f), 12f, compact ? 25f : 49f);
-        var font = context.Fonts.GetOrCreateFont(LyricFontId.SystemUi, size, enforceMinOverlayFloor: false);
-        var padX = size * 0.74f;
-        var padY = size * 0.38f;
-        var maxTextWidth = Math.Max(size, roomX * 0.80f - 2f * padX);
+        var packet = context.Packet;
+        var size = Math.Clamp(Math.Min(packet.ViewportWidthDip * 0.074f, packet.ViewportHeightDip * 0.145f) *
+            Math.Clamp(packet.EffectiveHeroFontSizeDip / 44f, 0.8f, 1.25f), 12f, compact ? 31f : 62f);
+        var font = context.Fonts.GetOrCreateFont(packet.ActiveFontId, size, enforceMinOverlayFloor: false);
+        var maxTextWidth = Math.Max(size, roomX * 0.79f);
         var textLines = new List<string>();
         var current = string.Empty;
         var widest = 0f;
@@ -149,45 +144,32 @@ public sealed class LyricFlowStyleRenderer : IKineticStyleRenderer
             }
         }
 
-        var lineHeight = size * 1.30f;
+        var lineHeight = size * 1.18f;
         var iconSize = _icons is not null && frame.Visual is not null ? size * 0.82f : 0f;
-        var panelWidth = widest + 2f * padX;
-        var panelHeight = lineHeight * textLines.Count + 2f * padY + (iconSize > 0f ? iconSize + padY : 0f);
+        var iconGap = iconSize > 0f ? size * 0.32f : 0f;
+        var height = lineHeight * textLines.Count + iconSize + iconGap;
         var settle = Math.Clamp((frame.Zoom - 0.84f) / 0.16f, 0f, 1f);
-        var scale = Math.Min(1f, Math.Min(roomX * 0.86f / panelWidth, roomY * 0.78f / panelHeight)) * (0.96f + settle * 0.04f);
-        var opacity = 0.82f + settle * 0.18f;
-        var rect = new SKRect(-panelWidth / 2f, -panelHeight / 2f, panelWidth / 2f, panelHeight / 2f);
-        var radius = Math.Min(size * 0.59f, panelHeight / 2f);
-        var palette = context.Packet.Palette;
+        var scale = Math.Min(1f, Math.Min(roomX * 0.82f / widest, roomY * 0.73f / height)) * (0.94f + settle * 0.06f);
+        var opacity = 0.88f + settle * 0.12f;
         var canvas = context.Canvas;
         var save = canvas.Save();
         try
         {
             canvas.Translate(x, y);
             canvas.Scale(scale);
-            var top = StyleLayoutHelper.BlendSrgb(new RgbColor(20, 22, 34), palette.AccentColor1, 0.14f);
-            using var fill = SKShader.CreateLinearGradient(new SKPoint(rect.Left, rect.Top), new SKPoint(rect.Right, rect.Bottom),
-                [top.ToSkColorWithAlpha(opacity * 0.94f), new SKColor(13, 16, 25).WithAlpha((byte)(239f * opacity))],
-                null, SKShaderTileMode.Clamp);
-            _phraseFill.Shader = fill;
-            canvas.DrawRoundRect(rect, radius, radius, _phraseFill);
-            _phraseFill.Shader = null;
-            _phraseBorder.Color = palette.AccentColor2.ToSkColorWithAlpha(opacity * 0.48f);
-            canvas.DrawRoundRect(rect, radius, radius, _phraseBorder);
-
-            var baseline = rect.Top + padY + (lineHeight - font.Metrics.Ascent - font.Metrics.Descent) * 0.5f;
-            var textColor = StyleLayoutHelper.BlendSrgb(new RgbColor(240, 242, 255), palette.AccentColor1, 0.18f);
+            var baseline = (-height + lineHeight - font.Metrics.Ascent - font.Metrics.Descent) * 0.5f;
+            var textColor = StyleLayoutHelper.BlendSrgb(new RgbColor(248, 246, 255), packet.Palette.AccentColor1, 0.30f);
+            var halo = packet.SurfaceMode == StageRenderSurfaceMode.DesktopOverlay || packet.HighContrastScrim;
             foreach (var line in textLines)
             {
                 context.Legibility.DrawLegibleText(canvas, line, 0f, baseline, SKTextAlign.Center, font,
-                    LyricFontId.SystemUi, textColor, opacity, fonts: context.Fonts, includeStrokeHalo: false,
-                    includeAmbientShadow: false);
+                    packet.ActiveFontId, textColor, opacity, fonts: context.Fonts, includeStrokeHalo: halo);
                 baseline += lineHeight;
             }
 
             if (_icons is not null && frame.Visual is { } visual)
             {
-                _icons.DrawVisual(in context, visual, 0f, rect.Bottom - padY - iconSize * 0.5f, iconSize, opacity, isActive: true);
+                _icons.DrawVisual(in context, visual, 0f, (height - iconSize) * 0.5f, iconSize, opacity, isActive: true);
             }
         }
         finally
