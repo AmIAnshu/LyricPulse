@@ -6,6 +6,7 @@ using LyricPulse.Core.Color;
 using LyricPulse.Core.Lyrics;
 using LyricPulse.Core.Models;
 using LyricPulse.Core.Runtime;
+using LyricPulse.Core.Visuals;
 using LyricPulse.Rendering.Color;
 using LyricPulse.Rendering.Fonts;
 using LyricPulse.Rendering.Host;
@@ -376,6 +377,154 @@ public sealed class DomeGridStyleTests
         var offset = DemoSongProvider.GetGalleryPreviewPhaseOffset(OverlayStyleId.DomeGrid);
         offset.Should().NotBe(DemoSongProvider.GetGalleryPreviewPhaseOffset(OverlayStyleId.Fisheye));
         LyricStyleRouter.GetGalleryPreviewPhaseOffsetSeconds(OverlayStyleId.DomeGrid).Should().BeApproximately(offset.TotalSeconds, 0.001);
+    }
+
+    // ---------------------------------------------------------------- Style #13 Dome Grid Visual
+
+    [Fact]
+    public void StyleThirteen_DomeGridVisual_IsRegisteredAcrossRouterCatalogTrayAndDemo()
+    {
+        ((int)OverlayStyleId.DomeGridVisual).Should().Be(12);
+        using var router = new LyricStyleRouter();
+        router.RegisteredStyles.Should().Contain(OverlayStyleId.DomeGridVisual);
+        router.ResolveRenderer(OverlayStyleId.DomeGridVisual).Should().BeOfType<DomeGridStyleRenderer>()
+            .Which.StyleId.Should().Be(OverlayStyleId.DomeGridVisual);
+        router.ResolveRenderer(OverlayStyleId.DomeGrid).StyleId.Should().Be(OverlayStyleId.DomeGrid);
+
+        StyleCatalog.All.Should().ContainSingle(s => s.StyleId == OverlayStyleId.DomeGridVisual);
+        TrayMenuState.GetStyleDisplayName(OverlayStyleId.DomeGridVisual).Should().Be("Dome Grid Visual");
+        DemoSongProvider.GetGalleryPreviewPhaseOffset(OverlayStyleId.DomeGridVisual)
+            .Should().Be(DemoSongProvider.GetGalleryPreviewPhaseOffset(OverlayStyleId.DomeGrid));
+    }
+
+    [Fact]
+    public void Decorations_PlaceOneStickerOnVisualWord_WithoutCoveringAnyWord()
+    {
+        var doc = CreateVisualDocument();
+        var layout = DomeGridLayout.Build(doc.Lines, 48f, static (t, s) => t.Length * s * 0.58f);
+
+        for (var i = 0; i < doc.Lines.Length; i++)
+        {
+            var phrase = layout.GetPhrase(i)!;
+            var decorations = DomeGridDecorations.Plan(phrase, doc.Lines[i], layout.EmSize);
+            decorations.Count(d => d.Kind == DomeDecorationKind.Sticker).Should().BeLessThanOrEqualTo(1);
+            decorations.Count(d => d.Kind != DomeDecorationKind.Sticker).Should().BeLessThanOrEqualTo(1);
+
+            foreach (var d in decorations)
+            {
+                StyleLayoutHelper.IsConnectorWord(doc.Lines[i].Words[d.WordIndex].Text).Should().BeFalse();
+                if (d.Kind == DomeDecorationKind.Sticker)
+                {
+                    d.Visual.Should().NotBeNull();
+                    doc.Lines[i].Words[d.WordIndex].Visual.Should().NotBeNull();
+                    phrase.Words.Should().NotContain(w => w.Bounds.IntersectsWith(d.Bounds), "stickers never cover lyric letters");
+                }
+            }
+
+            DomeGridDecorations.Plan(phrase, doc.Lines[i], layout.EmSize).Should().Equal(decorations, "planning is deterministic");
+        }
+
+        DomeGridDecorations.Plan(layout.GetPhrase(0)!, doc.Lines[0], layout.EmSize)
+            .Should().Contain(d => d.Kind == DomeDecorationKind.Sticker, "the line has semantic visual words (fire, night)");
+    }
+
+    [Theory]
+    [InlineData("We are burning through the town", DomeDecorationKind.Burst)]
+    [InlineData("Hold me hold me closer", DomeDecorationKind.Scribble)]
+    [InlineData("Walking under quiet skies tonight", DomeDecorationKind.Sparkles)]
+    [InlineData("Walking down an empty street", DomeDecorationKind.Swoosh)]
+    public void Decorations_ChooseInkGraphicFromLyricMood(string text, DomeDecorationKind expected)
+    {
+        var track = new TitleNormalizer().CreateIdentity("Fx", "Tester", "Album", TimeSpan.FromSeconds(20));
+        var doc = new LyricsParser().ParseLrc(track, $"[00:01.00]{text}\n", LyricsSourceKind.Demo, "Test", isFromCache: false);
+        var layout = DomeGridLayout.Build(doc.Lines, 48f, static (t, s) => t.Length * s * 0.58f);
+
+        var graphic = DomeGridDecorations.Plan(layout.GetPhrase(0)!, doc.Lines[0], layout.EmSize)
+            .Single(d => d.Kind != DomeDecorationKind.Sticker);
+        graphic.Kind.Should().Be(expected);
+    }
+
+    [Fact]
+    public void VisualStyle_StageCanvas_PaintsStickerOnlyAfterItsWordIsSung()
+    {
+        var doc = CreateVisualDocument();
+        var settings = AppSettings.Default with { ActiveStyle = OverlayStyleId.DomeGridVisual, AudioVisualizerMode = AudioVisualizerMode.None };
+
+        using var beforeHarness = new RenderHarness { Document = doc, Width = 960f, Height = 540f };
+        using var before = beforeHarness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 0.9, frames: 40);
+        CountStickerWhitePixels(before).Should().Be(0, "no sticker before the line starts");
+
+        using var afterHarness = new RenderHarness { Document = doc, Width = 960f, Height = 540f };
+        using var after = afterHarness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 4.6, frames: 90);
+        CountStickerWhitePixels(after).Should().BeGreaterThan(150, "the die-cut sticker pops in once 'fire' is sung");
+
+        using var plainHarness = new RenderHarness { Document = doc, Width = 960f, Height = 540f };
+        using var plain = plainHarness.RenderSequence(settings with { ActiveStyle = OverlayStyleId.DomeGrid }, StageRenderSurfaceMode.StageCanvas, 4.6, frames: 90);
+        CountStickerWhitePixels(plain).Should().Be(0, "plain Dome Grid stays sticker-free");
+    }
+
+    [Theory]
+    [InlineData(false, 2.6)]
+    [InlineData(true, 2.6)]
+    [InlineData(true, 3.6)]
+    public void VisualStyle_DesktopOverlay_KeepsAllFourCornersTransparent(bool shaderPipeline, double seconds)
+    {
+        using var harness = new RenderHarness { Document = CreateVisualDocument(), UseShaderPipeline = shaderPipeline };
+        var settings = AppSettings.Default with { ActiveStyle = OverlayStyleId.DomeGridVisual };
+        using var bmp = harness.RenderSequence(settings, StageRenderSurfaceMode.DesktopOverlay, seconds, frames: 60);
+
+        bmp.GetPixel(0, 0).Alpha.Should().Be(0);
+        bmp.GetPixel(bmp.Width - 1, 0).Alpha.Should().Be(0);
+        bmp.GetPixel(0, bmp.Height - 1).Alpha.Should().Be(0);
+        bmp.GetPixel(bmp.Width - 1, bmp.Height - 1).Alpha.Should().Be(0);
+        CountLitPixels(bmp).Should().BeGreaterThan(60);
+    }
+
+    [Fact]
+    public void VisualStyle_ReducedMotion_RendersDeterministically()
+    {
+        var settings = AppSettings.Default with
+        {
+            ActiveStyle = OverlayStyleId.DomeGridVisual,
+            ReducedMotion = true,
+            AudioVisualizerMode = AudioVisualizerMode.None
+        };
+
+        using var aHarness = new RenderHarness { Document = CreateVisualDocument() };
+        using var a = aHarness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 3.6, frames: 12);
+        using var bHarness = new RenderHarness { Document = CreateVisualDocument() };
+        using var b = bHarness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 3.6, frames: 40);
+        a.GetPixelSpan().SequenceEqual(b.GetPixelSpan()).Should().BeTrue("no wobble, twinkle or draw-on in Reduced Motion");
+    }
+
+    /// <summary>Plain LRC annotated by the embedded starter lexicon so "fire" / "moon" carry semantic visuals.</summary>
+    private static LyricsDocument CreateVisualDocument()
+    {
+        const string lrc = "[00:01.00]We keep setting fire tonight\n[00:05.00]Under the silver moon\n";
+        var track = new TitleNormalizer().CreateIdentity("Visual Song", "Tester", "Album", TimeSpan.FromSeconds(20));
+        var doc = new LyricsParser().ParseLrc(track, lrc, LyricsSourceKind.Demo, "Test", isFromCache: false);
+        using var matcher = new StarterLexiconVisualMatcher();
+        matcher.InitializeAsync().GetAwaiter().GetResult();
+        return matcher.AnnotateDocument(doc);
+    }
+
+    /// <summary>Near-white pixels: only the die-cut sticker backing is this bright (the spotlight core is lavender).</summary>
+    private static int CountStickerWhitePixels(SKBitmap bitmap)
+    {
+        var count = 0;
+        for (var y = 0; y < bitmap.Height; y += 2)
+        {
+            for (var x = 0; x < bitmap.Width; x += 2)
+            {
+                var p = bitmap.GetPixel(x, y);
+                if (p.Red > 240 && p.Green > 240 && p.Blue > 240)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
     }
 
     // ---------------------------------------------------------------- beta channel isolation

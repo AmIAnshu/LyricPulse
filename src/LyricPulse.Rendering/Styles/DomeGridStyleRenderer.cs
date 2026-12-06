@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using LyricPulse.Core.Models;
 using LyricPulse.Rendering.Fonts;
 using LyricPulse.Rendering.Host;
@@ -19,6 +20,11 @@ namespace LyricPulse.Rendering.Styles;
 /// Jacobian) in C#. DesktopOverlay draws haloed light-ink words only, keeps all four corners at alpha 0, and
 /// Reduced Motion snaps the camera to a static phrase overview with no pops or blur.
 /// </para>
+/// <para>
+/// Constructed with <c>withVisuals: true</c> it becomes Style #13 Dome Grid Visual: each phrase also gets at most
+/// one die-cut animated sticker (semantic word visual) and one hand-drawn ink graphic (swoosh, burst, sparkles or
+/// scribble) planned by <see cref="DomeGridDecorations"/>, placed on the grid so they bend with the dome.
+/// </para>
 /// </summary>
 public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageCompositeStyle
 {
@@ -38,6 +44,11 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
     private const int MaxGridLinesPerAxis = 72;
 
     private readonly DomeGridCamera _camera = new();
+    private readonly bool _withVisuals;
+    private readonly ReactiveVisualIconRenderer? _icons;
+    private readonly SKPaint _inkStrokePaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
+    private readonly SKPath _fxPath = new();
+    private ImmutableArray<ImmutableArray<DomeDecoration>> _decorations = ImmutableArray<ImmutableArray<DomeDecoration>>.Empty;
     private readonly SKPaint _gridPaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round };
     private readonly SKPaint _fillPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private readonly SKPaint _shadowPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
@@ -61,9 +72,19 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
     private int _focusLineIndex = -1;
     private bool _disposed;
 
+    public DomeGridStyleRenderer(bool withVisuals = false)
+    {
+        _withVisuals = withVisuals;
+        _icons = withVisuals ? new ReactiveVisualIconRenderer() : null;
+    }
+
     internal bool AllowCpuShadersForTesting { get; set; }
 
-    public OverlayStyleId StyleId => OverlayStyleId.DomeGrid;
+    public OverlayStyleId StyleId => _withVisuals ? OverlayStyleId.DomeGridVisual : OverlayStyleId.DomeGrid;
+
+    /// <summary>Planned decorations per line index (empty unless this is Dome Grid Visual).</summary>
+    internal ImmutableArray<DomeDecoration> GetDecorations(int lineIndex) =>
+        lineIndex >= 0 && lineIndex < _decorations.Length ? _decorations[lineIndex] : ImmutableArray<DomeDecoration>.Empty;
 
     internal DomeGridCamera Camera => _camera;
 
@@ -97,7 +118,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             return false;
         }
 
-        return !_camera.IsAtRest || IsAnyWordPopping(ActiveLyricSliceView.From(slice), layout);
+        return !_camera.IsAtRest || IsAnyWordPopping(ActiveLyricSliceView.From(slice), layout, _withVisuals ? 1.0f : 0.55f);
     }
 
     public void Render(in StyleRenderContext context, in LifecycleFrameState lifecycle)
@@ -175,6 +196,9 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         _fillPaint.Dispose();
         _shadowPaint.Dispose();
         _gridPath.Dispose();
+        _inkStrokePaint.Dispose();
+        _fxPath.Dispose();
+        _icons?.Dispose();
     }
 
     // ------------------------------------------------------------------ camera direction
@@ -225,7 +249,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         return (word.Center, closeZoom, word.TiltDegrees * 0.35f);
     }
 
-    private static bool IsAnyWordPopping(ActiveLyricSliceView slice, DomeGridLayout layout)
+    private static bool IsAnyWordPopping(ActiveLyricSliceView slice, DomeGridLayout layout, float window)
     {
         if (slice.LineIndex < 0 || layout.GetPhrase(slice.LineIndex) is not { } phrase || slice.Line is null)
         {
@@ -240,7 +264,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             }
 
             var age = WordAgeSeconds(slice, slice.Line, word.WordIndex);
-            if (age is >= 0f and < 0.55f)
+            if (age >= 0f && age < window)
             {
                 return true;
             }
@@ -436,6 +460,20 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
 
                 DrawWord(canvas, in context, palette, view, lens, zoom, word, pop, alpha * wordOpacity, desktopHalo);
             }
+
+            if (_withVisuals)
+            {
+                foreach (var decoration in GetDecorations(lineIndex))
+                {
+                    if (decoration.WordIndex >= line.Words.Length)
+                    {
+                        continue;
+                    }
+
+                    var age = isPastLine ? float.PositiveInfinity : WordAgeSeconds(slice, line, decoration.WordIndex);
+                    DrawDecoration(canvas, in context, palette, view, lens, zoom, decoration, age, wordOpacity, desktopHalo);
+                }
+            }
         }
     }
 
@@ -560,6 +598,282 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         {
             canvas.RestoreToCount(save);
         }
+    }
+
+    // ------------------------------------------------------------------ Dome Grid Visual decorations
+
+    /// <summary>Stickers pop this long after their word so the word lands first.</summary>
+    internal const float StickerDelaySeconds = 0.12f;
+
+    /// <summary>Ink graphics finish drawing on within this many seconds of their word.</summary>
+    internal const float InkDrawOnSeconds = 0.42f;
+
+    private static readonly SKColor StickerDiscColor = new(0x14, 0x12, 0x2A);
+
+    private static ImmutableArray<ImmutableArray<DomeDecoration>> PlanDecorations(DomeGridLayout layout, IReadOnlyList<LyricLine> lines)
+    {
+        var builder = ImmutableArray.CreateBuilder<ImmutableArray<DomeDecoration>>(layout.Phrases.Length);
+        for (var i = 0; i < layout.Phrases.Length; i++)
+        {
+            builder.Add(i < lines.Count
+                ? DomeGridDecorations.Plan(layout.Phrases[i], lines[i], layout.EmSize)
+                : ImmutableArray<DomeDecoration>.Empty);
+        }
+
+        return builder.MoveToImmutable();
+    }
+
+    private void DrawDecoration(
+        SKCanvas canvas,
+        in StyleRenderContext context,
+        DomeGridPalette palette,
+        SKMatrix view,
+        DomeLens lens,
+        float zoom,
+        DomeDecoration decoration,
+        float wordAge,
+        float opacity,
+        bool desktopHalo)
+    {
+        var packet = context.Packet;
+        var reduced = packet.ReducedMotion;
+        var isSticker = decoration.Kind == DomeDecorationKind.Sticker;
+        var age = float.IsPositiveInfinity(wordAge) ? wordAge : wordAge - (isSticker ? StickerDelaySeconds : 0f);
+        var (pop, alpha) = ResolveWordReveal(reduced, age);
+        alpha *= opacity;
+        if (alpha <= 0.004f)
+        {
+            return;
+        }
+
+        var time = reduced ? 0f : (float)packet.RenderTimeSeconds;
+        var beat = reduced ? 0f : Math.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
+        var seed = (decoration.WordIndex * 1.618f) + decoration.Center.X * 0.013f;
+
+        var tilt = decoration.TiltDegrees;
+        var scale = zoom * pop;
+        if (isSticker && !reduced)
+        {
+            tilt += MathF.Sin((time * 2.2f) + seed) * 4f;
+            scale *= 1f + (0.08f * beat);
+        }
+
+        var viewPoint = view.MapPoint(decoration.Center);
+        var local = lens.LocalAffine(viewPoint);
+        local = local.PreConcat(SKMatrix.CreateRotationDegrees(-_camera.TiltDegrees));
+        local = local.PreConcat(SKMatrix.CreateScale(scale, scale));
+        local = local.PreConcat(SKMatrix.CreateRotationDegrees(tilt));
+
+        var reach = MathF.Max(decoration.Bounds.Width, decoration.Bounds.Height) * zoom * 0.75f;
+        if (local.TransX + reach < -40f || local.TransX - reach > packet.ViewportWidthDip + 40f ||
+            local.TransY + reach < -40f || local.TransY - reach > packet.ViewportHeightDip + 40f)
+        {
+            return;
+        }
+
+        var save = canvas.Save();
+        try
+        {
+            canvas.Concat(in local);
+            if (isSticker)
+            {
+                DrawSticker(canvas, in context, decoration, alpha, age);
+                return;
+            }
+
+            // Draw-on progress: eased, deterministic from the word's own age (seek-safe).
+            var progress = reduced || float.IsPositiveInfinity(age) ? 1f : Math.Clamp(age / InkDrawOnSeconds, 0f, 1f);
+            progress = 1f - MathF.Pow(1f - progress, 3f);
+            if (progress <= 0.001f)
+            {
+                return;
+            }
+
+            var ink = ToSk(palette.GetInk(decoration.InkIndex));
+            switch (decoration.Kind)
+            {
+                case DomeDecorationKind.Swoosh:
+                    DrawSwoosh(canvas, decoration, ink, alpha, progress, desktopHalo);
+                    break;
+                case DomeDecorationKind.Burst:
+                    DrawBurst(canvas, decoration, ink, alpha, progress, beat, desktopHalo);
+                    break;
+                case DomeDecorationKind.Sparkles:
+                    DrawSparkles(canvas, decoration, ink, alpha, progress, time, desktopHalo);
+                    break;
+                case DomeDecorationKind.Scribble:
+                    DrawScribble(canvas, decoration, ink, alpha, progress, desktopHalo);
+                    break;
+            }
+        }
+        finally
+        {
+            canvas.RestoreToCount(save);
+        }
+    }
+
+    private void DrawSticker(SKCanvas canvas, in StyleRenderContext context, DomeDecoration decoration, float alpha, float age)
+    {
+        if (decoration.Visual is null || _icons is null)
+        {
+            return;
+        }
+
+        var radius = decoration.Size * 0.5f;
+
+        // Short soft drop shadow, then the white die-cut backing, then the animated vector icon.
+        using (var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, MathF.Max(0.6f, radius * 0.09f)))
+        {
+            _shadowPaint.MaskFilter = blur;
+            _shadowPaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)Math.Clamp(alpha * 110f, 0f, 255f));
+            try
+            {
+                canvas.DrawCircle(radius * 0.06f, radius * 0.10f, radius, _shadowPaint);
+            }
+            finally
+            {
+                _shadowPaint.MaskFilter = null;
+            }
+        }
+
+        // White die-cut edge around a deep ink disc so the luminous accent icon always pops.
+        _fillPaint.Shader = null;
+        _fillPaint.Color = new SKColor(0xFF, 0xFF, 0xFF, (byte)Math.Clamp(alpha * 250f, 0f, 255f));
+        canvas.DrawCircle(0f, 0f, radius, _fillPaint);
+        _fillPaint.Color = StickerDiscColor.WithAlpha((byte)Math.Clamp(alpha * 255f, 0f, 255f));
+        canvas.DrawCircle(0f, 0f, radius * 0.84f, _fillPaint);
+
+        var isFresh = !float.IsPositiveInfinity(age) && age < 0.6f;
+        _icons.DrawVisual(canvas, in context, decoration.Visual, 0f, 0f, decoration.Size * 0.62f, alpha, isFresh);
+    }
+
+    private void StrokeInk(SKCanvas canvas, SKPath path, SKColor ink, float alpha, float width, bool desktopHalo)
+    {
+        if (desktopHalo)
+        {
+            // Dark halo under light desktop ink keeps graphics legible over any wallpaper.
+            _inkStrokePaint.StrokeWidth = width * 1.9f;
+            _inkStrokePaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)Math.Clamp(alpha * 150f, 0f, 255f));
+            canvas.DrawPath(path, _inkStrokePaint);
+        }
+
+        _inkStrokePaint.StrokeWidth = width;
+        _inkStrokePaint.Color = ink.WithAlpha((byte)Math.Clamp(alpha * 255f, 0f, 255f));
+        canvas.DrawPath(path, _inkStrokePaint);
+    }
+
+    private void DrawSwoosh(SKCanvas canvas, DomeDecoration d, SKColor ink, float alpha, float progress, bool desktopHalo)
+    {
+        var w = d.WordSize.Width;
+        var h = d.WordSize.Height;
+        using var full = new SKPath();
+        full.MoveTo(-w * 0.50f, h * 0.56f);
+        full.CubicTo(-w * 0.18f, h * 0.74f, w * 0.22f, h * 0.70f, w * 0.54f, h * 0.48f);
+
+        _fxPath.Reset();
+        using var measure = new SKPathMeasure(full, false);
+        measure.GetSegment(0f, measure.Length * progress, _fxPath, true);
+        StrokeInk(canvas, _fxPath, ink, alpha, d.Size * 0.42f, desktopHalo);
+    }
+
+    private void DrawBurst(SKCanvas canvas, DomeDecoration d, SKColor ink, float alpha, float progress, float beat, bool desktopHalo)
+    {
+        var w = d.WordSize.Width;
+        var h = d.WordSize.Height;
+        var origin = new SKPoint(d.Side * ((w * 0.5f) + (d.Size * 0.15f)), -h * 0.42f);
+        var length = d.Size * (0.55f + (0.25f * beat)) * progress;
+        _fxPath.Reset();
+        for (var i = 0; i < 3; i++)
+        {
+            // Rays fan outward-up from the word's outer top corner.
+            var angleDeg = d.Side > 0f ? -65f + (i * 32f) : -115f - (i * 32f);
+            var rad = angleDeg * MathF.PI / 180f;
+            var dir = new SKPoint(MathF.Cos(rad), MathF.Sin(rad));
+            var start = d.Size * 0.22f;
+            _fxPath.MoveTo(origin.X + (dir.X * start), origin.Y + (dir.Y * start));
+            _fxPath.LineTo(origin.X + (dir.X * (start + length)), origin.Y + (dir.Y * (start + length)));
+        }
+
+        StrokeInk(canvas, _fxPath, ink, alpha, d.Size * 0.16f, desktopHalo);
+    }
+
+    private void DrawSparkles(SKCanvas canvas, DomeDecoration d, SKColor ink, float alpha, float progress, float time, bool desktopHalo)
+    {
+        var w = d.WordSize.Width;
+        var h = d.WordSize.Height;
+        Span<(float X, float Y, float S)> stars =
+        [
+            (d.Side * ((w * 0.5f) + (d.Size * 0.45f)), -h * 0.38f, 1.0f),
+            (d.Side * ((w * 0.5f) + (d.Size * 1.05f)), -h * 0.02f, 0.62f),
+            (d.Side * ((w * 0.5f) + (d.Size * 0.30f)), h * 0.42f, 0.48f)
+        ];
+
+        _fxPath.Reset();
+        for (var i = 0; i < stars.Length; i++)
+        {
+            var twinkle = time == 0f ? 1f : 0.72f + (0.28f * MathF.Sin((time * 3.1f) + (i * 2.1f)));
+            var appear = Math.Clamp((progress * 1.6f) - (i * 0.3f), 0f, 1f);
+            var r = d.Size * 0.5f * stars[i].S * twinkle * appear;
+            if (r <= 0.05f)
+            {
+                continue;
+            }
+
+            AppendSparkle(_fxPath, stars[i].X, stars[i].Y, r);
+        }
+
+        if (desktopHalo)
+        {
+            _inkStrokePaint.StrokeWidth = d.Size * 0.12f;
+            _inkStrokePaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)Math.Clamp(alpha * 150f, 0f, 255f));
+            canvas.DrawPath(_fxPath, _inkStrokePaint);
+        }
+
+        _fillPaint.Shader = null;
+        _fillPaint.Color = ink.WithAlpha((byte)Math.Clamp(alpha * 255f, 0f, 255f));
+        canvas.DrawPath(_fxPath, _fillPaint);
+    }
+
+    private static void AppendSparkle(SKPath path, float cx, float cy, float r)
+    {
+        // Four-point star with concave sides.
+        var k = r * 0.22f;
+        path.MoveTo(cx, cy - r);
+        path.QuadTo(cx + k, cy - k, cx + r, cy);
+        path.QuadTo(cx + k, cy + k, cx, cy + r);
+        path.QuadTo(cx - k, cy + k, cx - r, cy);
+        path.QuadTo(cx - k, cy - k, cx, cy - r);
+        path.Close();
+    }
+
+    private void DrawScribble(SKCanvas canvas, DomeDecoration d, SKColor ink, float alpha, float progress, bool desktopHalo)
+    {
+        var rx = (d.WordSize.Width * 0.5f) + (d.Size * 1.6f);
+        var ry = (d.WordSize.Height * 0.5f) + (d.Size * 1.2f);
+        const int samples = 48;
+        const float turns = 1.12f;
+        var count = Math.Max(2, (int)MathF.Ceiling(samples * progress));
+        _fxPath.Reset();
+        for (var i = 0; i <= count; i++)
+        {
+            var t = MathF.Min(i / (float)samples, progress) * turns;
+            var angle = (-0.6f + (t * MathF.Tau)) * d.Side;
+
+            // Slightly spiralling, hand-drawn loop that overshoots its start.
+            var wobble = 1f + (0.05f * MathF.Sin(t * 9f)) + (0.06f * t);
+            var x = MathF.Cos(angle) * rx * wobble;
+            var y = MathF.Sin(angle) * ry * wobble;
+            if (i == 0)
+            {
+                _fxPath.MoveTo(x, y);
+            }
+            else
+            {
+                _fxPath.LineTo(x, y);
+            }
+        }
+
+        StrokeInk(canvas, _fxPath, ink, alpha, d.Size * 0.32f, desktopHalo);
     }
 
     private static void DrawPlainCentered(SKCanvas canvas, string text, SKFont font, float dx, float baseline, SKPaint paint)
@@ -738,6 +1052,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
 
         _layout = DomeGridLayout.Build(lines, em, measure);
         _layoutDocument = document;
+        _decorations = _withVisuals ? PlanDecorations(_layout, lines) : ImmutableArray<ImmutableArray<DomeDecoration>>.Empty;
         _layoutEm = em;
         _layoutProvisional = provisional;
 

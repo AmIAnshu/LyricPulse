@@ -49,7 +49,9 @@ public static class StyleCatalog
         new(OverlayStyleId.VinylGroove, "Glass Stage", "Album Glass", "GlassOS UI",
             "Lightly blurred album cover room with an Apple GlassOS cover card, hover controls, and 3D depth lyrics.", false, 25.7),
         new(OverlayStyleId.DomeGrid, "Dome Grid", "3D Stage", "Lens Shader",
-            "Phrases scatter across a glowing spotlit grid seen through a dome lens as a whip-pan camera chases every word.", false, 31.4)
+            "Phrases scatter across a glowing spotlit grid seen through a dome lens as a whip-pan camera chases every word.", false, 31.4),
+        new(OverlayStyleId.DomeGridVisual, "Dome Grid Visual", "3D Stage", "Stickers + Ink FX",
+            "The Dome Grid stage with animated die-cut stickers and hand-drawn ink swooshes, bursts and sparkles riding every phrase.", false, 31.4)
     ];
 
     public static ImmutableArray<ColorPresetOption> StudioPresets { get; } =

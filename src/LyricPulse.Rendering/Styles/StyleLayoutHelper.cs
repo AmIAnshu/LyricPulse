@@ -175,7 +175,7 @@ internal static class StyleLayoutHelper
         OverlayStyleId.KineticWall => 28.6,
         OverlayStyleId.Messages => 22.9,
         OverlayStyleId.VinylGroove => 25.7,
-        OverlayStyleId.DomeGrid => 31.4,
+        OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual => 31.4,
         _ => 0.2
     };
 

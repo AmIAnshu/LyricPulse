@@ -40,7 +40,7 @@ public sealed class DemoSongProvider
         OverlayStyleId.KineticWall => TimeSpan.FromSeconds(28.6),
         OverlayStyleId.Messages => TimeSpan.FromSeconds(22.9),
         OverlayStyleId.VinylGroove => TimeSpan.FromSeconds(25.7),
-        OverlayStyleId.DomeGrid => TimeSpan.FromSeconds(31.4),
+        OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual => TimeSpan.FromSeconds(31.4),
         _ => TimeSpan.FromSeconds(0.2)
     };
 

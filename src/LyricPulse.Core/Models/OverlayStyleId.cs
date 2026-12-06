@@ -1,7 +1,7 @@
 namespace LyricPulse.Core.Models;
 
 /// <summary>
-/// Canonical identifiers for the 12 kinetic desktop lyric overlay styles.
+/// Canonical identifiers for the 13 kinetic desktop lyric overlay styles.
 /// </summary>
 public enum OverlayStyleId
 {
@@ -16,5 +16,6 @@ public enum OverlayStyleId
     KineticWall = 8,
     Messages = 9,
     VinylGroove = 10,
-    DomeGrid = 11
+    DomeGrid = 11,
+    DomeGridVisual = 12
 }
