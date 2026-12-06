@@ -67,6 +67,7 @@ public sealed class StageBackdropRenderer : IDisposable
             OverlayStyleId.KineticWall => new AlbumAccentPalette(new RgbColor(0x0E, 0xA5, 0xE9), new RgbColor(0xFB, 0x92, 0x3C), new RgbColor(0x38, 0xBD, 0xF8), new RgbColor(0x09, 0x13, 0x1E), false, albumPalette.SourceAlbumHash),
             OverlayStyleId.Messages => new AlbumAccentPalette(new RgbColor(0x25, 0x63, 0xEB), new RgbColor(0x06, 0xB6, 0xD4), new RgbColor(0x60, 0xA5, 0xFA), new RgbColor(0x09, 0x12, 0x24), false, albumPalette.SourceAlbumHash),
             OverlayStyleId.VinylGroove => new AlbumAccentPalette(new RgbColor(0xFE, 0xE2, 0xE2), new RgbColor(0xF5, 0x9E, 0x0B), new RgbColor(0xEC, 0x48, 0x99), new RgbColor(0x16, 0x0C, 0x14), false, albumPalette.SourceAlbumHash),
+            OverlayStyleId.DomeGrid => new AlbumAccentPalette(new RgbColor(0xC9, 0xA4, 0xF4), new RgbColor(0x7A, 0x60, 0xBC), new RgbColor(0xA4, 0x82, 0xDC), new RgbColor(0x1C, 0x1B, 0x34), false, albumPalette.SourceAlbumHash),
             _ => albumPalette
         };
     }

@@ -4,6 +4,7 @@
         xmlns:views="clr-namespace:LyricPulse.UI.Views"
         xmlns:conv="using:Avalonia.Data.Converters"
         xmlns:m="clr-namespace:LyricPulse.Core.Models;assembly=LyricPulse.Core"
+        xmlns:rt="clr-namespace:LyricPulse.Core.Runtime;assembly=LyricPulse.Core"
         x:Class="LyricPulse.UI.Views.StageWindow"
         x:DataType="vm:StageViewModel"
         Title="LyricPulse"
@@ -475,6 +476,12 @@
                           Foreground="{DynamicResource LpAccentTextBrush}"/>
                 <TextBlock Text="LyricPulse" FontWeight="SemiBold" FontSize="14"
                            VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                <Border IsVisible="{x:Static rt:AppChannel.IsBetaBuild}"
+                        Background="{DynamicResource LpAccentTextBrush}"
+                        CornerRadius="4" Padding="5,1" VerticalAlignment="Center">
+                  <TextBlock Text="BETA" FontSize="10" FontWeight="Bold" LetterSpacing="0.6"
+                             Foreground="{DynamicResource LpSurfaceBrush}"/>
+                </Border>
               </StackPanel>
               <Border Width="1" Height="18" Background="{DynamicResource LpBorderDefaultBrush}" Margin="2,0"/>
               <Button Classes="pill-nav" Classes.active="{Binding IsSizeFlyoutOpen}" Content="Size"

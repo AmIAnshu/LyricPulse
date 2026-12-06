@@ -45,12 +45,12 @@ public sealed class Phase5StageAndSettingsTests
         var vm = new StageViewModel(runtime);
         vm.ApplySnapshot(runtime.SampleFrame());
 
-        vm.StyleCards.Should().HaveCount(11);
-        vm.FilteredStyleCards.Should().HaveCount(11);
+        vm.StyleCards.Should().HaveCount(12);
+        vm.FilteredStyleCards.Should().HaveCount(12);
         vm.StudioPresets.Should().HaveCount(4);
         vm.HotkeyRows.Should().HaveCount(5);
         vm.SelectedStyleInfo.StyleId.Should().Be(OverlayStyleId.Fisheye);
-        vm.StyleCounterText.Should().Be("1 / 11");
+        vm.StyleCounterText.Should().Be("1 / 12");
 
         // Next & Previous wrap-around
         vm.NextStyleCommand.Execute(null);
@@ -64,7 +64,7 @@ public sealed class Phase5StageAndSettingsTests
         vm.PreviousStyleCommand.Execute(null);
         await Task.Delay(60);
         vm.ApplySnapshot(runtime.SampleFrame());
-        vm.ActiveStyle.Should().Be(OverlayStyleId.VinylGroove);
+        vm.ActiveStyle.Should().Be(OverlayStyleId.DomeGrid);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class Phase5StageAndSettingsTests
         vm.SetStyleFilterCommand.Execute("Pinned");
         vm.FilteredStyleCards.Count.Should().BeGreaterThanOrEqualTo(4);
         vm.SetStyleFilterCommand.Execute("All");
-        vm.FilteredStyleCards.Should().HaveCount(11);
+        vm.FilteredStyleCards.Should().HaveCount(12);
     }
 
     [Fact]

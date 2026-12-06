@@ -12,8 +12,9 @@ publish/
 .DS_Store
 Thumbs.db
 
-# Planning & analysis (not shipped)
+# Planning, reference media & analysis (not shipped)
 .planning/
+.references/
 graphify-out/
 design-system/
 tools/

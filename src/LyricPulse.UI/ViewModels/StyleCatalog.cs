@@ -19,7 +19,7 @@ public sealed record ColorPresetOption(
     RgbColor Accent3);
 
 /// <summary>
-/// Canonical 11-style catalog and curated studio palettes matching
+/// Canonical 12-style catalog and curated studio palettes matching
 /// <c>design-system/lyricpulse/pages/gallery.md</c> and <c>settings.md</c>.
 /// </summary>
 public static class StyleCatalog
@@ -47,7 +47,9 @@ public static class StyleCatalog
         new(OverlayStyleId.Messages, "Messages", "Phone Screen", "Chat Thread",
             "Song lines arrive as a sleek phone message thread with timed chat bubbles per line.", false, 22.9),
         new(OverlayStyleId.VinylGroove, "Glass Stage", "Album Glass", "GlassOS UI",
-            "Lightly blurred album cover room with an Apple GlassOS cover card, hover controls, and 3D depth lyrics.", false, 25.7)
+            "Lightly blurred album cover room with an Apple GlassOS cover card, hover controls, and 3D depth lyrics.", false, 25.7),
+        new(OverlayStyleId.DomeGrid, "Dome Grid", "3D Stage", "Lens Shader",
+            "Phrases scatter across a glowing spotlit grid seen through a dome lens as a whip-pan camera chases every word.", false, 31.4)
     ];
 
     public static ImmutableArray<ColorPresetOption> StudioPresets { get; } =

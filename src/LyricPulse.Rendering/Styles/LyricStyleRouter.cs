@@ -7,9 +7,9 @@ namespace LyricPulse.Rendering.Styles;
 
 /// <summary>
 /// Authoritative <see cref="ILyricSceneRenderer"/> coordinating <see cref="StageBackdropRenderer"/>,
-/// <see cref="PlaybackLifecycleChoreographer"/>, and all 11 registered kinetic lyric styles
+/// <see cref="PlaybackLifecycleChoreographer"/>, and all 12 registered kinetic lyric styles
 /// (<c>Fisheye</c>, <c>FisheyeVisual</c>, <c>Codestyle</c>, <c>CodestyleVisual</c>, <c>VisualStack</c>,
-/// <c>Constellation</c>, <c>SpidersWeb</c>, <c>NodeLine</c>, <c>KineticWall</c>, <c>Messages</c>, <c>VinylGroove</c>).
+/// <c>Constellation</c>, <c>SpidersWeb</c>, <c>NodeLine</c>, <c>KineticWall</c>, <c>Messages</c>, <c>VinylGroove</c>, <c>DomeGrid</c>).
 /// Synchronizes cross-thread Advance/Render/Dispose, honors per-frame <c>StyleOverride</c> for
 /// simultaneous Gallery previews, and preserves spring velocity across timing offset nudges.
 /// </summary>
@@ -65,6 +65,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             _styles[OverlayStyleId.KineticWall] = new KineticWallStyleRenderer();
             _styles[OverlayStyleId.Messages] = new MessagesStyleRenderer();
             _styles[OverlayStyleId.VinylGroove] = new VinylGrooveStyleRenderer();
+            _styles[OverlayStyleId.DomeGrid] = new DomeGridStyleRenderer();
         }
 
         _fallbackStyle = _styles.TryGetValue(OverlayStyleId.Fisheye, out var fisheye)
@@ -91,7 +92,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
 
     /// <summary>
     /// Returns the canonical staggered Neon Horizon phase offset (in seconds) for a Gallery live preview card
-    /// so all 11 style cards display their signature lyrics asynchronously per MOTION_AND_STYLES.md section 7.3.
+    /// so all 12 style cards display their signature lyrics asynchronously per MOTION_AND_STYLES.md section 7.3.
     /// </summary>
     public static double GetGalleryPreviewPhaseOffsetSeconds(OverlayStyleId styleId) =>
         StyleLayoutHelper.GetGalleryPreviewPhaseOffsetSeconds(styleId);
@@ -154,10 +155,10 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
 
             var backdropActive = !isNeonRushStage && _backdrop.Advance(in packet);
             _lastLifecycle = _lifecycle.Advance(in packet);
-            var vinylStageMode = packet.ShouldDrawStageBackdrop &&
-                                 !isNeonRushStage &&
-                                 renderer is VinylGrooveStyleRenderer;
-            var styleActive = (_lastLifecycle.ShouldRenderLyrics || vinylStageMode) && renderer.Advance(in packet, in _lastLifecycle);
+            var compositeStageMode = packet.ShouldDrawStageBackdrop &&
+                                     !isNeonRushStage &&
+                                     renderer is IStageCompositeStyle;
+            var styleActive = (_lastLifecycle.ShouldRenderLyrics || compositeStageMode) && renderer.Advance(in packet, in _lastLifecycle);
             return backdropActive || _lastLifecycle.IsAnimating || styleActive || edgeGlowAnimating;
         }
     }
@@ -166,7 +167,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
         packet.ShouldDrawStageBackdrop
         && packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas
         && packet.StageBackdrop != StageBackdropMode.AlbumArtBlur
-        && packet.EffectiveStyle != OverlayStyleId.VinylGroove
+        && packet.EffectiveStyle is not (OverlayStyleId.VinylGroove or OverlayStyleId.DomeGrid)
         && (packet.PlaybackSnapshot?.Settings.EdgeGlowMode ?? AppSettings.Default.EdgeGlowMode) == EdgeGlowMode.NeonRush;
 
     public void Render(in StyleRenderContext context)
@@ -198,15 +199,15 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
 
             // Stage Canvas / Gallery Card backdrop (skipped on transparent DesktopOverlay & pitch-black Neon Rush stage)
             var resolvedStyle = ResolveRenderer(packet.EffectiveStyle);
-            var vinylStageMode = packet.ShouldDrawStageBackdrop &&
-                                 !isNeonRushStage &&
-                                 resolvedStyle is VinylGrooveStyleRenderer;
+            var compositeStageMode = packet.ShouldDrawStageBackdrop &&
+                                     !isNeonRushStage &&
+                                     resolvedStyle is IStageCompositeStyle;
 
             if (packet.ShouldDrawStageBackdrop && !isNeonRushStage)
             {
-                if (resolvedStyle is VinylGrooveStyleRenderer vinylBackdrop)
+                if (resolvedStyle is IStageCompositeStyle compositeBackdrop)
                 {
-                    vinylBackdrop.RenderStageRoomBackdrop(in context);
+                    compositeBackdrop.RenderStageBackdrop(in context);
                 }
                 else
                 {
@@ -218,12 +219,12 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             _visualizer.Render(in context);
             _edgeGlow.Render(in context);
 
-            if (vinylStageMode && resolvedStyle is VinylGrooveStyleRenderer vinylForeground)
+            if (compositeStageMode && resolvedStyle is IStageCompositeStyle compositeForeground)
             {
                 var opacitySave = context.Legibility.BeginGlobalOpacityLayer(canvas, Math.Clamp(packet.GlobalOpacity, 0f, 1f));
                 try
                 {
-                    vinylForeground.RenderStageForeground(in context, in lifecycle);
+                    compositeForeground.RenderStageForeground(in context, in lifecycle);
                 }
                 finally
                 {

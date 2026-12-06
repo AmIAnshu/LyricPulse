@@ -4,6 +4,7 @@ using System.Text.Json;
 using LyricPulse.Core.Abstractions;
 using LyricPulse.Core.Lyrics.Dtos;
 using LyricPulse.Core.Models;
+using LyricPulse.Core.Runtime;
 using LyricPulse.Core.Security;
 using LyricPulse.Core.Serialization;
 
@@ -37,7 +38,7 @@ public sealed class DiskLyricsCache : ILyricsCache
         var baseDir = string.IsNullOrWhiteSpace(cacheDirectory)
             ? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LyricPulse",
+                AppChannel.Current.DataFolderName,
                 "cache",
                 "lyrics")
             : cacheDirectory;

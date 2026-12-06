@@ -194,6 +194,7 @@ public sealed record TrayMenuState(
         OverlayStyleId.KineticWall => "Kinetic Wall",
         OverlayStyleId.Messages => "Messages",
         OverlayStyleId.VinylGroove => "Glass Stage",
+        OverlayStyleId.DomeGrid => "Dome Grid",
         _ => styleId.ToString()
     };
 
@@ -344,6 +345,14 @@ public sealed record TrayMenuState(
     }
 
     private static string BuildTooltip(OverlayPlaybackSnapshot snapshot, bool hasTrack, bool hasHotkeyConflict)
+    {
+        var text = BuildTooltipCore(snapshot, hasTrack, hasHotkeyConflict);
+        return AppChannel.Current.IsBeta && text.StartsWith("LyricPulse", StringComparison.Ordinal)
+            ? TruncateEnd(AppChannel.Current.WindowTitle + text["LyricPulse".Length..], MaxTooltipChars)
+            : text;
+    }
+
+    private static string BuildTooltipCore(OverlayPlaybackSnapshot snapshot, bool hasTrack, bool hasHotkeyConflict)
     {
         string baseText;
         if (snapshot.IsFullscreenHidden)

@@ -21,7 +21,7 @@ namespace LyricPulse.Rendering.Styles;
 /// and Z-depth room perspective over a lightly blurred full-bleed cover backdrop.
 /// Zero per-frame heap allocations.
 /// </summary>
-public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
+public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageCompositeStyle
 {
     public const float RestingPitchDegrees = 4.5f;
     public const float MaxYawDegrees = 7.5f;
@@ -247,6 +247,11 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer
 
     public void Render(in StyleRenderContext context, in LifecycleFrameState lifecycle) =>
         RenderInternal(in context, in lifecycle, skipStageBackdrop: false, applyLifecycleToLyricsOnly: false);
+
+    void IStageCompositeStyle.RenderStageBackdrop(in StyleRenderContext context) => RenderStageRoomBackdrop(in context);
+
+    void IStageCompositeStyle.RenderStageForeground(in StyleRenderContext context, in LifecycleFrameState lifecycle) =>
+        RenderStageForeground(in context, in lifecycle);
 
     internal void RenderStageRoomBackdrop(in StyleRenderContext context)
     {

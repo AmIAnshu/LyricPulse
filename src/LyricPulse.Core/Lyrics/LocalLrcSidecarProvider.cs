@@ -1,5 +1,6 @@
 using LyricPulse.Core.Abstractions;
 using LyricPulse.Core.Models;
+using LyricPulse.Core.Runtime;
 using LyricPulse.Core.Security;
 
 namespace LyricPulse.Core.Lyrics;
@@ -19,7 +20,7 @@ public sealed class LocalLrcSidecarProvider : ILyricsProvider
         var dir = string.IsNullOrWhiteSpace(sidecarDirectory)
             ? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LyricPulse",
+                AppChannel.Current.DataFolderName,
                 "custom-lyrics")
             : sidecarDirectory;
 

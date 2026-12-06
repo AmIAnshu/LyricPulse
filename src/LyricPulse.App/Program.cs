@@ -9,6 +9,7 @@ using LyricPulse.App.Tray;
 using LyricPulse.Core;
 using LyricPulse.Core.Abstractions;
 using LyricPulse.Core.Audio;
+using LyricPulse.Core.Runtime;
 using LyricPulse.Rendering;
 using LyricPulse.Rendering.Fonts;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,7 +60,10 @@ public static class Program
 
         int exitCode;
         using (var singleInstance = SingleInstanceGuard.TryAcquirePrimaryOrSignalExisting(
-                   requestDemoMode: launchOptions.StartInDemoMode))
+                   mutexName: AppChannel.Current.SingleInstanceMutexName,
+                   showWindowEventName: AppChannel.Current.ShowWindowEventName,
+                   requestDemoMode: launchOptions.StartInDemoMode,
+                   startDemoEventName: AppChannel.Current.StartDemoEventName))
         {
             if (singleInstance is null)
             {

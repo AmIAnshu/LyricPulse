@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LyricPulse.Core.Abstractions;
 using LyricPulse.Core.Models;
+using LyricPulse.Core.Runtime;
 using LyricPulse.Core.Security;
 using LyricPulse.Core.Serialization;
 
@@ -36,7 +37,7 @@ public sealed partial class JsonSettingsStore : ISettingsStore, IDisposable
         _filePath = string.IsNullOrWhiteSpace(filePath)
             ? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LyricPulse",
+                AppChannel.Current.DataFolderName,
                 "settings.json")
             : filePath;
     }

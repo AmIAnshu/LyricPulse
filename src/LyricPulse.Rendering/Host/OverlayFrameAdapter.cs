@@ -52,7 +52,7 @@ public static class OverlayFrameAdapter
         var effectivePalette = surfaceMode == StageRenderSurfaceMode.StageCanvas &&
                                settings.EdgeGlowMode == EdgeGlowMode.NeonRush &&
                                effectiveBackdrop != StageBackdropMode.AlbumArtBlur &&
-                               activeEffectiveStyle != OverlayStyleId.VinylGroove
+                               activeEffectiveStyle is not (OverlayStyleId.VinylGroove or OverlayStyleId.DomeGrid)
             ? snapshot.ActivePalette with { ScrimTint = new RgbColor(0, 0, 0) }
             : snapshot.ActivePalette;
         var effectiveOpacity = surfaceMode is StageRenderSurfaceMode.StageCanvas or StageRenderSurfaceMode.GalleryCard

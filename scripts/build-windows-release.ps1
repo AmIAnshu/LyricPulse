@@ -34,6 +34,13 @@ if (-not (Test-Path $dotnetExe)) {
     $dotnetExe = $cmd.Source
 }
 
+# AssemblyVersion/FileVersion must be purely numeric (major.minor.build.revision), so strip any
+# SemVer prerelease/build suffix such as "-beta.1"; InformationalVersion keeps the full string.
+$numericVersion = ($Version -split '[-+]')[0]
+if ($numericVersion -notmatch '^\d+\.\d+\.\d+$') {
+    throw "Version '$Version' must start with a numeric major.minor.patch core."
+}
+
 $stageDir = Join-Path $OutputRoot "LyricPulse-v$Version-$Runtime-portable"
 $zipPath = Join-Path $OutputRoot "LyricPulse-v$Version-$Runtime-portable.zip"
 $checksumPath = Join-Path $OutputRoot "SHA256SUMS.txt"
@@ -63,8 +70,8 @@ Write-Host "[1/4] Publishing clean non-self-extracting portable Release ($Runtim
     -p:DebugType=none `
     -p:DebugSymbols=false `
     -p:Version=$Version `
-    -p:AssemblyVersion="$Version.0" `
-    -p:FileVersion="$Version.0" `
+    -p:AssemblyVersion="$numericVersion.0" `
+    -p:FileVersion="$numericVersion.0" `
     -p:InformationalVersion=$Version `
     -o $stageDir
 

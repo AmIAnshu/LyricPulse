@@ -1,0 +1,780 @@
+using LyricPulse.Core.Models;
+using LyricPulse.Rendering.Fonts;
+using LyricPulse.Rendering.Host;
+using LyricPulse.Rendering.Legibility;
+using LyricPulse.Rendering.Shaders;
+using SkiaSharp;
+
+namespace LyricPulse.Rendering.Styles;
+
+/// <summary>
+/// Style #12 — Dome Grid: a continuous world-space coordinate grid over a glowing radial spotlight with dark
+/// vignette borders, seen through a convex dome optic. Each lyric line becomes a staggered 2D phrase cluster
+/// (bold Jost, varied scales, ±6° tilts, tight drop shadows, three dark inks). A damped-spring whip-pan camera
+/// snaps word to word, pulls back to frame the finished phrase, then sweeps across open grid space to the next
+/// one, with <c>DirectionalMotionBlur13.sksl</c> streaking along the camera's screen velocity and
+/// <c>EllipticalBulge.sksl</c> curving grid and text together.
+/// <para>
+/// All canvas transforms are strictly affine: the dome is applied geometrically (grid polylines + per-word lens
+/// Jacobian) in C#. DesktopOverlay draws haloed light-ink words only, keeps all four corners at alpha 0, and
+/// Reduced Motion snaps the camera to a static phrase overview with no pops or blur.
+/// </para>
+/// </summary>
+public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageCompositeStyle
+{
+    public const float ShutterFactor = 0.5f;
+    public const float BulgeStrength = 0.26f;
+    public const float BulgePower = 1.9f;
+    public const float FontSizeMultiplier = 0.62f;
+    public const float PopOmega = 24f;
+    public const float PopZeta = 0.52f;
+    public const float PopStartScale = 0.04f;
+    public const float OverviewHoldProgress = 0.55f;
+
+    /// <summary>Reference grid: one cell ≈ one body-word height.</summary>
+    public const float GridLineSpacingEm = 1.0f;
+
+    private const int GridSamplesPerLine = 36;
+    private const int MaxGridLinesPerAxis = 72;
+
+    private readonly DomeGridCamera _camera = new();
+    private readonly SKPaint _gridPaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round };
+    private readonly SKPaint _fillPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
+    private readonly SKPaint _shadowPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
+    private readonly SKPath _gridPath = new();
+    private readonly SKColor[] _spotColors = new SKColor[6];
+    private readonly float[] _spotStops = [0f, DomeGridPalette.TextZoneStop, 0.62f, 0.80f, 0.93f, 1f];
+    private readonly SKColor[] _vignetteColors = new SKColor[4];
+    private readonly float[] _vignetteStops = [0f, 0.58f, 0.86f, 1f];
+
+    private DomeGridLayout? _layout;
+    private LyricsDocument? _layoutDocument;
+    private float _layoutEm;
+    private bool _layoutProvisional;
+    private FontAssetRegistry? _measureFonts;
+
+    private AlbumAccentPalette? _paletteSource;
+    private bool _paletteSourceIsDemo;
+    private DomeGridPalette _palette = DomeGridPalette.Reference;
+
+    private bool _cameraInitialized;
+    private int _focusLineIndex = -1;
+    private bool _disposed;
+
+    internal bool AllowCpuShadersForTesting { get; set; }
+
+    public OverlayStyleId StyleId => OverlayStyleId.DomeGrid;
+
+    internal DomeGridCamera Camera => _camera;
+
+    public void ResetState()
+    {
+        _cameraInitialized = false;
+        _focusLineIndex = -1;
+        _camera.SnapTo(SKPoint.Empty, 1f, 0f);
+    }
+
+    public bool Advance(in FrameRenderPacket packet, in LifecycleFrameState lifecycle)
+    {
+        var layout = EnsureLayout(packet, _measureFonts);
+        var slice = StyleLayoutHelper.ResolveSlice(packet);
+        var (target, zoom, tilt) = ResolveCameraTarget(packet, slice, layout);
+        var dt = Math.Clamp(packet.DeltaSeconds, 0f, 0.1f);
+
+        if (packet.ReducedMotion || !_cameraInitialized)
+        {
+            _camera.SnapTo(target, zoom, tilt);
+            _cameraInitialized = true;
+        }
+        else
+        {
+            _camera.SetTarget(target, zoom, tilt);
+            _camera.Step(dt);
+        }
+
+        if (packet.ReducedMotion)
+        {
+            return false;
+        }
+
+        return !_camera.IsAtRest || IsAnyWordPopping(ActiveLyricSliceView.From(slice), layout);
+    }
+
+    public void Render(in StyleRenderContext context, in LifecycleFrameState lifecycle)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        PrepareForRender(in context);
+
+        var packet = context.Packet;
+        var palette = ResolvePalette(packet).ToDesktopVariant();
+        DrawComposite(in context, palette, drawGrid: false, drawWords: true, wordOpacity: 1f, desktopHalo: true);
+        DrawSubline(in context);
+    }
+
+    void IStageCompositeStyle.RenderStageBackdrop(in StyleRenderContext context)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var packet = context.Packet;
+        var palette = ResolvePalette(packet);
+        var w = packet.ViewportWidthDip;
+        var h = packet.ViewportHeightDip;
+        var beat = packet.ReducedMotion ? 0f : Math.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
+
+        var core = ToSk(palette.SpotlightCore);
+        _spotColors[0] = beat > 0.01f ? Lighten(core, 0.10f * beat) : core;
+        _spotColors[1] = ToSk(palette.SpotlightTextZone);
+        _spotColors[2] = ToSk(palette.SpotlightMid);
+        _spotColors[3] = ToSk(palette.SpotlightEdge);
+        _spotColors[4] = Mix(ToSk(palette.SpotlightEdge), ToSk(palette.Vignette), 0.6f);
+        _spotColors[5] = ToSk(palette.Vignette);
+
+        var center = new SKPoint(w * 0.5f, h * 0.48f);
+        var radius = 0.5f * MathF.Sqrt((w * w) + (h * h)) * (1f + (0.04f * beat));
+        using var shader = SKShader.CreateRadialGradient(center, MathF.Max(radius, 1f), _spotColors, _spotStops, SKShaderTileMode.Clamp);
+        _fillPaint.Shader = shader;
+        _fillPaint.Color = SKColors.White;
+        try
+        {
+            context.Canvas.DrawRect(new SKRect(0f, 0f, w, h), _fillPaint);
+        }
+        finally
+        {
+            _fillPaint.Shader = null;
+        }
+    }
+
+    void IStageCompositeStyle.RenderStageForeground(in StyleRenderContext context, in LifecycleFrameState lifecycle)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        PrepareForRender(in context);
+
+        var palette = ResolvePalette(context.Packet);
+        DrawComposite(
+            in context,
+            palette,
+            drawGrid: true,
+            drawWords: lifecycle.ShouldRenderLyrics,
+            wordOpacity: Math.Clamp(lifecycle.ContentOpacity, 0f, 1f),
+            desktopHalo: false);
+        DrawVignette(in context, palette);
+        if (lifecycle.ShouldRenderLyrics)
+        {
+            DrawSubline(in context);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _gridPaint.Dispose();
+        _fillPaint.Dispose();
+        _shadowPaint.Dispose();
+        _gridPath.Dispose();
+    }
+
+    // ------------------------------------------------------------------ camera direction
+
+    private (SKPoint Target, float Zoom, float Tilt) ResolveCameraTarget(FrameRenderPacket packet, ActiveLyricSliceView slice, DomeGridLayout layout)
+    {
+        var w = MathF.Max(packet.ViewportWidthDip, 1f);
+        var h = MathF.Max(packet.ViewportHeightDip, 1f);
+
+        var lineIndex = slice.LineIndex >= 0 ? slice.LineIndex : Math.Max(_focusLineIndex, 0);
+        var phrase = layout.GetPhrase(lineIndex);
+        if (phrase is null || phrase.Words.IsEmpty)
+        {
+            phrase = layout.GetPhrase(_focusLineIndex);
+        }
+
+        if (phrase is null || phrase.Words.IsEmpty)
+        {
+            return (_camera.TargetPosition, _camera.TargetZoom, 0f);
+        }
+
+        _focusLineIndex = phrase.LineIndex;
+        var lineHash = StyleLayoutHelper.DeterministicHash(phrase.LineIndex, "dome-camera");
+        var overviewTilt = ((((lineHash >> 4) & 0xFF) / 255f) - 0.5f) * 5f;
+        var overviewZoom = Math.Clamp(
+            MathF.Min((w * 0.78f) / MathF.Max(phrase.Bounds.Width, 1f), (h * 0.66f) / MathF.Max(phrase.Bounds.Height, 1f)),
+            0.35f,
+            2.4f);
+        var overview = (new SKPoint(phrase.Bounds.MidX, phrase.Bounds.MidY), overviewZoom, overviewTilt);
+
+        if (packet.ReducedMotion || slice.LineIndex < 0 || slice.WordIndex < 0 || slice.IsInGap)
+        {
+            return overview;
+        }
+
+        var wordIndex = Math.Clamp(slice.WordIndex, 0, phrase.Words.Length - 1);
+        var isLast = wordIndex >= phrase.Words.Length - 1;
+        if (isLast && (slice.WordProgress >= OverviewHoldProgress || slice.LineProgress >= 0.999))
+        {
+            return overview;
+        }
+
+        var word = phrase.Words[wordIndex];
+        var closeZoom = Math.Clamp(
+            MathF.Min((w * 0.56f) / MathF.Max(word.Width, 1f), (h * 0.30f) / MathF.Max(word.Height, 1f)),
+            overviewZoom * 1.15f,
+            DomeGridCamera.MaxZoom);
+        return (word.Center, closeZoom, word.TiltDegrees * 0.35f);
+    }
+
+    private static bool IsAnyWordPopping(ActiveLyricSliceView slice, DomeGridLayout layout)
+    {
+        if (slice.LineIndex < 0 || layout.GetPhrase(slice.LineIndex) is not { } phrase || slice.Line is null)
+        {
+            return false;
+        }
+
+        foreach (var word in phrase.Words)
+        {
+            if (word.WordIndex >= slice.Line.Words.Length)
+            {
+                continue;
+            }
+
+            var age = WordAgeSeconds(slice, slice.Line, word.WordIndex);
+            if (age is >= 0f and < 0.55f)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // ------------------------------------------------------------------ composition
+
+    private void DrawComposite(
+        in StyleRenderContext context,
+        DomeGridPalette palette,
+        bool drawGrid,
+        bool drawWords,
+        float wordOpacity,
+        bool desktopHalo)
+    {
+        var packet = context.Packet;
+        var w = packet.ViewportWidthDip;
+        var h = packet.ViewportHeightDip;
+        if (w < 2f || h < 2f || _layout is null)
+        {
+            return;
+        }
+
+        var allowCpuShaders = context.AllowCpuShaders || AllowCpuShadersForTesting;
+        var useShaders = (context.ShadersEnabled || allowCpuShaders) &&
+                         !packet.ReducedMotion &&
+                         context.Shaders.IsBulgeReady;
+
+        if (!useShaders)
+        {
+            var save = context.Canvas.Save();
+            try
+            {
+                if (packet.SurfaceMode is StageRenderSurfaceMode.DesktopOverlay or StageRenderSurfaceMode.ObsBroadcast)
+                {
+                    // Guarantee the 4-corner alpha == 0 contract without a shader feather.
+                    var inset = new SKRect(2f, 2f, w - 2f, h - 2f);
+                    context.Canvas.ClipRoundRect(new SKRoundRect(inset, MathF.Min(w, h) * 0.08f), SKClipOperation.Intersect, antialias: true);
+                }
+
+                DrawScene(context.Canvas, in context, palette, drawGrid, drawWords, wordOpacity, desktopHalo);
+            }
+            finally
+            {
+                context.Canvas.RestoreToCount(save);
+            }
+
+            return;
+        }
+
+        var dpi = packet.RenderScaling;
+        var effectiveDpi = MathF.Max(0.25f, MathF.Min(dpi, OffscreenSurfacePool.MaxSurfaceDimensionPx / MathF.Max(MathF.Max(w, h), 1f)));
+        var physW = Math.Clamp((int)MathF.Ceiling(w * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+        var physH = Math.Clamp((int)MathF.Ceiling(h * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+        var destRect = new SKRect(0f, 0f, w, h);
+
+        var sceneSurface = context.SurfacePool.RentSurface(OffscreenSurfaceSlot.Bulge, context.GrContext, physW, physH);
+        var sceneCanvas = sceneSurface.Canvas;
+        sceneCanvas.Clear(SKColors.Transparent);
+        var sceneSave = sceneCanvas.Save();
+        try
+        {
+            sceneCanvas.Scale(effectiveDpi, effectiveDpi);
+            DrawScene(sceneCanvas, in context, palette, drawGrid, drawWords, wordOpacity, desktopHalo);
+        }
+        finally
+        {
+            sceneCanvas.RestoreToCount(sceneSave);
+        }
+
+        var velocityPx = new SKPoint(_camera.ScreenVelocityDip.X * effectiveDpi, _camera.ScreenVelocityDip.Y * effectiveDpi);
+        var source = sceneSurface;
+        if (!context.Shaders.ShouldBypassMotionBlur(
+                context.IsGpuBackend,
+                packet.ReducedMotion,
+                velocityPx,
+                ShutterFactor,
+                effectiveDpi,
+                out _,
+                allowCpuShaders))
+        {
+            var blurSurface = context.SurfacePool.RentSurface(OffscreenSurfaceSlot.MotionBlur, context.GrContext, physW, physH);
+            blurSurface.Canvas.Clear(SKColors.Transparent);
+            var blurSave = blurSurface.Canvas.Save();
+            try
+            {
+                blurSurface.Canvas.Scale(effectiveDpi, effectiveDpi);
+                context.Shaders.ApplyDirectionalMotionBlur(
+                    blurSurface.Canvas,
+                    sceneSurface,
+                    destRect,
+                    physW,
+                    physH,
+                    effectiveDpi,
+                    velocityPx,
+                    ShutterFactor,
+                    context.IsGpuBackend,
+                    packet.ReducedMotion,
+                    allowCpuShaders);
+            }
+            finally
+            {
+                blurSurface.Canvas.RestoreToCount(blurSave);
+            }
+
+            source = blurSurface;
+        }
+
+        context.Shaders.ApplyEllipticalBulge(
+            context.Canvas,
+            source,
+            destRect,
+            physW,
+            physH,
+            effectiveDpi,
+            BulgeStrength,
+            BulgePower,
+            context.IsGpuBackend,
+            packet.ReducedMotion,
+            allowCpuShaders);
+    }
+
+    private void DrawScene(
+        SKCanvas canvas,
+        in StyleRenderContext context,
+        DomeGridPalette palette,
+        bool drawGrid,
+        bool drawWords,
+        float wordOpacity,
+        bool desktopHalo)
+    {
+        var packet = context.Packet;
+        var w = packet.ViewportWidthDip;
+        var h = packet.ViewportHeightDip;
+        var view = _camera.WorldToView(w, h);
+        var lens = new DomeLens(w, h);
+        var zoom = _camera.EffectiveZoom(w, h);
+
+        if (drawGrid && _layout is not null)
+        {
+            DrawGrid(canvas, packet, palette, view, lens, zoom, _layout.EmSize * GridLineSpacingEm);
+        }
+
+        if (!drawWords || wordOpacity <= 0.004f || _layout is null)
+        {
+            return;
+        }
+
+        var slice = ActiveLyricSliceView.From(StyleLayoutHelper.ResolveSlice(packet));
+        var document = _layoutDocument;
+        var currentLine = slice.LineIndex >= 0 ? slice.LineIndex : _focusLineIndex;
+        if (currentLine < 0 || document is null)
+        {
+            return;
+        }
+
+        // Previous phrase stays painted on the grid while the camera whips away from it.
+        for (var lineIndex = Math.Max(0, currentLine - 1); lineIndex <= currentLine; lineIndex++)
+        {
+            if (_layout.GetPhrase(lineIndex) is not { } phrase || lineIndex >= document.Lines.Length)
+            {
+                continue;
+            }
+
+            var line = document.Lines[lineIndex];
+            var isPastLine = lineIndex < currentLine || (lineIndex == currentLine && slice.LineIndex < 0);
+            foreach (var word in phrase.Words)
+            {
+                if (word.WordIndex >= line.Words.Length)
+                {
+                    continue;
+                }
+
+                var age = isPastLine ? float.PositiveInfinity : WordAgeSeconds(slice, line, word.WordIndex);
+                var (pop, alpha) = ResolveWordReveal(packet.ReducedMotion, age);
+                if (alpha <= 0.004f)
+                {
+                    continue;
+                }
+
+                DrawWord(canvas, in context, palette, view, lens, zoom, word, pop, alpha * wordOpacity, desktopHalo);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Seconds since <paramref name="wordIndex"/> was sung, derived from the active slice (active word progress
+    /// plus timestamp deltas) rather than the raw clock, so seeks, offset nudges and sampled frames stay consistent.
+    /// Negative while the word is still upcoming.
+    /// </summary>
+    private static float WordAgeSeconds(ActiveLyricSliceView slice, LyricLine line, int wordIndex)
+    {
+        if (slice.WordIndex < 0 || slice.WordIndex >= line.Words.Length || wordIndex > slice.WordIndex)
+        {
+            return -1f;
+        }
+
+        var active = line.Words[slice.WordIndex];
+        var activeDuration = Math.Max(0.0, (active.EndTime - active.StartTime).TotalSeconds);
+        var activeAge = Math.Clamp(slice.WordProgress, 0.0, 1.0) * Math.Max(activeDuration, 0.08);
+        var lead = (active.StartTime - line.Words[wordIndex].StartTime).TotalSeconds;
+        return (float)(activeAge + Math.Max(0.0, lead));
+    }
+
+    private static (float Pop, float Alpha) ResolveWordReveal(bool reducedMotion, float age)
+    {
+        if (float.IsPositiveInfinity(age))
+        {
+            return (1f, 1f);
+        }
+
+        if (age < 0f)
+        {
+            return (0f, 0f);
+        }
+
+        if (reducedMotion)
+        {
+            return (1f, 1f);
+        }
+
+        // Analytic underdamped step response: deterministic and seek-safe (no per-word state).
+        var zw = PopZeta * PopOmega;
+        var wd = PopOmega * MathF.Sqrt(1f - (PopZeta * PopZeta));
+        var (sin, cos) = MathF.SinCos(wd * age);
+        var response = 1f - (MathF.Exp(-zw * age) * (cos + ((zw / wd) * sin)));
+        var pop = PopStartScale + ((1f - PopStartScale) * response);
+        var alpha = Math.Clamp(age / 0.07f, 0f, 1f);
+        return (MathF.Max(pop, PopStartScale), alpha);
+    }
+
+    private void DrawWord(
+        SKCanvas canvas,
+        in StyleRenderContext context,
+        DomeGridPalette palette,
+        SKMatrix view,
+        DomeLens lens,
+        float zoom,
+        DomeWord word,
+        float pop,
+        float alpha,
+        bool desktopHalo)
+    {
+        var packet = context.Packet;
+        var em = _layout?.EmSize ?? 48f;
+        var fontSize = em * word.Scale;
+        var font = context.Fonts.GetOrCreateFont(LyricFontId.Jost, fontSize, enforceMinOverlayFloor: false);
+        var fontScale = fontSize / MathF.Max(font.Size, 1f);
+
+        var viewPoint = view.MapPoint(word.Center);
+        var local = lens.LocalAffine(viewPoint);
+        local = local.PreConcat(SKMatrix.CreateRotationDegrees(-_camera.TiltDegrees));
+        local = local.PreConcat(SKMatrix.CreateScale(zoom * pop * fontScale, zoom * pop * fontScale));
+        local = local.PreConcat(SKMatrix.CreateRotationDegrees(word.TiltDegrees));
+
+        // Cull words far outside the viewport (bounding radius in displayed DIP).
+        var displayed = new SKPoint(local.TransX, local.TransY);
+        var radius = MathF.Max(word.Width, word.Height) * zoom * 0.75f;
+        if (displayed.X + radius < -40f || displayed.X - radius > packet.ViewportWidthDip + 40f ||
+            displayed.Y + radius < -40f || displayed.Y - radius > packet.ViewportHeightDip + 40f)
+        {
+            return;
+        }
+
+        var metrics = font.Metrics;
+        var baseline = -(metrics.Ascent + metrics.Descent) * 0.5f;
+        var ink = palette.GetInk(word.InkIndex);
+        var save = canvas.Save();
+        try
+        {
+            canvas.Concat(in local);
+
+            if (!desktopHalo)
+            {
+                // Tight drop shadow (reference: short, soft, slightly below-right).
+                using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, MathF.Max(0.6f, font.Size * 0.028f));
+                _shadowPaint.MaskFilter = blur;
+                _shadowPaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)Math.Clamp(alpha * 120f, 0f, 255f));
+                try
+                {
+                    DrawPlainCentered(canvas, word.DisplayText, font, font.Size * 0.035f, baseline + (font.Size * 0.05f), _shadowPaint);
+                }
+                finally
+                {
+                    _shadowPaint.MaskFilter = null;
+                }
+            }
+
+            context.Legibility.DrawLegibleText(
+                canvas,
+                word.DisplayText,
+                0f,
+                baseline,
+                SKTextAlign.Center,
+                font,
+                LyricFontId.Jost,
+                ink,
+                opacity: alpha,
+                includeStrokeHalo: desktopHalo,
+                fonts: context.Fonts,
+                includeAmbientShadow: desktopHalo);
+        }
+        finally
+        {
+            canvas.RestoreToCount(save);
+        }
+    }
+
+    private static void DrawPlainCentered(SKCanvas canvas, string text, SKFont font, float dx, float baseline, SKPaint paint)
+    {
+        var width = font.MeasureText(text);
+        canvas.DrawText(text, dx - (width * 0.5f), baseline, SKTextAlign.Left, font, paint);
+    }
+
+    private void DrawGrid(
+        SKCanvas canvas,
+        FrameRenderPacket packet,
+        DomeGridPalette palette,
+        SKMatrix view,
+        DomeLens lens,
+        float zoom,
+        float cell)
+    {
+        if (!view.TryInvert(out var inverse))
+        {
+            return;
+        }
+
+        var w = packet.ViewportWidthDip;
+        var h = packet.ViewportHeightDip;
+
+        // The dome compresses the edges, so sample the world beyond the viewport (lens inverse reach ≈ 1.6×).
+        var cx = w * 0.5f;
+        var cy = h * 0.5f;
+        var reach = 0.85f;
+        var corners = new[]
+        {
+            inverse.MapPoint(new SKPoint(cx - (w * reach), cy - (h * reach))),
+            inverse.MapPoint(new SKPoint(cx + (w * reach), cy - (h * reach))),
+            inverse.MapPoint(new SKPoint(cx - (w * reach), cy + (h * reach))),
+            inverse.MapPoint(new SKPoint(cx + (w * reach), cy + (h * reach)))
+        };
+        var minX = corners.Min(p => p.X);
+        var maxX = corners.Max(p => p.X);
+        var minY = corners.Min(p => p.Y);
+        var maxY = corners.Max(p => p.Y);
+
+        var spacing = cell;
+        while (((maxX - minX) / spacing > MaxGridLinesPerAxis || (maxY - minY) / spacing > MaxGridLinesPerAxis) && spacing < cell * 64f)
+        {
+            spacing *= 2f;
+        }
+
+        var beat = packet.ReducedMotion ? 0f : Math.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
+        var gridColor = ToSk(palette.GridLine);
+        _gridPaint.Color = gridColor.WithAlpha((byte)Math.Clamp(200f + (55f * beat), 0f, 255f));
+        _gridPaint.StrokeWidth = Math.Clamp(1.25f * MathF.Pow(MathF.Max(zoom, 0.1f), 0.3f), 0.8f, 2.2f) * (packet.IsCompactCard ? 0.8f : 1f);
+
+        _gridPath.Reset();
+        var startX = MathF.Floor(minX / spacing) * spacing;
+        for (var x = startX; x <= maxX; x += spacing)
+        {
+            AppendWarpedLine(_gridPath, view, lens, new SKPoint(x, minY), new SKPoint(x, maxY));
+        }
+
+        var startY = MathF.Floor(minY / spacing) * spacing;
+        for (var y = startY; y <= maxY; y += spacing)
+        {
+            AppendWarpedLine(_gridPath, view, lens, new SKPoint(minX, y), new SKPoint(maxX, y));
+        }
+
+        canvas.DrawPath(_gridPath, _gridPaint);
+    }
+
+    private static void AppendWarpedLine(SKPath path, SKMatrix view, DomeLens lens, SKPoint from, SKPoint to)
+    {
+        for (var i = 0; i <= GridSamplesPerLine; i++)
+        {
+            var t = i / (float)GridSamplesPerLine;
+            var world = new SKPoint(from.X + ((to.X - from.X) * t), from.Y + ((to.Y - from.Y) * t));
+            var p = lens.Warp(view.MapPoint(world));
+            if (i == 0)
+            {
+                path.MoveTo(p);
+            }
+            else
+            {
+                path.LineTo(p);
+            }
+        }
+    }
+
+    private void DrawVignette(in StyleRenderContext context, DomeGridPalette palette)
+    {
+        var packet = context.Packet;
+        var w = packet.ViewportWidthDip;
+        var h = packet.ViewportHeightDip;
+        var dark = ToSk(palette.Vignette);
+        _vignetteColors[0] = dark.WithAlpha(0);
+        _vignetteColors[1] = dark.WithAlpha(0);
+        _vignetteColors[2] = dark.WithAlpha(150);
+        _vignetteColors[3] = dark.WithAlpha(235);
+
+        var center = new SKPoint(w * 0.5f, h * 0.48f);
+        var radius = MathF.Max(1f, 0.5f * MathF.Sqrt((w * w) + (h * h)));
+        using var shader = SKShader.CreateRadialGradient(center, radius, _vignetteColors, _vignetteStops, SKShaderTileMode.Clamp);
+        _fillPaint.Shader = shader;
+        _fillPaint.Color = SKColors.White;
+        try
+        {
+            context.Canvas.DrawRect(new SKRect(0f, 0f, w, h), _fillPaint);
+        }
+        finally
+        {
+            _fillPaint.Shader = null;
+        }
+    }
+
+    private static void DrawSubline(in StyleRenderContext context)
+    {
+        var packet = context.Packet;
+        var slice = StyleLayoutHelper.ResolveSlice(packet);
+        var fontSize = StyleLayoutHelper.ResolveStyleFontSize(packet, FontSizeMultiplier);
+        StyleLayoutHelper.DrawSecondarySubline(
+            in context,
+            slice.CurrentLine,
+            packet.ViewportWidthDip * 0.5f,
+            packet.ViewportHeightDip - Math.Max(18f, fontSize * 0.45f),
+            fontSize);
+    }
+
+    // ------------------------------------------------------------------ layout + palette caches
+
+    private void PrepareForRender(in StyleRenderContext context)
+    {
+        _measureFonts = context.Fonts;
+        var packet = context.Packet;
+        var wasProvisional = _layoutProvisional || _layout is null;
+        EnsureLayout(packet, context.Fonts);
+
+        if (wasProvisional && !_layoutProvisional)
+        {
+            // Real glyph metrics replaced the provisional estimate: re-frame instantly so the first
+            // visible frame (and every Reduced Motion frame) is composed against the final layout.
+            var slice = ActiveLyricSliceView.From(StyleLayoutHelper.ResolveSlice(packet));
+            var (target, zoom, tilt) = ResolveCameraTarget(packet, slice, _layout!);
+            if (packet.ReducedMotion || !_cameraInitialized || _camera.IsAtRest)
+            {
+                _camera.SnapTo(target, zoom, tilt);
+                _cameraInitialized = true;
+            }
+            else
+            {
+                _camera.SetTarget(target, zoom, tilt);
+            }
+        }
+    }
+
+    private DomeGridLayout EnsureLayout(FrameRenderPacket packet, FontAssetRegistry? fonts)
+    {
+        var document = packet.SceneSnapshot.Document ?? packet.PlaybackSnapshot?.Document;
+        var em = MathF.Round(StyleLayoutHelper.ResolveStyleFontSize(packet, FontSizeMultiplier) * 0.5f) * 2f;
+        var provisional = fonts is null;
+
+        if (_layout is not null &&
+            ReferenceEquals(document, _layoutDocument) &&
+            MathF.Abs(em - _layoutEm) < 0.5f &&
+            (_layoutProvisional == provisional || !_layoutProvisional))
+        {
+            return _layout;
+        }
+
+        var lines = document?.Lines ?? [];
+        Func<string, float, float> measure = fonts is null
+            ? static (text, size) => text.Length * size * 0.58f
+            : (text, size) => TextShaperService.MeasureWidth(text, fonts.GetOrCreateFont(LyricFontId.Jost, size, enforceMinOverlayFloor: false), fonts);
+
+        if (!ReferenceEquals(document, _layoutDocument))
+        {
+            _focusLineIndex = -1;
+        }
+
+        _layout = DomeGridLayout.Build(lines, em, measure);
+        _layoutDocument = document;
+        _layoutEm = em;
+        _layoutProvisional = provisional;
+
+        return _layout;
+    }
+
+    private DomeGridPalette ResolvePalette(FrameRenderPacket packet)
+    {
+        var isDemo = packet.PlaybackSnapshot?.IsDemoMode ?? false;
+        if (!ReferenceEquals(packet.Palette, _paletteSource) || isDemo != _paletteSourceIsDemo)
+        {
+            _palette = DomeGridPalette.Resolve(packet.Palette, isDemo);
+            _paletteSource = packet.Palette;
+            _paletteSourceIsDemo = isDemo;
+        }
+
+        return _palette;
+    }
+
+    private (SKPoint, float, float) ResolveCameraTarget(FrameRenderPacket packet, Core.Runtime.ActiveLyricSlice slice, DomeGridLayout layout) =>
+        ResolveCameraTarget(packet, ActiveLyricSliceView.From(slice), layout);
+
+    private static SKColor ToSk(RgbColor c) => new(c.R, c.G, c.B, c.A);
+
+    private static SKColor Mix(SKColor a, SKColor b, float t) => new(
+        (byte)(a.Red + ((b.Red - a.Red) * t)),
+        (byte)(a.Green + ((b.Green - a.Green) * t)),
+        (byte)(a.Blue + ((b.Blue - a.Blue) * t)),
+        (byte)(a.Alpha + ((b.Alpha - a.Alpha) * t)));
+
+    private static SKColor Lighten(SKColor c, float amount) => Mix(c, SKColors.White, Math.Clamp(amount, 0f, 1f));
+
+    /// <summary>Flattened view of the parts of <see cref="Core.Runtime.ActiveLyricSlice"/> the camera director needs.</summary>
+    private readonly record struct ActiveLyricSliceView(
+        int LineIndex,
+        int WordIndex,
+        LyricLine? Line,
+        double WordProgress,
+        double LineProgress,
+        bool IsInGap)
+    {
+        public static ActiveLyricSliceView From(Core.Runtime.ActiveLyricSlice slice) => new(
+            slice.CurrentLine is null ? -1 : slice.ActiveLineIndex,
+            slice.ActiveWordIndex,
+            slice.CurrentLine,
+            slice.WordProgress,
+            slice.LineProgress,
+            slice.IsInInstrumentalGap);
+    }
+}

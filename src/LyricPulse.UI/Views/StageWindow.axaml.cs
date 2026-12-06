@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using LyricPulse.Core.Models;
+using LyricPulse.Core.Runtime;
 using LyricPulse.UI.Theme;
 using LyricPulse.Rendering.Fonts;
 using LyricPulse.Rendering.Host;
@@ -67,6 +68,7 @@ public partial class StageWindow : Window, IDisposable
         _rendererFactory = rendererFactory ?? throw new ArgumentNullException(nameof(rendererFactory));
 
         InitializeComponent();
+        Title = AppChannel.Current.WindowTitle;
         DataContext = viewModel;
 
         _heroHost = new StageCardCanvasHost(viewModel.Runtime, fonts, shaders, telemetry, rendererFactory)

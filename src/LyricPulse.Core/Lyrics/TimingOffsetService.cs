@@ -3,6 +3,7 @@ using System.Text.Json;
 using LyricPulse.Core.Abstractions;
 using LyricPulse.Core.Lyrics.Dtos;
 using LyricPulse.Core.Models;
+using LyricPulse.Core.Runtime;
 using LyricPulse.Core.Security;
 using LyricPulse.Core.Serialization;
 
@@ -28,7 +29,7 @@ public sealed partial class TrackOffsetStore : ITrackOffsetStore, IDisposable
         _filePath = string.IsNullOrWhiteSpace(filePath)
             ? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "LyricPulse",
+                AppChannel.Current.DataFolderName,
                 "track-offsets.json")
             : filePath;
         _utcNowProvider = utcNowProvider ?? (static () => DateTimeOffset.UtcNow);
