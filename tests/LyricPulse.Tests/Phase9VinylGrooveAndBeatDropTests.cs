@@ -1482,6 +1482,8 @@ public sealed class Phase9VinylGrooveAndBeatDropTests
         public Task<bool> TrySkipNextAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
         public Task<bool> TrySkipPreviousAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
 
+        public Task<bool> TrySeekAsync(TimeSpan position, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
         public ValueTask DisposeAsync()
         {
             _artTcs.TrySetCanceled();

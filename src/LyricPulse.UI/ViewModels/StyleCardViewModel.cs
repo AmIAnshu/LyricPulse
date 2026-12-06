@@ -24,9 +24,18 @@ public sealed class StyleCardViewModel : ViewModelBase
     public OverlayStyleId StyleId => Metadata.StyleId;
     public string DisplayName => Metadata.DisplayName;
     public string CapabilityChip => Metadata.CapabilityChip;
+    public string CategoryLabel => Metadata.CategoryLabel;
+    public bool Is3DStage => string.Equals(Metadata.CategoryLabel, "3D Stage", StringComparison.Ordinal);
     public string Description => Metadata.Description;
     public double PhaseOffsetSeconds => Metadata.PreviewPhaseSeconds;
     public bool HasVisualIcons => Metadata.HasVisualIcons;
+
+    /// <summary>Instant search over the name, category and capability chip (not the long description).</summary>
+    public bool MatchesSearch(string query) =>
+        string.IsNullOrWhiteSpace(query) ||
+        DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        CategoryLabel.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        CapabilityChip.Contains(query, StringComparison.OrdinalIgnoreCase);
 
     public ICommand SelectCommand { get; }
     public ICommand TogglePinCommand { get; }

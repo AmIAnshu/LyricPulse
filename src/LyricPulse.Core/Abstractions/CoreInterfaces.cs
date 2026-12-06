@@ -33,6 +33,9 @@ public interface IMediaSessionProvider : IAsyncDisposable
     Task<bool> TryTogglePlayPauseAsync(CancellationToken cancellationToken = default);
     Task<bool> TrySkipNextAsync(CancellationToken cancellationToken = default);
     Task<bool> TrySkipPreviousAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Asks the active player to jump to <paramref name="position"/>; false when it refuses or no session exists.</summary>
+    Task<bool> TrySeekAsync(TimeSpan position, CancellationToken cancellationToken = default);
 }
 
 public interface ITitleNormalizer

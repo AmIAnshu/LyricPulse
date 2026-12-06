@@ -15,13 +15,16 @@ public sealed class LocalLrcSidecarProvider : ILyricsProvider
     private readonly string _rootFullPath;
     private readonly ILyricsParser _parser;
 
+    /// <summary>Per-channel sidecar folder, e.g. %LOCALAPPDATA%LyricPulse-Betacustom-lyrics for the Beta build.</summary>
+    public static string DefaultDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        AppChannel.Current.DataFolderName,
+        "custom-lyrics");
+
     public LocalLrcSidecarProvider(string? sidecarDirectory, ILyricsParser parser)
     {
         var dir = string.IsNullOrWhiteSpace(sidecarDirectory)
-            ? Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                AppChannel.Current.DataFolderName,
-                "custom-lyrics")
+            ? DefaultDirectory
             : sidecarDirectory;
 
         _rootFullPath = Path.GetFullPath(dir);

@@ -43,7 +43,12 @@ public sealed record TrayMenuState(
     bool IsEffectiveReducedMotion,
     bool IsOsReducedMotion,
     string ReducedMotionLabel,
-    bool IsEdgeGlowDesktopEnabled = true)
+    bool IsEdgeGlowDesktopEnabled = true,
+    bool IsClickThroughLocked = true,
+    string? ClickThroughGestureHint = null,
+    string? OffsetEarlierGestureHint = null,
+    string? OffsetLaterGestureHint = null,
+    string? DemoGestureHint = null)
 {
     public const int MaxHeaderChars = 38;
     public const int MaxTooltipChars = 96;
@@ -124,7 +129,32 @@ public sealed record TrayMenuState(
             IsEffectiveReducedMotion: snapshot.IsEffectiveReducedMotion,
             IsOsReducedMotion: snapshot.IsOsReducedMotion,
             ReducedMotionLabel: reducedLabel,
-            IsEdgeGlowDesktopEnabled: settings.EdgeGlowDesktopEnabled);
+            IsEdgeGlowDesktopEnabled: settings.EdgeGlowDesktopEnabled,
+            IsClickThroughLocked: settings.OverlayClickThroughLocked,
+            ClickThroughGestureHint: GestureHint(settings, hotkeyConflicts, HotkeyAction.ToggleClickThroughLock),
+            OffsetEarlierGestureHint: GestureHint(settings, hotkeyConflicts, HotkeyAction.OffsetEarlier),
+            OffsetLaterGestureHint: GestureHint(settings, hotkeyConflicts, HotkeyAction.OffsetLater),
+            DemoGestureHint: GestureHint(settings, hotkeyConflicts, HotkeyAction.ToggleDemo));
+    }
+
+    /// <summary>
+    /// The shortcut to advertise next to a menu item, or null when the action is unbound or its
+    /// registration failed, so a dead shortcut is never shown.
+    /// </summary>
+    public static string? GestureHint(
+        AppSettings settings,
+        IReadOnlyDictionary<HotkeyAction, string>? hotkeyConflicts,
+        HotkeyAction action)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (hotkeyConflicts is not null && hotkeyConflicts.ContainsKey(action))
+        {
+            return null;
+        }
+
+        return settings.GlobalHotkeys.TryGetValue(action, out var gesture) && !string.IsNullOrWhiteSpace(gesture)
+            ? gesture
+            : null;
     }
 
     public bool Equals(TrayMenuState? other)
@@ -157,6 +187,11 @@ public sealed record TrayMenuState(
                IsOsReducedMotion == other.IsOsReducedMotion &&
                ReducedMotionLabel == other.ReducedMotionLabel &&
                IsEdgeGlowDesktopEnabled == other.IsEdgeGlowDesktopEnabled &&
+               IsClickThroughLocked == other.IsClickThroughLocked &&
+               ClickThroughGestureHint == other.ClickThroughGestureHint &&
+               OffsetEarlierGestureHint == other.OffsetEarlierGestureHint &&
+               OffsetLaterGestureHint == other.OffsetLaterGestureHint &&
+               DemoGestureHint == other.DemoGestureHint &&
                PinnedStyles.SequenceEqual(other.PinnedStyles) &&
                AllStyles.SequenceEqual(other.AllStyles) &&
                OffsetOptions.SequenceEqual(other.OffsetOptions);
@@ -177,6 +212,7 @@ public sealed record TrayMenuState(
         hc.Add(IsUniversalPlayerMode);
         hc.Add(IsDemoMode);
         hc.Add(IsEffectiveReducedMotion);
+        hc.Add(IsClickThroughLocked);
         hc.Add(PinnedStyles.Length);
         return hc.ToHashCode();
     }

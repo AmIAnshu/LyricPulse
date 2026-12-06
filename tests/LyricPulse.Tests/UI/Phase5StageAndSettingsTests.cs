@@ -48,7 +48,7 @@ public sealed class Phase5StageAndSettingsTests
         vm.StyleCards.Should().HaveCount(13);
         vm.FilteredStyleCards.Should().HaveCount(13);
         vm.StudioPresets.Should().HaveCount(4);
-        vm.HotkeyRows.Should().HaveCount(5);
+        vm.HotkeyRows.Should().HaveCount(7, "click-through lock and demo joined the five original hotkeys");
         vm.SelectedStyleInfo.StyleId.Should().Be(OverlayStyleId.Fisheye);
         vm.StyleCounterText.Should().Be("1 / 13");
 
@@ -68,23 +68,24 @@ public sealed class Phase5StageAndSettingsTests
     }
 
     [Fact]
-    public async Task StageViewModel_Flyouts_FullscreenCascade_AndFiltersWork()
+    public async Task StageViewModel_Popovers_FullscreenCascade_AndFiltersWork()
     {
         await using var runtime = await CreateStartedControllerAsync();
         var vm = new StageViewModel(runtime);
         vm.ApplySnapshot(runtime.SampleFrame());
 
-        vm.ToggleFlyoutCommand.Execute(StageFlyoutKind.Aesthetics);
-        vm.IsAestheticsFlyoutOpen.Should().BeTrue();
-        vm.IsAnyFlyoutOpen.Should().BeTrue();
+        vm.TogglePopoverCommand.Execute(StudioPopoverKind.SyncOffset);
+        vm.IsSyncPopoverOpen.Should().BeTrue();
+        vm.IsAnyPopoverOpen.Should().BeTrue();
 
-        // Esc closes flyout first, then fullscreen; and separately closes Settings drawer before fullscreen
+        // Esc closes the popover first, then fullscreen; and separately closes Settings drawer before fullscreen
         vm.IsFullscreen = true;
-        vm.ToggleFlyoutCommand.Execute(StageFlyoutKind.Size);
-        vm.TopBarOpacity.Should().Be(1.0);
+        vm.IsAnyPopoverOpen.Should().BeFalse("entering fullscreen clears transient chrome");
+        vm.TogglePopoverCommand.Execute(StudioPopoverKind.SyncOffset);
+        vm.IsHudVisible.Should().BeTrue("an open popover pins the HUD");
 
         vm.ExitFullscreenCommand.Execute(null);
-        vm.IsAnyFlyoutOpen.Should().BeFalse();
+        vm.IsAnyPopoverOpen.Should().BeFalse();
         vm.IsFullscreen.Should().BeTrue();
 
         vm.IsSettingsDrawerOpen = true;
@@ -263,9 +264,10 @@ public sealed class Phase5StageAndSettingsTests
         using var vm = new StageViewModel(runtime);
         vm.ApplySnapshot(runtime.SampleFrame());
 
-        // Visualizer flyout opens cleanly
-        vm.ToggleFlyoutCommand.Execute(StageFlyoutKind.Visualizer);
-        vm.IsVisualizerFlyoutOpen.Should().BeTrue();
+        // Visualizer settings live on the Audio & Sync tab of the settings drawer
+        vm.OpenSettingsTabCommand.Execute(StudioSettingsTab.AudioAndSync);
+        vm.IsSettingsDrawerOpen.Should().BeTrue();
+        vm.IsAudioTabSelected.Should().BeTrue();
         vm.AudioStatusLabel.Should().Be("Beat Sync");
 
         // EdgeGlow modes & intensity

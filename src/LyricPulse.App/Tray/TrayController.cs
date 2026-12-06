@@ -37,6 +37,7 @@ public sealed class TrayController : IDisposable
     private NativeMenuItem? _conflictItem;
     private NativeMenuItem? _showLyricsItem;
     private NativeMenuItem? _desktopOverlayItem;
+    private NativeMenuItem? _clickThroughLockItem;
     private NativeMenuItem? _edgeGlowDesktopItem;
     private readonly Dictionary<OverlayStyleId, NativeMenuItem> _pinnedItems = new();
     private readonly Dictionary<OverlayStyleId, NativeMenuItem> _allStyleItems = new();
@@ -208,6 +209,11 @@ public sealed class TrayController : IDisposable
         }
 
         if (_desktopOverlayItem is not null) _desktopOverlayItem.IsChecked = state.IsDesktopOverlayEnabled;
+        if (_clickThroughLockItem is not null)
+        {
+            _clickThroughLockItem.Header = WithGestureHint(ClickThroughLockLabel, state.ClickThroughGestureHint);
+            _clickThroughLockItem.IsChecked = state.IsClickThroughLocked;
+        }
         if (_edgeGlowDesktopItem is not null) _edgeGlowDesktopItem.IsChecked = state.IsEdgeGlowDesktopEnabled;
 
         foreach (var opt in state.PinnedStyles)
@@ -230,11 +236,16 @@ public sealed class TrayController : IDisposable
         for (var i = 0; i < state.OffsetOptions.Length && i < _offsetOptionItems.Count; i++)
         {
             _offsetOptionItems[i].IsEnabled = state.OffsetOptions[i].IsEnabled;
+            _offsetOptionItems[i].Header = OffsetOptionLabel(state, state.OffsetOptions[i]);
         }
         if (_offsetCaptionItem is not null) _offsetCaptionItem.Header = state.OffsetPersistenceCaption;
 
         if (_retryItem is not null) _retryItem.IsEnabled = state.CanRetryLyricsFetch;
-        if (_demoItem is not null) _demoItem.IsChecked = state.IsDemoMode;
+        if (_demoItem is not null)
+        {
+            _demoItem.Header = WithGestureHint(DemoModeLabel, state.DemoGestureHint);
+            _demoItem.IsChecked = state.IsDemoMode;
+        }
         if (_universalItem is not null) _universalItem.IsChecked = state.IsUniversalPlayerMode;
         if (_reducedMotionItem is not null)
         {
@@ -243,6 +254,21 @@ public sealed class TrayController : IDisposable
             _reducedMotionItem.IsEnabled = !state.IsOsReducedMotion;
         }
     }
+
+    private const string ClickThroughLockLabel = "Click-Through Lock";
+    private const string DemoModeLabel = "Demo Mode (Neon Horizon)";
+
+    /// <summary>Appends a shortcut after a tab so Windows right-aligns it in the menu; a missing shortcut is left out.</summary>
+    private static string WithGestureHint(string label, string? gesture) =>
+        string.IsNullOrEmpty(gesture) ? label : $"{label}	{gesture}";
+
+    /// <summary>The half-second nudges carry the offset hotkeys; the other offset options have none.</summary>
+    private static string OffsetOptionLabel(TrayMenuState state, TrayOffsetOption option) => option.Delta switch
+    {
+        { } delta when delta == TimeSpan.FromSeconds(-0.5) => WithGestureHint(option.Label, state.OffsetEarlierGestureHint),
+        { } delta when delta == TimeSpan.FromSeconds(0.5) => WithGestureHint(option.Label, state.OffsetLaterGestureHint),
+        _ => option.Label,
+    };
 
     private NativeMenu BuildNativeMenu(TrayMenuState state)
     {
@@ -285,6 +311,17 @@ public sealed class TrayController : IDisposable
         };
         _desktopOverlayItem.Click += (_, _) => _ = SafeInvokeAsync(() => _runtime.ToggleDesktopOverlayAsync(), "ToggleDesktopOverlay");
         menu.Add(_desktopOverlayItem);
+
+        // Checked = clicks pass through the lyrics; unlocked shows the overlay toolbar on hover.
+        _clickThroughLockItem = new NativeMenuItem(WithGestureHint(ClickThroughLockLabel, state.ClickThroughGestureHint))
+        {
+            ToggleType = NativeMenuItemToggleType.CheckBox,
+            IsChecked = state.IsClickThroughLocked
+        };
+        _clickThroughLockItem.Click += (_, _) => _ = SafeInvokeAsync(
+            () => _runtime.UpdateSettingsAsync(s => s with { OverlayClickThroughLocked = !s.OverlayClickThroughLocked }),
+            "ToggleClickThroughLock");
+        menu.Add(_clickThroughLockItem);
 
         _edgeGlowDesktopItem = new NativeMenuItem("Screen Edge Glow (Lumn Mode)")
         {
@@ -333,7 +370,7 @@ public sealed class TrayController : IDisposable
         foreach (var opt in state.OffsetOptions)
         {
             var capturedOpt = opt;
-            var offsetItem = new NativeMenuItem(opt.Label) { IsEnabled = opt.IsEnabled };
+            var offsetItem = new NativeMenuItem(OffsetOptionLabel(state, opt)) { IsEnabled = opt.IsEnabled };
             offsetItem.Click += (_, _) =>
             {
                 if (capturedOpt.IsReset)
@@ -362,7 +399,7 @@ public sealed class TrayController : IDisposable
 
         menu.Add(new NativeMenuItemSeparator());
 
-        _demoItem = new NativeMenuItem("Demo Mode (Neon Horizon)")
+        _demoItem = new NativeMenuItem(WithGestureHint(DemoModeLabel, state.DemoGestureHint))
         {
             ToggleType = NativeMenuItemToggleType.CheckBox,
             IsChecked = state.IsDemoMode

@@ -24,6 +24,9 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
     private DispatcherTimer? _reconcileTimer;
     private AppSettings _currentSettings = AppSettings.Default;
     private bool _isFullscreenPaused;
+    private bool _hoverHasContent;
+    private bool _hoverLocked = true;
+    private bool _hoverReducedMotion;
     private bool _pendingGpuReset;
     private bool _disposed;
 
@@ -48,6 +51,9 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
 
     /// <summary>Raised after monitors reconcile on hotplug, DPI change, or power resume.</summary>
     public event EventHandler? DisplaysChanged;
+
+    /// <summary>Raised when a button on an overlay's hover pill is clicked; carries the matching hotkey action.</summary>
+    public event EventHandler<HotkeyAction>? HoverActionRequested;
 
     public void AttachAnchorWindow(Window anchorWindow)
     {
@@ -83,6 +89,35 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
 
         _isFullscreenPaused = paused;
         ApplyVisibilityState();
+    }
+
+    /// <summary>
+    /// Passes what hover-to-unlock needs from the latest playback snapshot. Hover stays off while nothing is
+    /// on screen to hover (no demo and no lyrics), so a pill never pops up over an empty desktop.
+    /// </summary>
+    public void SetHoverContext(bool hasLyricContent, bool clickThroughLocked, bool reducedMotion)
+    {
+        if (_hoverHasContent == hasLyricContent &&
+            _hoverLocked == clickThroughLocked &&
+            _hoverReducedMotion == reducedMotion)
+        {
+            return;
+        }
+
+        _hoverHasContent = hasLyricContent;
+        _hoverLocked = clickThroughLocked;
+        _hoverReducedMotion = reducedMotion;
+        ApplyHoverState();
+    }
+
+    /// <summary>Shows a short confirmation on every visible overlay.</summary>
+    public void ShowToast(string text)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        foreach (var overlay in _overlays.Values)
+        {
+            overlay.ShowToast(text);
+        }
     }
 
     public void WakeAllCanvases()
@@ -148,6 +183,7 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
             {
                 var overlay = new OverlayWindow(placement.DisplayKey, _platform, placement, _canvasFactory);
                 overlay.DpiChanged += OnOverlayDpiChanged;
+                overlay.HoverActionRequested += OnOverlayHoverActionRequested;
                 overlay.ApplyPlacement(placement);
                 _overlays[placement.DisplayKey] = overlay;
 
@@ -166,6 +202,7 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
             if (_overlays.Remove(staleKey, out var staleOverlay))
             {
                 staleOverlay.DpiChanged -= OnOverlayDpiChanged;
+                staleOverlay.HoverActionRequested -= OnOverlayHoverActionRequested;
                 staleOverlay.Close();
                 staleOverlay.Dispose();
             }
@@ -189,6 +226,7 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
         foreach (var overlay in _overlays.Values)
         {
             overlay.DpiChanged -= OnOverlayDpiChanged;
+            overlay.HoverActionRequested -= OnOverlayHoverActionRequested;
             overlay.Close();
             overlay.Dispose();
         }
@@ -228,7 +266,26 @@ public sealed class MultiMonitorOverlayCoordinator : IDisposable
                 }
             }
         }
+
+        ApplyHoverState();
     }
+
+    /// <summary>Hover-to-unlock runs only over visible lyrics and never while a full-screen app is in front.</summary>
+    private void ApplyHoverState()
+    {
+        var enabled = ShouldOverlaysBeVisible() &&
+                      _currentSettings.DesktopOverlayEnabled &&
+                      _currentSettings.LyricsVisible &&
+                      !_isFullscreenPaused &&
+                      _hoverHasContent;
+        foreach (var overlay in _overlays.Values)
+        {
+            overlay.SetHoverContext(enabled && overlay.IsVisible, _hoverLocked, _hoverReducedMotion);
+        }
+    }
+
+    private void OnOverlayHoverActionRequested(object? sender, HotkeyAction action) =>
+        HoverActionRequested?.Invoke(this, action);
 
     private static List<MonitorDescriptor> EnumerateMonitors(IReadOnlyList<Screen> screens)
     {

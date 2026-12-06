@@ -653,6 +653,11 @@ public sealed partial class WindowsGsmtcSessionProvider : IMediaSessionProvider
             session => session.TrySkipPreviousAsync().AsTask(cancellationToken),
             "TrySkipPreviousAsync");
 
+    public Task<bool> TrySeekAsync(TimeSpan position, CancellationToken cancellationToken = default) =>
+        InvokeMediaTransportCommandAsync(
+            session => session.TryChangePlaybackPositionAsync(Math.Max(0L, position.Ticks)).AsTask(cancellationToken),
+            "TryChangePlaybackPositionAsync");
+
     private async Task<bool> InvokeMediaTransportCommandAsync(
         Func<GlobalSystemMediaTransportControlsSession, Task<bool>> command,
         string operationName)

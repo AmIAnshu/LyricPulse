@@ -4,17 +4,22 @@
              xmlns:m="clr-namespace:LyricPulse.Core.Models;assembly=LyricPulse.Core"
              x:Class="LyricPulse.UI.Views.SettingsView"
              x:DataType="vm:StageViewModel"
-             Background="{DynamicResource LpSurfaceBrush}"
-             BorderBrush="{DynamicResource LpBorderDefaultBrush}"
-             BorderThickness="1,0,0,0"
              FontFamily="{DynamicResource LpFontUi}">
+  <!-- The drawer hosts (docked column or overlay panel) draw the glass surface; this view stays transparent. -->
   <UserControl.Styles>
+    <!-- Segmented choice -->
     <Style Selector="Button.seg">
       <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource LpTextSecondaryBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="{StaticResource LpRadiusControl}"/>
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style Selector="Button.seg:pointerover /template/ ContentPresenter">
@@ -26,649 +31,889 @@
       <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
-      <Setter Property="BorderThickness" Value="1.5"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
     </Style>
     <Style Selector="Button.seg.active:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
     </Style>
-    <Style Selector="Button.glass-close">
+    <Style Selector="Button.seg:disabled /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderBrush}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="{StaticResource LpRadiusControl}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextTertiaryBrush}"/>
+      <Setter Property="Opacity" Value="0.6"/>
+    </Style>
+
+    <!-- Tabs: quiet until selected -->
+    <Style Selector="Button.tab">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextSecondaryBrush}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="MinHeight" Value="36"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
-    <Style Selector="Button.glass-close:pointerover /template/ ContentPresenter">
+    <Style Selector="Button.tab:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource LpGlassTileHoverBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderHoverBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.tab.active">
+      <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
+    </Style>
+    <Style Selector="Button.tab.active:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+
+    <!-- Quiet square icon button (close, refresh) -->
+    <Style Selector="Button.icon-btn">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="{StaticResource LpRadiusControl}"/>
+      <Setter Property="Width" Value="36"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextSecondaryBrush}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.icon-btn:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileHoverBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+      <Setter Property="AutomationProperties.HeadingLevel" Value="2"/>
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="TextBlock.sublabel">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextSecondaryBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextTertiaryBrush}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style Selector="TextBlock.value">
+      <Setter Property="FontFamily" Value="{StaticResource LpFontMono}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Border.divider">
+      <Setter Property="Height" Value="1"/>
+      <Setter Property="Background" Value="{DynamicResource LpGlassDividerBrush}"/>
+    </Style>
+    <Style Selector="ToggleSwitch">
+      <Setter Property="OnContent" Value=""/>
+      <Setter Property="OffContent" Value=""/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="56,*,56">
-    <Border Grid.Row="0"
-            Padding="20,0,12,0"
-            Background="{DynamicResource LpSurfaceSubtleBrush}"
-            BorderBrush="{DynamicResource LpBorderDefaultBrush}"
-            BorderThickness="0,0,0,1">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="Settings"
-                   VerticalAlignment="Center"
-                   FontFamily="{StaticResource LpFontDisplay}"
-                   FontSize="20"
-                   FontWeight="SemiBold"
-                   Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-        <Button Classes="glass-close"
-                Grid.Column="1"
-                Width="36" Height="36"
-                Command="{Binding ToggleSettingsDrawerCommand}"
-                ToolTip.Tip="Close (Esc)"
-                AutomationProperties.Name="Close Settings">
-          <PathIcon Data="{StaticResource LpIconDismiss}"
-                    Width="15" Height="15"
-                    Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+
+  <Grid RowDefinitions="Auto,Auto,*">
+    <!-- Title -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="20,14,12,6">
+      <TextBlock Text="Settings"
+                 VerticalAlignment="Center"
+                 FontFamily="{StaticResource LpFontDisplay}"
+                 FontSize="19"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource LpTextPrimaryBrush}"
+                 AutomationProperties.HeadingLevel="1"/>
+      <Button Grid.Column="1" Classes="icon-btn"
+              Command="{Binding ToggleSettingsDrawerCommand}"
+              ToolTip.Tip="Close (Esc)"
+              AutomationProperties.Name="Close settings">
+        <PathIcon Data="{StaticResource LpIconDismiss}" Width="14" Height="14"/>
+      </Button>
+    </Grid>
+
+    <!-- Tabs -->
+    <Border Grid.Row="1" Margin="16,2,16,10" Padding="4" CornerRadius="12"
+            Background="{DynamicResource LpGlassTileBrush}"
+            BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
+      <UniformGrid Columns="2" Rows="2">
+        <Button Classes="tab" Classes.active="{Binding IsStageTabSelected}" Margin="0,0,2,2"
+                Command="{Binding SelectSettingsTabCommand}" CommandParameter="{x:Static vm:StudioSettingsTab.StyleAndStage}"
+                AutomationProperties.Name="Style and stage">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+            <PathIcon Data="{StaticResource LpIconStyles}" Width="14" Height="14" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="Style &amp; Stage" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          </Grid>
         </Button>
-      </Grid>
+        <Button Classes="tab" Classes.active="{Binding IsOverlayTabSelected}" Margin="2,0,0,2"
+                Command="{Binding SelectSettingsTabCommand}" CommandParameter="{x:Static vm:StudioSettingsTab.OverlayAndDisplay}"
+                AutomationProperties.Name="Overlay and display">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+            <PathIcon Data="{StaticResource LpIconDesktopRegular}" Width="14" Height="14" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="Overlay &amp; Display" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          </Grid>
+        </Button>
+        <Button Classes="tab" Classes.active="{Binding IsAudioTabSelected}" Margin="0,2,2,0"
+                Command="{Binding SelectSettingsTabCommand}" CommandParameter="{x:Static vm:StudioSettingsTab.AudioAndSync}"
+                AutomationProperties.Name="Audio and sync">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+            <PathIcon Data="{StaticResource LpIconEqualizer}" Width="14" Height="14" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="Audio &amp; Sync" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          </Grid>
+        </Button>
+        <Button Classes="tab" Classes.active="{Binding IsAppearanceTabSelected}" Margin="2,2,0,0"
+                Command="{Binding SelectSettingsTabCommand}" CommandParameter="{x:Static vm:StudioSettingsTab.AppearanceAndHotkeys}"
+                AutomationProperties.Name="Appearance and hotkeys">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+            <PathIcon Data="{StaticResource LpIconSettingsRegular}" Width="14" Height="14" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="Appearance &amp; Hotkeys" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          </Grid>
+        </Button>
+      </UniformGrid>
     </Border>
 
-    <!-- Scrollable Body -->
-    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-      <StackPanel Margin="20,16,20,24" Spacing="20">
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <Panel Margin="20,6,20,28">
 
-        <!-- 1. Typography (10 Studio Typefaces) -->
-        <StackPanel Spacing="10">
-          <TextBlock Text="Typography" FontFamily="{StaticResource LpFontDisplay}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-            <Button Classes="seg" Classes.active="{Binding IsJostSelected}" Grid.Row="0" Grid.Column="0"
-                    Command="{Binding SelectFontCommand}" CommandParameter="Jost"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="9,7">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Border Width="32" Height="32" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontJost}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Jost" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                  <TextBlock Text="Geometric sans" FontSize="10.5" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-                </StackPanel>
+        <!-- ============ Style & Stage ============ -->
+        <StackPanel IsVisible="{Binding IsStageTabSelected}" Spacing="18">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="section" Text="Style"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Text="{Binding SelectedStyleInfo.DisplayName}" FontSize="15" FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                <TextBlock Classes="sublabel" Text="{Binding SelectedStyleInfo.CategoryLabel}"/>
               </StackPanel>
-            </Button>
-            <Button Classes="seg" Classes.active="{Binding IsBodoniSelected}" Grid.Row="0" Grid.Column="1"
-                    Command="{Binding SelectFontCommand}" CommandParameter="Bodoni Moda"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="9,7">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Border Width="32" Height="32" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontBodoni}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Bodoni Moda" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                  <TextBlock Text="Editorial serif" FontSize="10.5" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+              <Button Grid.Column="1" Classes="seg" Padding="12,6"
+                      Command="{Binding ToggleStyleBrowserCommand}"
+                      ToolTip.Tip="Browse styles (Ctrl+F)">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <PathIcon Data="{StaticResource LpIconStyles}" Width="13" Height="13" VerticalAlignment="Center"/>
+                  <TextBlock Text="Browse styles" VerticalAlignment="Center"/>
                 </StackPanel>
-              </StackPanel>
-            </Button>
-            <Button Classes="seg" Classes.active="{Binding IsMulishSelected}" Grid.Row="1" Grid.Column="0"
-                    Command="{Binding SelectFontCommand}" CommandParameter="Mulish"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="9,7">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Border Width="32" Height="32" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontMulish}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Mulish" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                  <TextBlock Text="Clean humanist" FontSize="10.5" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-                </StackPanel>
-              </StackPanel>
-            </Button>
-            <Button Classes="seg" Classes.active="{Binding IsNunitoSelected}" Grid.Row="1" Grid.Column="1"
-                    Command="{Binding SelectFontCommand}" CommandParameter="Nunito"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="9,7">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Border Width="32" Height="32" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontNunito}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Nunito" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                  <TextBlock Text="Rounded soft" FontSize="10.5" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-                </StackPanel>
-              </StackPanel>
-            </Button>
-            <Button Classes="seg" Classes.active="{Binding IsBahnschriftSelected}" Grid.Row="2" Grid.Column="0"
-                    Command="{Binding SelectFontCommand}" CommandParameter="Bahnschrift"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="9,7">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Border Width="32" Height="32" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontBahnschrift}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Bahnschrift" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                  <TextBlock Text="Industrial DIN" FontSize="10.5" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-                </StackPanel>
-              </StackPanel>
-            </Button>
-            <Button Classes="seg" Classes.active="{Binding IsGeorgiaSelected}" Grid.Row="2" Grid.Column="1"
-                    Command="{Binding SelectFontCommand}" CommandParameter="Georgia"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="9,7">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Border Width="32" Height="32" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontGeorgia}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Georgia" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                  <TextBlock Text="Classic serif" FontSize="10.5" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-                </StackPanel>
-              </StackPanel>
-            </Button>
-            <Button Classes="seg" Classes.active="{Binding IsImpactSelected}" Grid.Row="3" Grid.Column="0"
-                    Command="{Binding SelectFontCommand}" CommandParameter="Impact"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="9,7">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Border Width="32" Height="32" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontImpact}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Impact" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                  <TextBlock Text="Poster heavy" FontSize="10.5" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-                </StackPanel>
-              </StackPanel>
-            </Button>
-            <Button Classes="seg" Classes.active="{Binding IsSitkaDisplaySelected}" Grid.Row="3" Grid.Column="1"
-                    Command="{Binding SelectFontCommand}" CommandParameter="Sitka Display"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="9,7">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Border Width="32" Height="32" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontSitka}" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Sitka Display" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                  <TextBlock Text="Lyric serif" FontSize="10.5" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-                </StackPanel>
-              </StackPanel>
-            </Button>
-            <Button Classes="seg" Classes.active="{Binding IsInkFreeSelected}" Grid.Row="4" Grid.Column="0"
-                    Command="{Binding SelectFontCommand}" CommandParameter="Ink Free"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="9,7">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Border Width="32" Height="32" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontInkFree}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Ink Free" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                  <TextBlock Text="Handwritten" FontSize="10.5" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-                </StackPanel>
-              </StackPanel>
-            </Button>
-            <Button Classes="seg" Classes.active="{Binding IsCascadiaMonoSelected}" Grid.Row="4" Grid.Column="1"
-                    Command="{Binding SelectFontCommand}" CommandParameter="Cascadia Mono"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="9,7">
-              <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                <Border Width="32" Height="32" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontMono}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                </Border>
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="Cascadia" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                  <TextBlock Text="Studio mono" FontSize="10.5" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-                </StackPanel>
-              </StackPanel>
-            </Button>
-          </Grid>
-          <TextBlock Text="Codestyle uses monospace and Messages uses system chat typography."
-                     FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+              </Button>
+            </Grid>
+            <TextBlock Classes="caption" Text="{Binding SelectedStyleInfo.Description}"/>
+          </StackPanel>
 
-          <!-- Lyric Scale -->
-          <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
-            <TextBlock Text="Lyric Scale" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <TextBlock Grid.Column="1" Text="{Binding FontScalePercent, StringFormat='{}{0}%'}"
-                       FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12"
-                       Foreground="{DynamicResource LpAccentTextBrush}"/>
-          </Grid>
-          <Slider Minimum="60" Maximum="160" TickFrequency="5" IsSnapToTickEnabled="True"
-                  Value="{Binding FontScalePercent}"
-                  AutomationProperties.Name="Lyric text scale percentage"/>
+          <Border Classes="divider"/>
 
-          <!-- Fullscreen Hero Stage Scale -->
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Stage Hero Size" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <TextBlock Grid.Column="1" Text="{Binding FullscreenStageScalePercent, StringFormat='{}{0}%'}"
-                       FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12"
-                       Foreground="{DynamicResource LpAccentTextBrush}"/>
-          </Grid>
-          <Slider Minimum="120" Maximum="260" TickFrequency="5" IsSnapToTickEnabled="True"
-                  Value="{Binding FullscreenStageScalePercent}"
-                  AutomationProperties.Name="Stage hero typography scale"/>
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="Typeface"/>
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+              <Button Classes="seg" Classes.active="{Binding IsJostSelected}" Grid.Row="0" Grid.Column="0"
+                      Command="{Binding SelectFontCommand}" CommandParameter="Jost"
+                      HorizontalContentAlignment="Left" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontJost}" FontSize="19" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Jost" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="Geometric sans" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button Classes="seg" Classes.active="{Binding IsBodoniSelected}" Grid.Row="0" Grid.Column="1"
+                      Command="{Binding SelectFontCommand}" CommandParameter="Bodoni Moda"
+                      HorizontalContentAlignment="Left" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontBodoni}" FontSize="19" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Bodoni Moda" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="Editorial serif" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button Classes="seg" Classes.active="{Binding IsMulishSelected}" Grid.Row="1" Grid.Column="0"
+                      Command="{Binding SelectFontCommand}" CommandParameter="Mulish"
+                      HorizontalContentAlignment="Left" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontMulish}" FontSize="19" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Mulish" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="Clean humanist" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button Classes="seg" Classes.active="{Binding IsNunitoSelected}" Grid.Row="1" Grid.Column="1"
+                      Command="{Binding SelectFontCommand}" CommandParameter="Nunito"
+                      HorizontalContentAlignment="Left" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontNunito}" FontSize="19" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Nunito" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="Rounded soft" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button Classes="seg" Classes.active="{Binding IsBahnschriftSelected}" Grid.Row="2" Grid.Column="0"
+                      Command="{Binding SelectFontCommand}" CommandParameter="Bahnschrift"
+                      HorizontalContentAlignment="Left" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontBahnschrift}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Bahnschrift" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="Industrial DIN" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button Classes="seg" Classes.active="{Binding IsGeorgiaSelected}" Grid.Row="2" Grid.Column="1"
+                      Command="{Binding SelectFontCommand}" CommandParameter="Georgia"
+                      HorizontalContentAlignment="Left" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontGeorgia}" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Georgia" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="Classic serif" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button Classes="seg" Classes.active="{Binding IsImpactSelected}" Grid.Row="3" Grid.Column="0"
+                      Command="{Binding SelectFontCommand}" CommandParameter="Impact"
+                      HorizontalContentAlignment="Left" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontImpact}" FontSize="19" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Impact" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="Poster heavy" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button Classes="seg" Classes.active="{Binding IsSitkaDisplaySelected}" Grid.Row="3" Grid.Column="1"
+                      Command="{Binding SelectFontCommand}" CommandParameter="Sitka Display"
+                      HorizontalContentAlignment="Left" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontSitka}" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Sitka Display" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="Lyric serif" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button Classes="seg" Classes.active="{Binding IsInkFreeSelected}" Grid.Row="4" Grid.Column="0"
+                      Command="{Binding SelectFontCommand}" CommandParameter="Ink Free"
+                      HorizontalContentAlignment="Left" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontInkFree}" FontSize="20" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Ink Free" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="Handwritten" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+              <Button Classes="seg" Classes.active="{Binding IsCascadiaMonoSelected}" Grid.Row="4" Grid.Column="1"
+                      Command="{Binding SelectFontCommand}" CommandParameter="Cascadia Mono"
+                      HorizontalContentAlignment="Left" Padding="10,7">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <TextBlock Text="Aa" FontFamily="{StaticResource LpFontMono}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Cascadia" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock Text="Studio mono" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+            </Grid>
+            <TextBlock Classes="caption" Text="Codestyle always uses a monospace face, and Messages uses your system chat font."/>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="Size"/>
+            <StackPanel Spacing="2">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="label" Text="Lyric size"/>
+                <TextBlock Grid.Column="1" Classes="value" FontFeatures="tnum" Text="{Binding FontScalePercent, StringFormat='{}{0}%'}"/>
+              </Grid>
+              <Slider Minimum="60" Maximum="160" TickFrequency="5" IsSnapToTickEnabled="True"
+                      Value="{Binding FontScalePercent}" AutomationProperties.Name="Lyric size"/>
+            </StackPanel>
+            <StackPanel Spacing="2">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="label" Text="Full-screen lyric size"/>
+                <TextBlock Grid.Column="1" Classes="value" FontFeatures="tnum" Text="{Binding FullscreenStageScalePercent, StringFormat='{}{0}%'}"/>
+              </Grid>
+              <Slider Minimum="120" Maximum="260" TickFrequency="5" IsSnapToTickEnabled="True"
+                      Value="{Binding FullscreenStageScalePercent}" AutomationProperties.Name="Full-screen lyric size"/>
+            </StackPanel>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="Stage"/>
+            <StackPanel Spacing="6">
+              <TextBlock Classes="sublabel" Text="Background"/>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                <Button Classes="seg" Classes.active="{Binding IsAlbumArtBackdrop}" Grid.Column="0" Content="Album art"
+                        Command="{Binding SelectBackdropModeCommand}" CommandParameter="{x:Static m:StageBackdropMode.AlbumArtBlur}"/>
+                <Button Classes="seg" Classes.active="{Binding IsPureBlackBackdrop}" Grid.Column="1" Content="Pure black"
+                        Command="{Binding SelectBackdropModeCommand}" CommandParameter="{x:Static m:StageBackdropMode.PureBlack}"/>
+              </Grid>
+            </StackPanel>
+            <StackPanel Spacing="6">
+              <TextBlock Classes="sublabel" Text="Dim behind lyrics"/>
+              <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="6">
+                <Button Classes="seg" Classes.active="{Binding IsScrimOff}" Grid.Column="0" Content="Off"
+                        Command="{Binding SelectScrimIntensityCommand}" CommandParameter="{x:Static m:ScrimIntensity.Off}"/>
+                <Button Classes="seg" Classes.active="{Binding IsScrimSubtle}" Grid.Column="1" Content="Subtle"
+                        Command="{Binding SelectScrimIntensityCommand}" CommandParameter="{x:Static m:ScrimIntensity.Subtle}"/>
+                <Button Classes="seg" Classes.active="{Binding IsScrimBalanced}" Grid.Column="2" Content="Balanced"
+                        Command="{Binding SelectScrimIntensityCommand}" CommandParameter="{x:Static m:ScrimIntensity.Balanced}"/>
+                <Button Classes="seg" Classes.active="{Binding IsScrimStrong}" Grid.Column="3" Content="Strong"
+                        Command="{Binding SelectScrimIntensityCommand}" CommandParameter="{x:Static m:ScrimIntensity.Strong}"/>
+              </Grid>
+            </StackPanel>
+            <StackPanel Spacing="6">
+              <TextBlock Classes="sublabel" Text="Second line"/>
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                <Button Classes="seg" Classes.active="{Binding IsSecondaryOff}" Grid.Column="0" Content="Off"
+                        Command="{Binding SelectSecondaryLineCommand}" CommandParameter="{x:Static m:SecondaryLineMode.Off}"/>
+                <Button Classes="seg" Classes.active="{Binding IsSecondaryTranslation}" Grid.Column="1" Content="Translation"
+                        Command="{Binding SelectSecondaryLineCommand}" CommandParameter="{x:Static m:SecondaryLineMode.Translation}"/>
+                <Button Classes="seg" Classes.active="{Binding IsSecondaryRomanization}" Grid.Column="2" Content="Romanization"
+                        Command="{Binding SelectSecondaryLineCommand}" CommandParameter="{x:Static m:SecondaryLineMode.Romanization}"/>
+              </Grid>
+            </StackPanel>
+            <StackPanel Spacing="2">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="label" Text="Motion energy"/>
+                <TextBlock Grid.Column="1" Classes="value" FontFeatures="tnum" Text="{Binding PartyEnergyPercent, StringFormat='{}{0}%'}"/>
+              </Grid>
+              <Slider Minimum="50" Maximum="150" TickFrequency="5" IsSnapToTickEnabled="True"
+                      Value="{Binding PartyEnergyPercent}" AutomationProperties.Name="Motion energy"/>
+            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="label" Text="Color sweep"/>
+                <TextBlock Classes="caption" Text="A slow wash of album color behind the words."/>
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowColorSweepLayer}" AutomationProperties.Name="Color sweep"/>
+            </Grid>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="Colors"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="label" Text="Match album colors"/>
+                <TextBlock Classes="caption" Text="Turn off to pick your own three accents."/>
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoSyncColors}" AutomationProperties.Name="Match album colors"/>
+            </Grid>
+            <StackPanel Spacing="8" IsVisible="{Binding !AutoSyncColors}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock Classes="label" Text="Sung words"/>
+                <ColorPicker Grid.Column="1" Color="{Binding ManualColor1, Mode=TwoWay}" IsAlphaEnabled="False" Height="32"
+                             AutomationProperties.Name="Sung words color"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock Classes="label" Text="Glow and icons"/>
+                <ColorPicker Grid.Column="1" Color="{Binding ManualColor2, Mode=TwoWay}" IsAlphaEnabled="False" Height="32"
+                             AutomationProperties.Name="Glow and icons color"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock Classes="label" Text="Ambient light"/>
+                <ColorPicker Grid.Column="1" Color="{Binding ManualColor3, Mode=TwoWay}" IsAlphaEnabled="False" Height="32"
+                             AutomationProperties.Name="Ambient light color"/>
+              </Grid>
+              <TextBlock Classes="sublabel" Text="Presets" Margin="0,4,0,0"/>
+              <ItemsControl ItemsSource="{Binding StudioPresets}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal"/>
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ColorPresetOption">
+                    <Button Classes="seg" Margin="0,0,6,6" Padding="12,6" HorizontalAlignment="Left"
+                            Command="{Binding $parent[UserControl].((vm:StageViewModel)DataContext).ApplyColorPresetCommand}"
+                            CommandParameter="{Binding}"
+                            Content="{Binding Name}"/>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </StackPanel>
         </StackPanel>
 
-        <Border Height="1" Background="{DynamicResource LpGlassDividerBrush}"/>
-
-        <!-- 2. Aesthetics & Color -->
-        <StackPanel Spacing="10">
-          <TextBlock Text="Aesthetics &amp; Color" FontFamily="{StaticResource LpFontDisplay}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-
-          <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-            <Button Classes="seg" Classes.active="{Binding IsAlbumArtBackdrop}" Grid.Column="0"
-                    Command="{Binding SelectBackdropModeCommand}" CommandParameter="{x:Static m:StageBackdropMode.AlbumArtBlur}"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,8"
-                    Content="Album Art" FontSize="12" FontWeight="SemiBold"/>
-            <Button Classes="seg" Classes.active="{Binding IsPureBlackBackdrop}" Grid.Column="1"
-                    Command="{Binding SelectBackdropModeCommand}" CommandParameter="{x:Static m:StageBackdropMode.PureBlack}"
-                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,8"
-                    Content="Pure Black" FontSize="12" FontWeight="SemiBold"/>
-          </Grid>
-
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Color-Changing Sweep Layer" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowColorSweepLayer}" OnContent="" OffContent=""/>
-          </Grid>
-
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Party Motion Energy" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <TextBlock Grid.Column="1" Text="{Binding PartyEnergyPercent, StringFormat='{}{0}%'}"
-                       FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12"
-                       Foreground="{DynamicResource LpAccentTextBrush}"/>
-          </Grid>
-          <Slider Minimum="50" Maximum="150" TickFrequency="5" IsSnapToTickEnabled="True"
-                  Value="{Binding PartyEnergyPercent}"
-                  AutomationProperties.Name="Party animation energy"/>
-
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Auto-Sync Album Colors" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoSyncColors}" OnContent="" OffContent=""/>
-          </Grid>
-
-          <!-- Manual 3-Accent ColorPickers (visible when Auto-Sync is off) -->
-          <StackPanel Spacing="8" IsVisible="{Binding !AutoSyncColors}">
-            <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-              <TextBlock Text="Accent 1 (Primary Sung)" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-              <ColorPicker Grid.Column="1" Color="{Binding ManualColor1, Mode=TwoWay}" IsAlphaEnabled="False" Height="32"/>
+        <!-- ============ Overlay & Display ============ -->
+        <StackPanel IsVisible="{Binding IsOverlayTabSelected}" Spacing="18">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="Desktop lyrics"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="label" Text="Show lyrics on the desktop"/>
+                <TextBlock Classes="caption" Text="Lyrics float over your other apps."/>
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding DesktopOverlayEnabled}" AutomationProperties.Name="Show lyrics on the desktop"/>
             </Grid>
-            <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-              <TextBlock Text="Accent 2 (Glow / Icons)" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-              <ColorPicker Grid.Column="1" Color="{Binding ManualColor2, Mode=TwoWay}" IsAlphaEnabled="False" Height="32"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="label" Text="Click-through lock"/>
+                <TextBlock Classes="caption" Text="{Binding ClickThroughStatusText}"/>
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1"
+                            IsChecked="{Binding IsClickThroughLocked, Mode=OneWay}"
+                            Command="{Binding ToggleClickThroughLockCommand}"
+                            AutomationProperties.Name="Click-through lock"/>
             </Grid>
-            <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-              <TextBlock Text="Accent 3 (Ambient / Context)" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-              <ColorPicker Grid.Column="1" Color="{Binding ManualColor3, Mode=TwoWay}" IsAlphaEnabled="False" Height="32"/>
-            </Grid>
+            <StackPanel Spacing="2">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="label" Text="Opacity"/>
+                <TextBlock Grid.Column="1" Classes="value" FontFeatures="tnum" Text="{Binding OverlayOpacityPercent, StringFormat='{}{0}%'}"/>
+              </Grid>
+              <Slider Minimum="25" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                      Value="{Binding OverlayOpacityPercent}" AutomationProperties.Name="Desktop lyrics opacity"/>
+            </StackPanel>
 
-            <!-- 4 Studio Presets -->
-            <TextBlock Text="Quick Studio Presets" FontSize="12" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-            <ItemsControl ItemsSource="{Binding StudioPresets}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <WrapPanel Orientation="Horizontal"/>
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
+            <StackPanel Spacing="6">
+              <TextBlock Classes="sublabel" Text="Position on screen"/>
+              <Border Background="{DynamicResource LpStageBackgroundBrush}" BorderBrush="{DynamicResource LpBorderStrongBrush}"
+                      BorderThickness="1" CornerRadius="10" Padding="12" Height="112">
+                <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,*,*">
+                  <Button Classes="seg" Classes.active="{Binding IsAnchorTopCenter}" Grid.Row="0" Grid.Column="1" Content="Top"
+                          HorizontalAlignment="Center" MinHeight="26" Padding="10,3" FontSize="11"
+                          Command="{Binding SelectAnchorZoneCommand}" CommandParameter="{x:Static m:AnchorZone.TopCenter}"/>
+                  <Button Classes="seg" Classes.active="{Binding IsAnchorMiddleCenter}" Grid.Row="1" Grid.Column="1" Content="Center"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" MinHeight="26" Padding="10,3" FontSize="11"
+                          Command="{Binding SelectAnchorZoneCommand}" CommandParameter="{x:Static m:AnchorZone.MiddleCenter}"/>
+                  <Button Classes="seg" Classes.active="{Binding IsAnchorBottomLeft}" Grid.Row="2" Grid.Column="0" Content="Bottom left"
+                          HorizontalAlignment="Left" MinHeight="26" Padding="8,3" FontSize="11"
+                          Command="{Binding SelectAnchorZoneCommand}" CommandParameter="{x:Static m:AnchorZone.BottomLeft}"/>
+                  <Button Classes="seg" Classes.active="{Binding IsAnchorBottomThird}" Grid.Row="2" Grid.Column="1" Content="Bottom"
+                          HorizontalAlignment="Center" MinHeight="26" Padding="8,3" FontSize="11"
+                          Command="{Binding SelectAnchorZoneCommand}" CommandParameter="{x:Static m:AnchorZone.BottomThird}"/>
+                  <Button Classes="seg" Classes.active="{Binding IsAnchorBottomRight}" Grid.Row="2" Grid.Column="2" Content="Bottom right"
+                          HorizontalAlignment="Right" MinHeight="26" Padding="8,3" FontSize="11"
+                          Command="{Binding SelectAnchorZoneCommand}" CommandParameter="{x:Static m:AnchorZone.BottomRight}"/>
+                </Grid>
+              </Border>
+            </StackPanel>
+
+            <StackPanel Spacing="2">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="label" Text="Distance from screen edge"/>
+                <TextBlock Grid.Column="1" Classes="value" FontFeatures="tnum" Text="{Binding SafeMarginPx, StringFormat='{}{0} px'}"/>
+              </Grid>
+              <Slider Minimum="16" Maximum="120" TickFrequency="4" IsSnapToTickEnabled="True"
+                      Value="{Binding SafeMarginPx}" AutomationProperties.Name="Distance from screen edge"/>
+            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="label" Text="Hide during full-screen apps"/>
+                <TextBlock Classes="caption" Text="Games and full-screen video stay clear."/>
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding HideDuringFullscreen}" AutomationProperties.Name="Hide during full-screen apps"/>
+            </Grid>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="section" Text="Displays" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Classes="icon-btn" Command="{Binding RefreshDisplaysCommand}"
+                      ToolTip.Tip="Refresh displays" AutomationProperties.Name="Refresh displays">
+                <PathIcon Data="{StaticResource LpIconRefresh}" Width="14" Height="14"/>
+              </Button>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Displays}">
               <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:ColorPresetOption">
-                  <Button Margin="0,0,6,6" Padding="10,6" CornerRadius="8" Cursor="Hand"
-                          Background="{DynamicResource LpSurfaceElevatedBrush}"
-                          Command="{Binding $parent[UserControl].((vm:StageViewModel)DataContext).ApplyColorPresetCommand}"
-                          CommandParameter="{Binding}">
-                    <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                  </Button>
+                <DataTemplate x:DataType="vm:DisplayOptionViewModel">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,10">
+                    <StackPanel VerticalAlignment="Center" Spacing="1">
+                      <TextBlock Text="{Binding HeaderText}" FontSize="13" FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                      <TextBlock Text="{Binding TelemetryText}" FontSize="12"
+                                 FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum"
+                                 Foreground="{DynamicResource LpTextSecondaryBrush}"/>
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled}" AutomationProperties.Name="{Binding HeaderText}"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border IsVisible="{Binding AllDisplaysDisabled}" Padding="12,10" CornerRadius="10"
+                    Background="{DynamicResource LpWarningSoftBgBrush}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock Text="Desktop lyrics are off on every display." VerticalAlignment="Center" FontSize="12"
+                           TextWrapping="Wrap" Foreground="{DynamicResource LpWarningTextBrush}"/>
+                <Button Classes="seg" Grid.Column="1" Content="Use main display" Padding="10,5"
+                        Command="{Binding EnablePrimaryDisplayCommand}"/>
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="Edge glow"/>
+            <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="6">
+              <Button Classes="seg" Classes.active="{Binding IsEdgeGlowOff}" Grid.Row="0" Grid.Column="0" Content="Off"
+                      Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.Off}"/>
+              <Button Classes="seg" Classes.active="{Binding IsEdgeGlowSoftAmbient}" Grid.Row="0" Grid.Column="1" Content="Ambient"
+                      Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.SoftAmbient}"/>
+              <Button Classes="seg" Classes.active="{Binding IsEdgeGlowBeatPulse}" Grid.Row="0" Grid.Column="2" Content="Pulse"
+                      Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.BeatPulse}"/>
+              <Button Classes="seg" Classes.active="{Binding IsEdgeGlowNeonRim}" Grid.Row="1" Grid.Column="0" Content="Neon Rim"
+                      Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.NeonRim}"/>
+              <Button Classes="seg" Classes.active="{Binding IsEdgeGlowNeonRush}" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Content="Neon Rush"
+                      Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.NeonRush}"/>
+            </Grid>
+            <StackPanel Spacing="2">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="label" Text="Intensity"/>
+                <TextBlock Grid.Column="1" Classes="value" FontFeatures="tnum" Text="{Binding EdgeGlowIntensityPercent, StringFormat='{}{0}%'}"/>
+              </Grid>
+              <Slider Minimum="0" Maximum="150" TickFrequency="5" IsSnapToTickEnabled="True"
+                      Value="{Binding EdgeGlowIntensityPercent}" AutomationProperties.Name="Edge glow intensity"/>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding IsEdgeGlowNeonRush}" Spacing="2">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="label" Text="Neon Rush speed"/>
+                <TextBlock Grid.Column="1" Classes="value" FontFeatures="tnum" Text="{Binding EdgeGlowSpeedPercent, StringFormat='{}{0}%'}"/>
+              </Grid>
+              <Slider Minimum="20" Maximum="250" TickFrequency="5" IsSnapToTickEnabled="True"
+                      Value="{Binding EdgeGlowSpeedPercent}" AutomationProperties.Name="Neon Rush speed"/>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding IsEdgeGlowActive}" Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                  <TextBlock Classes="label" Text="Glow on the desktop"/>
+                  <TextBlock Classes="caption" Text="Lights your screen edges even when lyrics are hidden."/>
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding EdgeGlowDesktopEnabled}" AutomationProperties.Name="Glow on the desktop"/>
+              </Grid>
+              <StackPanel Spacing="6">
+                <TextBlock Classes="sublabel" Text="Movement"/>
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                  <Button Classes="seg" Classes.active="{Binding IsEdgeGlowAnimMusicSync}" Grid.Column="0" Content="With the music"
+                          Command="{Binding SelectEdgeGlowAnimationCommand}" CommandParameter="{x:Static m:EdgeGlowAnimationMode.MusicSync}"/>
+                  <Button Classes="seg" Classes.active="{Binding IsEdgeGlowAnimAmbientDrift}" Grid.Column="1" Content="Drift"
+                          Command="{Binding SelectEdgeGlowAnimationCommand}" CommandParameter="{x:Static m:EdgeGlowAnimationMode.AmbientDrift}"/>
+                  <Button Classes="seg" Classes.active="{Binding IsEdgeGlowAnimStill}" Grid.Column="2" Content="Still"
+                          Command="{Binding SelectEdgeGlowAnimationCommand}" CommandParameter="{x:Static m:EdgeGlowAnimationMode.Still}"/>
+                </Grid>
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="label" Text="Thickness"/>
+                  <TextBlock Grid.Column="1" Classes="value" FontFeatures="tnum" Text="{Binding EdgeGlowThicknessPercent, StringFormat='{}{0}%'}"/>
+                </Grid>
+                <Slider Minimum="40" Maximum="250" TickFrequency="5" IsSnapToTickEnabled="True"
+                        Value="{Binding EdgeGlowThicknessPercent}" AutomationProperties.Name="Edge glow thickness"/>
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="label" Text="Spill toward the center"/>
+                  <TextBlock Grid.Column="1" Classes="value" FontFeatures="tnum" Text="{Binding EdgeGlowSpillPercent, StringFormat='{}{0}%'}"/>
+                </Grid>
+                <Slider Minimum="25" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True"
+                        Value="{Binding EdgeGlowSpillPercent}" AutomationProperties.Name="Edge glow spill toward the center"/>
+              </StackPanel>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock Classes="label" Text="Two-color gradient"/>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding EdgeGlowTwoColorGradient}" AutomationProperties.Name="Two-color gradient"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                  <TextBlock Classes="label" Text="Own glow colors"/>
+                  <TextBlock Classes="caption" Text="Ignore the album colors for the glow."/>
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding EdgeGlowOverrideAlbumColors}" AutomationProperties.Name="Own glow colors"/>
+              </Grid>
+              <StackPanel IsVisible="{Binding EdgeGlowOverrideAlbumColors}" Spacing="8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <TextBlock Classes="label" Text="Main glow"/>
+                  <ColorPicker Grid.Column="1" Color="{Binding EdgeGlowPrimaryColor, Mode=TwoWay}" IsAlphaEnabled="False" Height="32"
+                               AutomationProperties.Name="Main glow color"/>
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding EdgeGlowTwoColorGradient}">
+                  <TextBlock Classes="label" Text="Second glow"/>
+                  <ColorPicker Grid.Column="1" Color="{Binding EdgeGlowSecondaryColor, Mode=TwoWay}" IsAlphaEnabled="False" Height="32"
+                               AutomationProperties.Name="Second glow color"/>
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="Streaming"/>
+            <TextBlock Classes="caption" Text="A chroma-key window you can capture in OBS."/>
+            <Button Classes="seg" HorizontalContentAlignment="Center" MinHeight="36"
+                    Command="{Binding ToggleObsWindowCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource LpIconBroadcast}" Width="15" Height="15" VerticalAlignment="Center"/>
+                <TextBlock IsVisible="{Binding !IsObsWindowOpen}" Text="Open OBS capture window" VerticalAlignment="Center"/>
+                <TextBlock IsVisible="{Binding IsObsWindowOpen}" Text="Close OBS capture window" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </StackPanel>
+
+        <!-- ============ Audio & Sync ============ -->
+        <StackPanel IsVisible="{Binding IsAudioTabSelected}" Spacing="18">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="Lyrics timing"/>
+            <TextBlock Classes="caption" Text="Shift this song's lyrics when they run early or late."/>
+            <Grid ColumnDefinitions="*,*,1.4*,*,*" ColumnSpacing="6" IsEnabled="{Binding CanAdjustOffset}">
+              <Button Classes="seg" Grid.Column="0" Content="−1 s" Command="{Binding NudgeOffsetCommand}" CommandParameter="-1.0"
+                      AutomationProperties.Name="Lyrics one second earlier"/>
+              <Button Classes="seg" Grid.Column="1" Content="−0.5" Command="{Binding NudgeOffsetCommand}" CommandParameter="-0.5"
+                      AutomationProperties.Name="Lyrics half a second earlier"/>
+              <Button Classes="seg active" Grid.Column="2" Command="{Binding ResetOffsetCommand}"
+                      ToolTip.Tip="Reset to 0 (Ctrl+0)" AutomationProperties.Name="Reset lyrics timing">
+                <TextBlock Text="{Binding TimingOffsetDisplay}" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum"/>
+              </Button>
+              <Button Classes="seg" Grid.Column="3" Content="+0.5" Command="{Binding NudgeOffsetCommand}" CommandParameter="0.5"
+                      AutomationProperties.Name="Lyrics half a second later"/>
+              <Button Classes="seg" Grid.Column="4" Content="+1 s" Command="{Binding NudgeOffsetCommand}" CommandParameter="1.0"
+                      AutomationProperties.Name="Lyrics one second later"/>
+            </Grid>
+            <TextBlock Classes="caption" Text="Ctrl+Left and Ctrl+Right nudge by half a second. Ctrl+0 resets."/>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="Lyrics source"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+              <Button Classes="seg" Grid.Column="0" Command="{Binding RetryLyricsCommand}" MinHeight="34">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <PathIcon Data="{StaticResource LpIconRefresh}" Width="13" Height="13" VerticalAlignment="Center"/>
+                  <TextBlock Text="Search again" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+              <Button Classes="seg" Grid.Column="1" Command="{Binding LoadLocalLrcCommand}" MinHeight="34">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <PathIcon Data="{StaticResource LpIconFolderOpen}" Width="13" Height="13" VerticalAlignment="Center"/>
+                  <TextBlock Text="Load .lrc file" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+            </Grid>
+            <TextBlock Classes="caption" Text="A loaded .lrc file is kept for this song and used from then on."/>
+            <Button Classes="seg" MinHeight="34" Command="{Binding ToggleDemoModeCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="{StaticResource LpIconPlay}" Width="12" Height="12" VerticalAlignment="Center" IsVisible="{Binding !IsDemoMode}"/>
+                <PathIcon Data="{StaticResource LpIconPause}" Width="12" Height="12" VerticalAlignment="Center" IsVisible="{Binding IsDemoMode}"/>
+                <TextBlock Text="Play the demo song" VerticalAlignment="Center" IsVisible="{Binding !IsDemoMode}"/>
+                <TextBlock Text="Stop the demo song" VerticalAlignment="Center" IsVisible="{Binding IsDemoMode}"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="Player"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="label" Text="Follow all media players"/>
+                <TextBlock Classes="caption" Text="Falls back to other apps when no music app is playing."/>
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding UniversalPlayerMode}" AutomationProperties.Name="Follow all media players"/>
+            </Grid>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Classes="section" Text="Visualizer" VerticalAlignment="Center"/>
+              <Border Grid.Column="1" Padding="9,3" CornerRadius="999"
+                      Background="{DynamicResource LpAccentSoftBgBrush}"
+                      BorderBrush="{DynamicResource LpAccentBorderBrush}" BorderThickness="1">
+                <TextBlock Text="{Binding AudioStatusLabel}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource LpAccentTextBrush}"/>
+              </Border>
+            </Grid>
+            <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="6">
+              <Button Classes="seg" Classes.active="{Binding IsVisNone}" Grid.Row="0" Grid.Column="0" Content="Off"
+                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.None}"/>
+              <Button Classes="seg" Classes.active="{Binding IsVisSpectrumBars}" Grid.Row="0" Grid.Column="1" Content="Spectrum"
+                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.SpectrumBars}"/>
+              <Button Classes="seg" Classes.active="{Binding IsVisRadialHalo}" Grid.Row="0" Grid.Column="2" Content="Halo"
+                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.RadialHalo}"/>
+              <Button Classes="seg" Classes.active="{Binding IsVisFluidWave}" Grid.Row="1" Grid.Column="0" Content="Fluid wave"
+                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.FluidWave}"/>
+              <Button Classes="seg" Classes.active="{Binding IsVisParticleField}" Grid.Row="1" Grid.Column="1" Content="Particles"
+                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.ParticleField}"/>
+              <Button Classes="seg" Classes.active="{Binding IsVisBassHorizon}" Grid.Row="1" Grid.Column="2" Content="Horizon"
+                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.BassHorizon}"/>
+            </Grid>
+            <StackPanel Spacing="2">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="label" Text="Intensity"/>
+                <TextBlock Grid.Column="1" Classes="value" FontFeatures="tnum" Text="{Binding AudioVisualizerIntensityPercent, StringFormat='{}{0}%'}"/>
+              </Grid>
+              <Slider Minimum="20" Maximum="150" TickFrequency="5" IsSnapToTickEnabled="True"
+                      Value="{Binding AudioVisualizerIntensityPercent}" AutomationProperties.Name="Visualizer intensity"/>
+            </StackPanel>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="8">
+            <TextBlock Classes="section" Text="Diagnostics"/>
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="72,*" ColumnSpacing="8">
+                <TextBlock Classes="sublabel" Text="Player"/>
+                <TextBlock Grid.Column="1" Text="{Binding DiagnosticGsmtcLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+              </Grid>
+              <Grid ColumnDefinitions="72,*" ColumnSpacing="8">
+                <TextBlock Classes="sublabel" Text="Lyrics"/>
+                <TextBlock Grid.Column="1" Text="{Binding DiagnosticLyricsLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+              </Grid>
+              <Grid ColumnDefinitions="72,*" ColumnSpacing="8">
+                <TextBlock Classes="sublabel" Text="Audio"/>
+                <TextBlock Grid.Column="1" Text="{Binding DiagnosticAudioLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+              </Grid>
+              <Grid ColumnDefinitions="72,*" ColumnSpacing="8">
+                <TextBlock Classes="sublabel" Text="Displays"/>
+                <TextBlock Grid.Column="1" Text="{Binding DiagnosticDisplaysLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+
+        <!-- ============ Appearance & Hotkeys ============ -->
+        <StackPanel IsVisible="{Binding IsAppearanceTabSelected}" Spacing="18">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="Theme"/>
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+              <Button Classes="seg" Classes.active="{Binding IsThemeSystem}" Grid.Column="0" Content="System"
+                      Command="{Binding SelectThemeVariantCommand}" CommandParameter="{x:Static m:ThemeVariantMode.System}"/>
+              <Button Classes="seg" Classes.active="{Binding IsThemeDark}" Grid.Column="1" Content="Dark"
+                      Command="{Binding SelectThemeVariantCommand}" CommandParameter="{x:Static m:ThemeVariantMode.Dark}"/>
+              <Button Classes="seg" Classes.active="{Binding IsThemeLight}" Grid.Column="2" Content="Light"
+                      Command="{Binding SelectThemeVariantCommand}" CommandParameter="{x:Static m:ThemeVariantMode.Light}"/>
+            </Grid>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="Winter theme"/>
+            <Grid ColumnDefinitions="2*,*,*" ColumnSpacing="6">
+              <Button Classes="seg" Classes.active="{Binding IsFestiveAuto}" Grid.Column="0" Content="Auto (Dec 1–Jan 6)"
+                      Command="{Binding SelectFestiveModeCommand}" CommandParameter="Auto"/>
+              <Button Classes="seg" Classes.active="{Binding IsFestiveOn}" Grid.Column="1" Content="On"
+                      Command="{Binding SelectFestiveModeCommand}" CommandParameter="On"/>
+              <Button Classes="seg" Classes.active="{Binding IsFestiveOff}" Grid.Column="2" Content="Off"
+                      Command="{Binding SelectFestiveModeCommand}" CommandParameter="Off"/>
+            </Grid>
+            <TextBlock Classes="caption" Text="{Binding FestiveModeCaption}"/>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="Accessibility"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="label" Text="Reduce motion"/>
+                <TextBlock Classes="caption" IsVisible="{Binding !IsOsReducedMotion}" Text="Calmer lyric motion, still snow and quicker fades."/>
+                <TextBlock Classes="caption" IsVisible="{Binding IsOsReducedMotion}" Text="On because animations are off in Windows."/>
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding ReducedMotion}" IsEnabled="{Binding IsReducedMotionToggleEnabled}"
+                            AutomationProperties.Name="Reduce motion"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="label" Text="High-contrast lyrics"/>
+                <TextBlock Classes="caption" Text="A solid backdrop behind the words."/>
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding HighContrastScrim}" AutomationProperties.Name="High-contrast lyrics"/>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="label" Text="Pause style previews"/>
+                <TextBlock Classes="caption" Text="Style thumbnails hold still."/>
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding PreviewsPaused}" IsEnabled="{Binding IsPreviewsToggleEnabled}"
+                            AutomationProperties.Name="Pause style previews"/>
+            </Grid>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="Updates"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock x:Name="StartupUpdateLabel" Classes="label" Text="Check for updates on startup"/>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding CheckForUpdatesOnStartup}"
+                            AutomationProperties.LabeledBy="{Binding #StartupUpdateLabel}"/>
+            </Grid>
+          </StackPanel>
+
+          <Border Classes="divider"/>
+
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="section" Text="Hotkeys" VerticalAlignment="Center"/>
+              <Button Classes="seg" Grid.Column="1" Content="Restore defaults" Padding="10,4" MinHeight="28" FontSize="11.5"
+                      Command="{Binding ResetHotkeysCommand}"/>
+            </Grid>
+            <TextBlock Classes="caption" Text="These work everywhere in Windows. Click a shortcut, then press the new keys. Backspace clears it and Esc cancels."/>
+            <ItemsControl ItemsSource="{Binding HotkeyRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:HotkeyBindingViewModel">
+                  <StackPanel Margin="0,0,0,8" Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                      <Button Classes="seg" Grid.Column="1" MinHeight="30" MinWidth="96" Padding="10,4"
+                              Content="{Binding DisplayButtonText}"
+                              FontFamily="{StaticResource LpFontMono}" FontSize="11.5"
+                              Command="{Binding BeginRecordCommand}" CommandParameter="{Binding Action}"
+                              AutomationProperties.Name="{Binding Label}"/>
+                    </Grid>
+                    <TextBlock IsVisible="{Binding HasError}" Text="{Binding ErrorMessage}"
+                               FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LpDangerTextBrush}"/>
+                  </StackPanel>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </StackPanel>
 
-          <!-- Bilingual Sub-line -->
-          <TextBlock Text="Bilingual Sub-line" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
-            <Button Classes="seg" Classes.active="{Binding IsSecondaryOff}" Grid.Column="0" Content="Off" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectSecondaryLineCommand}" CommandParameter="{x:Static m:SecondaryLineMode.Off}"/>
-            <Button Classes="seg" Classes.active="{Binding IsSecondaryTranslation}" Grid.Column="1" Content="Translate" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectSecondaryLineCommand}" CommandParameter="{x:Static m:SecondaryLineMode.Translation}"/>
-            <Button Classes="seg" Classes.active="{Binding IsSecondaryRomanization}" Grid.Column="2" Content="Romanize" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectSecondaryLineCommand}" CommandParameter="{x:Static m:SecondaryLineMode.Romanization}"/>
-          </Grid>
-        </StackPanel>
+          <Border Classes="divider"/>
 
-        <Border Height="1" Background="{DynamicResource LpGlassDividerBrush}"/>
-
-        <!-- 2B. Audio Visualizer & Edges Glow -->
-        <StackPanel Spacing="10">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Audio Visualizer &amp; Edges Glow" VerticalAlignment="Center" FontFamily="{StaticResource LpFontDisplay}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <Border Grid.Column="1" Padding="8,3" CornerRadius="999" Background="{DynamicResource LpAccentSoftBgBrush}" BorderBrush="{DynamicResource LpAccentBorderBrush}" BorderThickness="1">
-              <TextBlock Text="{Binding AudioStatusLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LpAccentTextBrush}"/>
-            </Border>
-          </Grid>
-
-          <TextBlock Text="Background Audio Visualizer" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-          <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="6">
-            <Button Classes="seg" Classes.active="{Binding IsVisNone}" Grid.Row="0" Grid.Column="0" Content="Off" FontSize="11" Padding="6,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.None}"/>
-            <Button Classes="seg" Classes.active="{Binding IsVisSpectrumBars}" Grid.Row="0" Grid.Column="1" Content="Spectrum" FontSize="11" Padding="6,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.SpectrumBars}"/>
-            <Button Classes="seg" Classes.active="{Binding IsVisRadialHalo}" Grid.Row="0" Grid.Column="2" Content="Halo" FontSize="11" Padding="6,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.RadialHalo}"/>
-            <Button Classes="seg" Classes.active="{Binding IsVisFluidWave}" Grid.Row="1" Grid.Column="0" Content="Fluid Wave" FontSize="11" Padding="6,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.FluidWave}"/>
-            <Button Classes="seg" Classes.active="{Binding IsVisParticleField}" Grid.Row="1" Grid.Column="1" Content="Particles" FontSize="11" Padding="6,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.ParticleField}"/>
-            <Button Classes="seg" Classes.active="{Binding IsVisBassHorizon}" Grid.Row="1" Grid.Column="2" Content="Horizon" FontSize="11" Padding="6,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.BassHorizon}"/>
-          </Grid>
-
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Visualizer Intensity" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <TextBlock Grid.Column="1" Text="{Binding AudioVisualizerIntensityPercent, StringFormat='{}{0}%'}"
-                       FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12"
-                       Foreground="{DynamicResource LpAccentTextBrush}"/>
-          </Grid>
-          <Slider Minimum="20" Maximum="150" TickFrequency="5" IsSnapToTickEnabled="True"
-                  Value="{Binding AudioVisualizerIntensityPercent}"
-                  AutomationProperties.Name="Audio visualizer intensity"/>
-
-          <TextBlock Text="Edges Glow" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-          <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="6">
-            <Button Classes="seg" Classes.active="{Binding IsEdgeGlowOff}" Grid.Row="0" Grid.Column="0" Content="Off" FontSize="11" Padding="4,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.Off}"/>
-            <Button Classes="seg" Classes.active="{Binding IsEdgeGlowSoftAmbient}" Grid.Row="0" Grid.Column="1" Content="Ambient" FontSize="11" Padding="4,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.SoftAmbient}"/>
-            <Button Classes="seg" Classes.active="{Binding IsEdgeGlowBeatPulse}" Grid.Row="0" Grid.Column="2" Content="Pulse" FontSize="11" Padding="4,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.BeatPulse}"/>
-            <Button Classes="seg" Classes.active="{Binding IsEdgeGlowNeonRim}" Grid.Row="1" Grid.Column="0" Content="Neon Rim" FontSize="11" Padding="4,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.NeonRim}"/>
-            <Button Classes="seg" Classes.active="{Binding IsEdgeGlowNeonRush}" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Content="Neon Rush" FontSize="11" Padding="4,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.NeonRush}"/>
-          </Grid>
-
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Edges Glow Intensity" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <TextBlock Grid.Column="1" Text="{Binding EdgeGlowIntensityPercent, StringFormat='{}{0}%'}"
-                       FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12"
-                       Foreground="{DynamicResource LpAccentTextBrush}"/>
-          </Grid>
-          <Slider Minimum="0" Maximum="150" TickFrequency="5" IsSnapToTickEnabled="True"
-                  Value="{Binding EdgeGlowIntensityPercent}"
-                  AutomationProperties.Name="Edges glow intensity"/>
-
-          <StackPanel IsVisible="{Binding IsEdgeGlowActive}" Spacing="8">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel>
-                <TextBlock Text="System-Wide Monitor Glow (Lumn Mode)" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                <TextBlock Text="Illuminate Windows display edges even with lyrics off" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-              </StackPanel>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding EdgeGlowDesktopEnabled}" OnContent="" OffContent=""/>
-            </Grid>
-
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="2-Color Gradient (60% / 40%)" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding EdgeGlowTwoColorGradient}" OnContent="" OffContent=""/>
-            </Grid>
-
-            <TextBlock Text="Glow Animation" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
-              <Button Classes="seg" Classes.active="{Binding IsEdgeGlowAnimMusicSync}" Grid.Column="0" Content="Music Sync" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectEdgeGlowAnimationCommand}" CommandParameter="{x:Static m:EdgeGlowAnimationMode.MusicSync}"/>
-              <Button Classes="seg" Classes.active="{Binding IsEdgeGlowAnimAmbientDrift}" Grid.Column="1" Content="Drift" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectEdgeGlowAnimationCommand}" CommandParameter="{x:Static m:EdgeGlowAnimationMode.AmbientDrift}"/>
-              <Button Classes="seg" Classes.active="{Binding IsEdgeGlowAnimStill}" Grid.Column="2" Content="Still" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectEdgeGlowAnimationCommand}" CommandParameter="{x:Static m:EdgeGlowAnimationMode.Still}"/>
-            </Grid>
-
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Glow Thickness &amp; Depth" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <TextBlock Grid.Column="1" Text="{Binding EdgeGlowThicknessPercent, StringFormat='{}{0}%'}"
-                         FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12"
-                         Foreground="{DynamicResource LpAccentTextBrush}"/>
-            </Grid>
-            <Slider Minimum="40" Maximum="250" TickFrequency="5" IsSnapToTickEnabled="True"
-                    Value="{Binding EdgeGlowThicknessPercent}"
-                    AutomationProperties.Name="Edge glow thickness"/>
-
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Inward Glow Spill" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <TextBlock Grid.Column="1" Text="{Binding EdgeGlowSpillPercent, StringFormat='{}{0}%'}"
-                         FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12"
-                         Foreground="{DynamicResource LpAccentTextBrush}"/>
-            </Grid>
-            <Slider Minimum="25" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True"
-                    Value="{Binding EdgeGlowSpillPercent}"
-                    AutomationProperties.Name="Inward glow spill"/>
-
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Override Album Colors (Edge Glow)" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding EdgeGlowOverrideAlbumColors}" OnContent="" OffContent=""/>
-            </Grid>
-
-            <StackPanel IsVisible="{Binding EdgeGlowOverrideAlbumColors}" Spacing="8">
-              <Grid ColumnDefinitions="*,Auto" Margin="0,2">
-                <TextBlock Text="Edge Primary Color (60%)" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-                <ColorPicker Grid.Column="1" Color="{Binding EdgeGlowPrimaryColor, Mode=TwoWay}" IsAlphaEnabled="False" Height="32"/>
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding EdgeGlowTwoColorGradient}" Margin="0,2">
-                <TextBlock Text="Edge Secondary Color (40%)" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-                <ColorPicker Grid.Column="1" Color="{Binding EdgeGlowSecondaryColor, Mode=TwoWay}" IsAlphaEnabled="False" Height="32"/>
-              </Grid>
-            </StackPanel>
-          </StackPanel>
-
-          <StackPanel IsVisible="{Binding IsEdgeGlowNeonRush}" Spacing="6">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Neon Rush Speed" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <TextBlock Grid.Column="1" Text="{Binding EdgeGlowSpeedPercent, StringFormat='{}{0}%'}"
-                         FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12"
-                         Foreground="{DynamicResource LpAccentTextBrush}"/>
-            </Grid>
-            <Slider Minimum="20" Maximum="250" TickFrequency="5" IsSnapToTickEnabled="True"
-                    Value="{Binding EdgeGlowSpeedPercent}"
-                    AutomationProperties.Name="Neon Rush speed"/>
-          </StackPanel>
-        </StackPanel>
-
-        <Border Height="1" Background="{DynamicResource LpGlassDividerBrush}"/>
-
-        <!-- 3. Screen, Desktop Overlay & Displays -->
-        <StackPanel Spacing="10">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Displays &amp; Desktop Overlay" VerticalAlignment="Center" FontFamily="{StaticResource LpFontDisplay}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <Button Classes="glass-close" Grid.Column="1" Width="34" Height="34"
-                    Command="{Binding RefreshDisplaysCommand}" ToolTip.Tip="Refresh Displays"
-                    AutomationProperties.Name="Refresh displays">
-              <PathIcon Data="{StaticResource LpIconRefresh}" Width="15" Height="15" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-            </Button>
-          </Grid>
-
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel>
-              <TextBlock Text="Transparent Desktop Overlay" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <TextBlock Text="Click-through lyrics over other apps" FontSize="11" Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-            </StackPanel>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding DesktopOverlayEnabled}" OnContent="" OffContent=""/>
-          </Grid>
-
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Overlay Opacity" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <TextBlock Grid.Column="1" Text="{Binding OverlayOpacityPercent, StringFormat='{}{0}%'}"
-                       FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12"
-                       Foreground="{DynamicResource LpAccentTextBrush}"/>
-          </Grid>
-          <Slider Minimum="25" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
-                  Value="{Binding OverlayOpacityPercent}"/>
-
-          <!-- 5-Zone Safe Anchor Grid -->
-          <TextBlock Text="Overlay Safe Position" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-          <Border Background="{DynamicResource LpStageBackgroundBrush}" BorderBrush="{DynamicResource LpBorderStrongBrush}"
-                  BorderThickness="1" CornerRadius="8" Padding="8" Height="96">
-            <Grid RowDefinitions="Auto,*,Auto,Auto" ColumnDefinitions="*,*,*">
-              <Button Classes="seg" Classes.active="{Binding IsAnchorTopCenter}" Grid.Row="0" Grid.Column="1" Content="Top" FontSize="11" HorizontalAlignment="Center" Padding="10,3"
-                      Command="{Binding SelectAnchorZoneCommand}" CommandParameter="{x:Static m:AnchorZone.TopCenter}"/>
-              <Button Classes="seg" Classes.active="{Binding IsAnchorMiddleCenter}" Grid.Row="1" Grid.Column="1" Content="Center" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="10,3"
-                      Command="{Binding SelectAnchorZoneCommand}" CommandParameter="{x:Static m:AnchorZone.MiddleCenter}"/>
-              <Button Classes="seg" Classes.active="{Binding IsAnchorBottomLeft}" Grid.Row="2" Grid.Column="0" Content="B-Left" FontSize="11" HorizontalAlignment="Left" Padding="8,3"
-                      Command="{Binding SelectAnchorZoneCommand}" CommandParameter="{x:Static m:AnchorZone.BottomLeft}"/>
-              <Button Classes="seg" Classes.active="{Binding IsAnchorBottomThird}" Grid.Row="2" Grid.Column="1" Content="B-Third" FontSize="11" HorizontalAlignment="Center" Padding="8,3"
-                      Command="{Binding SelectAnchorZoneCommand}" CommandParameter="{x:Static m:AnchorZone.BottomThird}"/>
-              <Button Classes="seg" Classes.active="{Binding IsAnchorBottomRight}" Grid.Row="2" Grid.Column="2" Content="B-Right" FontSize="11" HorizontalAlignment="Right" Padding="8,3"
-                      Command="{Binding SelectAnchorZoneCommand}" CommandParameter="{x:Static m:AnchorZone.BottomRight}"/>
-              <Border Grid.Row="3" Grid.ColumnSpan="3" Height="3" Margin="0,4,0,0" CornerRadius="2" Background="{DynamicResource LpBorderDefaultBrush}"/>
-            </Grid>
-          </Border>
-
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Taskbar Safe Margin" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <TextBlock Grid.Column="1" Text="{Binding SafeMarginPx, StringFormat='{}{0} px'}"
-                       FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12"
-                       Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-          </Grid>
-          <Slider Minimum="16" Maximum="120" TickFrequency="4" IsSnapToTickEnabled="True" Value="{Binding SafeMarginPx}"/>
-
-          <!-- Monitor List -->
-          <ItemsControl ItemsSource="{Binding Displays}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:DisplayOptionViewModel">
-                <Border Margin="0,0,0,6" Padding="10,8" CornerRadius="9"
-                        Background="{DynamicResource LpGlassTileBrush}"
-                        BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel>
-                      <TextBlock Text="{Binding HeaderText}" FontSize="12" FontWeight="SemiBold"
-                                 TextTrimming="CharacterEllipsis" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                      <TextBlock Text="{Binding TelemetryText}" FontSize="11"
-                                 FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum"
-                                 Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-                    </StackPanel>
-                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled}" OnContent="" OffContent=""/>
-                  </Grid>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-
-          <Border IsVisible="{Binding AllDisplaysDisabled}" Padding="10" CornerRadius="9"
-                  Background="{DynamicResource LpWarningSoftBgBrush}">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Text="Overlay disabled on all displays." VerticalAlignment="Center" FontSize="12"
-                         TextWrapping="Wrap" Foreground="{DynamicResource LpWarningTextBrush}"/>
-              <Button Classes="seg" Grid.Column="1" Content="Enable Primary" Command="{Binding EnablePrimaryDisplayCommand}"/>
-            </Grid>
-          </Border>
-
-          <Button Classes="seg" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="36" CornerRadius="9"
-                  Command="{Binding ToggleObsWindowCommand}">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="Reset"/>
+            <TextBlock Classes="caption" Text="Puts every setting back to its default. Your saved .lrc files stay."/>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <PathIcon Data="{StaticResource LpIconBroadcast}" Width="16" Height="16"/>
-              <TextBlock Text="OBS Chroma-Key Capture Window" VerticalAlignment="Center"/>
+              <Button Classes="seg" IsVisible="{Binding !IsResetConfirmArmed}" HorizontalAlignment="Left"
+                      Content="Reset all settings" Padding="12,6"
+                      Command="{Binding ArmResetCommand}"/>
+              <Button IsVisible="{Binding IsResetConfirmArmed}"
+                      Content="Reset everything" Padding="12,6" MinHeight="32" CornerRadius="{StaticResource LpRadiusControl}"
+                      Background="{DynamicResource LpDangerBrush}"
+                      Foreground="{DynamicResource LpOnDangerBrush}"
+                      Command="{Binding ConfirmResetCommand}"/>
+              <Button Classes="seg" IsVisible="{Binding IsResetConfirmArmed}" HorizontalAlignment="Left"
+                      Content="Keep my settings" Padding="12,6"
+                      Command="{Binding CancelResetCommand}"/>
             </StackPanel>
-          </Button>
+          </StackPanel>
         </StackPanel>
 
-        <Border Height="1" Background="{DynamicResource LpGlassDividerBrush}"/>
-
-        <!-- 4. Theme, Media & Accessibility -->
-        <StackPanel Spacing="10">
-          <TextBlock Text="Theme &amp; Accessibility" FontFamily="{StaticResource LpFontDisplay}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-
-          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
-            <Button Classes="seg" Classes.active="{Binding IsThemeSystem}" Grid.Column="0" Content="System" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectThemeVariantCommand}" CommandParameter="{x:Static m:ThemeVariantMode.System}"/>
-            <Button Classes="seg" Classes.active="{Binding IsThemeDark}" Grid.Column="1" Content="Dark" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectThemeVariantCommand}" CommandParameter="{x:Static m:ThemeVariantMode.Dark}"/>
-            <Button Classes="seg" Classes.active="{Binding IsThemeLight}" Grid.Column="2" Content="Light" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectThemeVariantCommand}" CommandParameter="{x:Static m:ThemeVariantMode.Light}"/>
-          </Grid>
-
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Follow All Media Players" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding UniversalPlayerMode}" OnContent="" OffContent=""/>
-          </Grid>
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Auto-Hide in Fullscreen Games" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding HideDuringFullscreen}" OnContent="" OffContent=""/>
-          </Grid>
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel>
-              <TextBlock Text="Reduced Motion" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <TextBlock IsVisible="{Binding IsOsReducedMotion}" Text="Synced with Windows setting"
-                         FontSize="11" Foreground="{DynamicResource LpAccentTextBrush}"/>
-            </StackPanel>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding ReducedMotion}" IsEnabled="{Binding IsReducedMotionToggleEnabled}" OnContent="" OffContent=""/>
-          </Grid>
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="High-Contrast Text Scrim" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding HighContrastScrim}" OnContent="" OffContent=""/>
-          </Grid>
-
-          <TextBlock Text="Ambient Scrim Intensity" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-          <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="4">
-            <Button Classes="seg" Classes.active="{Binding IsScrimOff}" Grid.Column="0" Content="Off" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectScrimIntensityCommand}" CommandParameter="{x:Static m:ScrimIntensity.Off}"/>
-            <Button Classes="seg" Classes.active="{Binding IsScrimSubtle}" Grid.Column="1" Content="Subtle" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectScrimIntensityCommand}" CommandParameter="{x:Static m:ScrimIntensity.Subtle}"/>
-            <Button Classes="seg" Classes.active="{Binding IsScrimBalanced}" Grid.Column="2" Content="Balanced" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectScrimIntensityCommand}" CommandParameter="{x:Static m:ScrimIntensity.Balanced}"/>
-            <Button Classes="seg" Classes.active="{Binding IsScrimStrong}" Grid.Column="3" Content="Strong" FontSize="11" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                    Command="{Binding SelectScrimIntensityCommand}" CommandParameter="{x:Static m:ScrimIntensity.Strong}"/>
-          </Grid>
-        </StackPanel>
-
-        <Border Height="1" Background="{DynamicResource LpGlassDividerBrush}"/>
-
-        <StackPanel Spacing="8">
-          <TextBlock Text="Updates" FontSize="15" FontWeight="SemiBold" AutomationProperties.HeadingLevel="2"
-                     Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBlock x:Name="StartupUpdateLabel" Text="Check for updates on startup" TextWrapping="Wrap"
-                       VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <ToggleSwitch Grid.Column="1" IsChecked="{Binding CheckForUpdatesOnStartup}" OnContent="" OffContent=""
-                          AutomationProperties.LabeledBy="{Binding #StartupUpdateLabel}"/>
-          </Grid>
-        </StackPanel>
-
-        <Border Height="1" Background="{DynamicResource LpGlassDividerBrush}"/>
-
-        <!-- 5. Global Hotkeys -->
-        <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="Global Hotkeys" VerticalAlignment="Center" FontFamily="{StaticResource LpFontDisplay}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-            <Button Classes="seg" Grid.Column="1" Content="Reset" FontSize="11" Padding="10,4" Command="{Binding ResetHotkeysCommand}"/>
-          </Grid>
-
-          <ItemsControl ItemsSource="{Binding HotkeyRows}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:HotkeyBindingViewModel">
-                <StackPanel Margin="0,0,0,6" Spacing="4">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                    <Button Classes="seg" Grid.Column="1" MinHeight="30" Padding="10,4" CornerRadius="7" Cursor="Hand"
-                            Content="{Binding DisplayButtonText}"
-                            FontFamily="{StaticResource LpFontMono}" FontSize="11"
-                            Command="{Binding BeginRecordCommand}" CommandParameter="{Binding Action}"/>
-                  </Grid>
-                  <TextBlock IsVisible="{Binding HasError}" Text="{Binding ErrorMessage}"
-                             FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource LpDangerTextBrush}"/>
-                </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-
-      </StackPanel>
+      </Panel>
     </ScrollViewer>
-
-    <!-- Sticky Glass Footer with 2-Step Reset -->
-    <Border Grid.Row="2"
-            Padding="20,8"
-            Background="{DynamicResource LpGlassTileBrush}"
-            BorderBrush="{DynamicResource LpGlassDividerBrush}"
-            BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Text="LyricPulse · Studio Glass" VerticalAlignment="Center" FontSize="12"
-                   Foreground="{DynamicResource LpTextTertiaryBrush}"/>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-          <Button Classes="seg" IsVisible="{Binding !IsResetConfirmArmed}"
-                  Content="Reset Defaults" Padding="12,6"
-                  Command="{Binding ArmResetCommand}"/>
-          <Button IsVisible="{Binding IsResetConfirmArmed}"
-                  Content="Confirm Reset" Padding="12,6" CornerRadius="8"
-                  Background="{DynamicResource LpDangerBrush}"
-                  Foreground="{DynamicResource LpOnDangerBrush}"
-                  Command="{Binding ConfirmResetCommand}"/>
-          <Button Classes="seg" IsVisible="{Binding IsResetConfirmArmed}"
-                  Content="Cancel" Padding="12,6"
-                  Command="{Binding CancelResetCommand}"/>
-        </StackPanel>
-      </Grid>
-    </Border>
   </Grid>
 </UserControl>

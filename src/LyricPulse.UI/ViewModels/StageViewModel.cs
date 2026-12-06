@@ -12,17 +12,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LyricPulse.UI.ViewModels;
 
-public enum StageFlyoutKind
-{
-    None = 0,
-    Size = 1,
-    Font = 2,
-    Screen = 3,
-    Aesthetics = 4,
-    Diagnostics = 5,
-    Visualizer = 6
-}
-
 public enum MediaHealthKind
 {
     Idle = 0,
@@ -41,11 +30,11 @@ public enum ObsChromaKeyMode
 }
 
 /// <summary>
-/// Primary MVVM ViewModel powering LyricPulse's Fullscreen Ambient Party Stage Window,
-/// Floating Top Pill Flyouts, 10-card Live Gallery Strip, Inline/Overlay Settings Drawer,
-/// and OBS Broadcast Chroma-Key Window.
+/// Primary MVVM ViewModel powering the LyricPulse Studio window (floating header, transport dock,
+/// style browser drawer, tabbed settings drawer, fullscreen party stage) and the OBS chroma-key window.
+/// Studio HUD, transport and drawer state live in <c>StageViewModel.Studio.cs</c>.
 /// </summary>
-public sealed class StageViewModel : ViewModelBase, IDisposable
+public sealed partial class StageViewModel : ViewModelBase, IDisposable
 {
     private static readonly IBrush HealthGreenBrush = new SolidColorBrush(Color.Parse("#22C55E"));
     private static readonly IBrush HealthAmberBrush = new SolidColorBrush(Color.Parse("#F59E0B"));
@@ -61,11 +50,9 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
     private readonly TimeProvider _clock;
     private readonly ImmutableArray<ColorPresetOption> _studioPresets = StyleCatalog.StudioPresets;
 
-    private StageFlyoutKind _activeFlyout = StageFlyoutKind.None;
     private bool _isSettingsDrawerOpen;
     private bool _isCompactDrawerMode;
     private bool _isFullscreen;
-    private bool _isChromeVisible = true;
     private bool _previewsPaused;
     private bool _isObsWindowOpen;
     private ObsChromaKeyMode _obsChromaMode = ObsChromaKeyMode.Green;
@@ -95,6 +82,7 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
         _logger = logger ?? NullLogger<StageViewModel>.Instance;
 
         _snapshot = _runtime.SampleFrame();
+        InitializeStudio();
 
         SelectStyleCommand = new RelayCommand(p =>
         {
@@ -128,11 +116,18 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
             () => CanAdjustOffset && HasNonZeroOffset);
 
         ToggleFullscreenCommand = new RelayCommand(() => IsFullscreen = !IsFullscreen);
+        // Esc peels one layer at a time: quick popover, style browser, settings drawer, then fullscreen.
         ExitFullscreenCommand = new RelayCommand(() =>
         {
-            if (ActiveFlyout != StageFlyoutKind.None)
+            if (IsAnyPopoverOpen)
             {
-                ActiveFlyout = StageFlyoutKind.None;
+                ActivePopover = StudioPopoverKind.None;
+                return;
+            }
+
+            if (IsStyleBrowserOpen)
+            {
+                IsStyleBrowserOpen = false;
                 return;
             }
 
@@ -149,31 +144,13 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
         });
         ToggleSettingsDrawerCommand = new RelayCommand(() =>
         {
-            ActiveFlyout = StageFlyoutKind.None;
+            ActivePopover = StudioPopoverKind.None;
             IsSettingsDrawerOpen = !IsSettingsDrawerOpen;
-        });
-        ToggleFlyoutCommand = new RelayCommand(p =>
-        {
-            if (p is StageFlyoutKind kind)
-            {
-                ActiveFlyout = ActiveFlyout == kind ? StageFlyoutKind.None : kind;
-                if (ActiveFlyout != StageFlyoutKind.None)
-                {
-                    IsSettingsDrawerOpen = false;
-                }
-            }
-            else if (p is string name && Enum.TryParse<StageFlyoutKind>(name, ignoreCase: true, out var parsedKind))
-            {
-                ActiveFlyout = ActiveFlyout == parsedKind ? StageFlyoutKind.None : parsedKind;
-                if (ActiveFlyout != StageFlyoutKind.None)
-                {
-                    IsSettingsDrawerOpen = false;
-                }
-            }
         });
         ClosePopupsCommand = new RelayCommand(() =>
         {
-            ActiveFlyout = StageFlyoutKind.None;
+            ActivePopover = StudioPopoverKind.None;
+            IsStyleBrowserOpen = false;
             IsSettingsDrawerOpen = false;
         });
 
@@ -379,7 +356,6 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
     public ICommand ToggleFullscreenCommand { get; }
     public ICommand ExitFullscreenCommand { get; }
     public ICommand ToggleSettingsDrawerCommand { get; }
-    public ICommand ToggleFlyoutCommand { get; }
     public ICommand ClosePopupsCommand { get; }
     public ICommand ToggleDemoModeCommand { get; }
     public ICommand RetryLyricsCommand { get; }
@@ -422,46 +398,25 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
     public int PinnedCount => _snapshot.Settings.PinnedStyles.IsDefault ? 0 : _snapshot.Settings.PinnedStyles.Length;
     public string GalleryCountCaption => $"{StyleCatalog.All.Length} styles · {PinnedCount} pinned";
 
-    public StageFlyoutKind ActiveFlyout
-    {
-        get => _activeFlyout;
-        set
-        {
-            if (SetProperty(ref _activeFlyout, value))
-            {
-                OnPropertyChanged(nameof(IsAnyFlyoutOpen));
-                OnPropertyChanged(nameof(IsSizeFlyoutOpen));
-                OnPropertyChanged(nameof(IsFontFlyoutOpen));
-                OnPropertyChanged(nameof(IsScreenFlyoutOpen));
-                OnPropertyChanged(nameof(IsAestheticsFlyoutOpen));
-                OnPropertyChanged(nameof(IsDiagnosticsFlyoutOpen));
-                OnPropertyChanged(nameof(IsVisualizerFlyoutOpen));
-                OnPropertyChanged(nameof(TopBarOpacity));
-                OnPropertyChanged(nameof(IsTopBarInteractive));
-            }
-        }
-    }
-
-    public bool IsAnyFlyoutOpen => ActiveFlyout != StageFlyoutKind.None;
-    public bool IsSizeFlyoutOpen => ActiveFlyout == StageFlyoutKind.Size;
-    public bool IsFontFlyoutOpen => ActiveFlyout == StageFlyoutKind.Font;
-    public bool IsScreenFlyoutOpen => ActiveFlyout == StageFlyoutKind.Screen;
-    public bool IsAestheticsFlyoutOpen => ActiveFlyout == StageFlyoutKind.Aesthetics;
-    public bool IsDiagnosticsFlyoutOpen => ActiveFlyout == StageFlyoutKind.Diagnostics;
-    public bool IsVisualizerFlyoutOpen => ActiveFlyout == StageFlyoutKind.Visualizer;
-
     public bool IsSettingsDrawerOpen
     {
         get => _isSettingsDrawerOpen;
         set
         {
-            if (SetProperty(ref _isSettingsDrawerOpen, value))
+            if (!SetProperty(ref _isSettingsDrawerOpen, value))
             {
-                OnPropertyChanged(nameof(TopBarOpacity));
-                OnPropertyChanged(nameof(IsTopBarInteractive));
-                OnPropertyChanged(nameof(IsDockedDrawerVisible));
-                OnPropertyChanged(nameof(IsOverlayDrawerVisible));
+                return;
             }
+
+            if (value)
+            {
+                // One side drawer at a time.
+                IsStyleBrowserOpen = false;
+            }
+
+            OnPropertyChanged(nameof(IsDockedDrawerVisible));
+            OnPropertyChanged(nameof(IsOverlayDrawerVisible));
+            OnHudPinChanged();
         }
     }
 
@@ -490,19 +445,15 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
             {
                 if (value)
                 {
-                    ActiveFlyout = StageFlyoutKind.None;
+                    ActivePopover = StudioPopoverKind.None;
+                    IsStyleBrowserOpen = false;
                     IsSettingsDrawerOpen = false;
                 }
-                else
-                {
-                    IsChromeVisible = true;
-                }
 
-                OnPropertyChanged(nameof(TopBarOpacity));
-                OnPropertyChanged(nameof(IsTopBarInteractive));
-                OnPropertyChanged(nameof(ShowHeroCarouselChrome));
-                OnPropertyChanged(nameof(ShowBottomStyleStrip));
                 OnPropertyChanged(nameof(ShowHolidayDecor));
+                OnPropertyChanged(nameof(ShowWelcomeTip));
+                OnPropertyChanged(nameof(FullscreenToggleLabel));
+                OnHudPinChanged();
             }
         }
     }
@@ -510,7 +461,11 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
     /// <summary>Re-evaluates the seasonal skin (e.g. after midnight on 30 Nov / 6 Jan or a toggle change).</summary>
     public void RaiseHolidayThemeChanged()
     {
-        OnPropertyChanged(nameof(FestiveThemeEnabled));
+        OnPropertyChanged(nameof(FestiveThemeMode));
+        OnPropertyChanged(nameof(IsFestiveAuto));
+        OnPropertyChanged(nameof(IsFestiveOn));
+        OnPropertyChanged(nameof(IsFestiveOff));
+        OnPropertyChanged(nameof(FestiveModeCaption));
         OnPropertyChanged(nameof(IsHolidaySeason));
         OnPropertyChanged(nameof(IsHolidayTheme));
         OnPropertyChanged(nameof(ShowHolidayDecor));
@@ -521,26 +476,6 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(SelectedBadgeLabel));
         OnPropertyChanged(nameof(HolidayGreeting));
     }
-
-    public bool IsChromeVisible
-    {
-        get => _isChromeVisible;
-        set
-        {
-            if (SetProperty(ref _isChromeVisible, value))
-            {
-                OnPropertyChanged(nameof(TopBarOpacity));
-                OnPropertyChanged(nameof(IsTopBarInteractive));
-                OnPropertyChanged(nameof(ShowHeroCarouselChrome));
-                OnPropertyChanged(nameof(ShowBottomStyleStrip));
-            }
-        }
-    }
-
-    public double TopBarOpacity => (!IsFullscreen || IsChromeVisible || IsAnyFlyoutOpen || IsSettingsDrawerOpen) ? 1.0 : 0.0;
-    public bool IsTopBarInteractive => TopBarOpacity > 0.5;
-    public bool ShowHeroCarouselChrome => !IsFullscreen;
-    public bool ShowBottomStyleStrip => !IsFullscreen;
 
     public bool PreviewsPaused
     {
@@ -600,11 +535,12 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
             if (SetProperty(ref _styleFilter, value))
             {
                 RebuildFilteredStyleCards();
-                OnPropertyChanged(nameof(IsFilterEmpty));
                 OnPropertyChanged(nameof(IsFilterAll));
                 OnPropertyChanged(nameof(IsFilterPinned));
                 OnPropertyChanged(nameof(IsFilterVisuals));
                 OnPropertyChanged(nameof(IsFilterMotion));
+                OnPropertyChanged(nameof(IsFilter3D));
+                RaiseStyleBrowserListChanged();
             }
         }
     }
@@ -775,29 +711,16 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
 
     public bool IsOsReducedMotion => _snapshot.IsOsReducedMotion;
 
-    /// <summary>User toggle for the seasonal Christmas skin (only visible during the holiday window).</summary>
-    public bool FestiveThemeEnabled
-    {
-        get => _snapshot.Settings.FestiveThemeEnabled;
-        set
-        {
-            if (_snapshot.Settings.FestiveThemeEnabled != value)
-            {
-                _ = SafeRunAsync(() => _runtime.UpdateSettingsAsync(s => s with { FestiveThemeEnabled = value }));
-            }
-        }
-    }
-
     /// <summary>True from 1 Dec to 6 Jan (local time), regardless of the user toggle.</summary>
     public bool IsHolidaySeason => HolidaySeason.IsActive(_clock.GetLocalNow().DateTime);
 
     /// <summary>True when the festive skin (snow, garland, red/gold accents, festive copy) is shown.</summary>
-    public bool IsHolidayTheme => HolidaySeason.ShouldShow(_clock.GetLocalNow().DateTime, _snapshot.Settings.FestiveThemeEnabled);
+    public bool IsHolidayTheme => HolidaySeason.ShouldShow(_clock.GetLocalNow().DateTime, _snapshot.Settings.FestiveThemeMode);
 
-    /// <summary>Snow and garland decorate the Studio but never the Fullscreen party stage.</summary>
+    /// <summary>Snow and the frosted window rim decorate the Studio but never the Fullscreen party stage.</summary>
     public bool ShowHolidayDecor => IsHolidayTheme && !IsFullscreen;
 
-    /// <summary>Freezes snow and garland twinkle when Reduced Motion is on (app setting or OS).</summary>
+    /// <summary>Freezes snowfall and rim shimmer when Reduced Motion is on (app setting or OS).</summary>
     public bool IsHolidayMotionReduced => _snapshot.IsEffectiveReducedMotion;
 
     public string GalleryTitle => IsHolidayTheme ? "Holiday Style Gallery" : "All styles";
@@ -808,11 +731,16 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
 
     public string ShowAllStylesLabel => IsHolidayTheme ? "Unwrap All Styles" : "Show All Styles";
 
+    /// <summary>Tooltip and accessible name for the header's full-screen button: names the action it will take.</summary>
+    public string FullscreenToggleLabel => IsFullscreen ? "Exit full screen (F11)" : "Full screen (F11)";
+
     public string FullscreenButtonLabel => IsHolidayTheme
         ? "Enter Fullscreen Holiday Party (F11)"
         : "Enter Fullscreen Party Stage (F11)";
 
-    public string SelectedBadgeLabel => IsHolidayTheme ? "★ Selected" : "Selected";
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Compiled XAML bindings and tests read it through the view model instance.")]
+    public string SelectedBadgeLabel => "Selected";
 
     public string HolidayGreeting => IsHolidayTheme ? "Happy Holidays" : string.Empty;
 
@@ -1195,9 +1123,10 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
             }
         }
 
-        if ((StyleFilter == "Pinned" && pinnedChanged) || (FilteredStyleCards.Count == 0 && StyleFilter == "All"))
+        if ((StyleFilter == "Pinned" && pinnedChanged) || (FilteredStyleCards.Count == 0 && StyleFilter == "All" && !HasStyleSearch))
         {
             RebuildFilteredStyleCards();
+            RaiseStyleBrowserListChanged();
         }
 
         if (!ReferenceEquals(prevSettings.GlobalHotkeys, settings.GlobalHotkeys))
@@ -1338,7 +1267,7 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
             OnPropertyChanged(nameof(IsHolidayMotionReduced));
         }
 
-        if (prevSettings.FestiveThemeEnabled != settings.FestiveThemeEnabled)
+        if (prevSettings.FestiveThemeMode != settings.FestiveThemeMode)
         {
             RaiseHolidayThemeChanged();
         }
@@ -1391,6 +1320,8 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
             NudgeOffsetCommand.RaiseCanExecuteChanged();
             ResetOffsetCommand.RaiseCanExecuteChanged();
         }
+
+        ApplyStudioSnapshot(prev, snapshot, statusChanged);
     }
 
     public void Dispose()
@@ -1619,6 +1550,7 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
     private void RebuildFilteredStyleCards()
     {
         var desired = new List<StyleCardViewModel>(StyleCards.Count);
+        var query = StyleSearchText.Trim();
         foreach (var card in StyleCards)
         {
             var matches = StyleFilter switch
@@ -1626,10 +1558,11 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
                 "Pinned" => card.IsPinned,
                 "With Visuals" => card.HasVisualIcons,
                 "Motion" => !card.HasVisualIcons,
+                "3D Stage" => card.Is3DStage,
                 _ => true
             };
 
-            if (matches)
+            if (matches && card.MatchesSearch(query))
             {
                 desired.Add(card);
             }
@@ -1655,7 +1588,9 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
             (HotkeyAction.CyclePinnedStyles, "Cycle Pinned Styles"),
             (HotkeyAction.OffsetEarlier, "Timing Earlier (\u22120.5s)"),
             (HotkeyAction.OffsetLater, "Timing Later (+0.5s)"),
-            (HotkeyAction.OpenGallery, "Open LyricPulse Stage")
+            (HotkeyAction.OpenGallery, "Open LyricPulse Stage"),
+            (HotkeyAction.ToggleClickThroughLock, "Lock / Unlock Click-Through"),
+            (HotkeyAction.ToggleDemo, "Demo Song On / Off")
         };
 
         var defaults = _snapshot.Settings.GlobalHotkeys;

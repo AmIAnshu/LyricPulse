@@ -4,7 +4,6 @@
         xmlns:views="clr-namespace:LyricPulse.UI.Views"
         xmlns:ctl="clr-namespace:LyricPulse.UI.Controls"
         xmlns:conv="using:Avalonia.Data.Converters"
-        xmlns:m="clr-namespace:LyricPulse.Core.Models;assembly=LyricPulse.Core"
         xmlns:rt="clr-namespace:LyricPulse.Core.Runtime;assembly=LyricPulse.Core"
         x:Class="LyricPulse.UI.Views.StageWindow"
         x:DataType="vm:StageViewModel"
@@ -25,11 +24,211 @@
   </Window.KeyBindings>
 
   <Window.Styles>
+    <!-- Floating glass capsule: header, dock, status card. Offset shadow keeps it off the stage. -->
+    <Style Selector="Border.chrome">
+      <Setter Property="Background" Value="{DynamicResource LpGlassChromeBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassChromeBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="{StaticResource LpRadiusChrome}"/>
+      <Setter Property="BoxShadow" Value="{DynamicResource LpShadowPopover}"/>
+    </Style>
+    <Style Selector="Border.popover">
+      <Setter Property="Background" Value="{DynamicResource LpGlassPopoverBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassChromeBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="16"/>
+      <Setter Property="BoxShadow" Value="{DynamicResource LpShadowPopover}"/>
+    </Style>
+    <Style Selector="Border.tile">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+
+    <!-- Icon buttons (header, dock, drawers) -->
+    <Style Selector="Button.icon, ToggleButton.icon">
+      <Setter Property="Width" Value="36"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.round, ToggleButton.round">
+      <Setter Property="CornerRadius" Value="18"/>
+    </Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter, ToggleButton.icon:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileHoverBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.icon:pressed /template/ ContentPresenter, ToggleButton.icon:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.icon:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.icon:checked:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentTextBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
+    </Style>
+    <Style Selector="Button.icon:disabled /template/ ContentPresenter, ToggleButton.icon:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextTertiaryBrush}"/>
+    </Style>
+
+    <!-- Quiet text button (player chip, timing value) -->
+    <Style Selector="Button.flat">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.flat:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileHoverBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.flat:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.flat:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextTertiaryBrush}"/>
+    </Style>
+
+    <!-- Dock pill buttons (Styles) -->
+    <Style Selector="ToggleButton.tile">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+      <Setter Property="CornerRadius" Value="18"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="ToggleButton.tile:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileHoverBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderHoverBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.tile:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.tile:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
+    </Style>
+
+    <!-- Play / Pause: the one filled control in the dock -->
+    <Style Selector="Button.play">
+      <Setter Property="Width" Value="44"/>
+      <Setter Property="Height" Value="44"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="22"/>
+      <Setter Property="Background" Value="{DynamicResource LpAccentPrimaryBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpOnAccentPrimaryBrush}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.play:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpAccentPrimaryHoverBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpOnAccentPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.play:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpAccentPrimaryPressedBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpOnAccentPrimaryBrush}"/>
+    </Style>
+
+    <!-- Text buttons: primary action and its quiet partner -->
+    <Style Selector="Button.cta">
+      <Setter Property="Background" Value="{DynamicResource LpAccentPrimaryBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpOnAccentPrimaryBrush}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="16,0"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.cta:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpAccentPrimaryHoverBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpOnAccentPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.cta:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpAccentPrimaryPressedBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpOnAccentPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.ghost">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="Padding" Value="14,0"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.ghost.small">
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileHoverBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderHoverBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.ghost:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.ghost:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextTertiaryBrush}"/>
+    </Style>
+
+    <!-- Filter chips -->
     <Style Selector="Button.chip">
       <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource LpTextSecondaryBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="999"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style Selector="Button.chip:pointerover /template/ ContentPresenter">
@@ -37,153 +236,68 @@
       <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderHoverBrush}"/>
     </Style>
+    <Style Selector="Button.chip:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
     <Style Selector="Button.chip.active">
       <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
-      <Setter Property="BorderThickness" Value="1.5"/>
     </Style>
     <Style Selector="Button.chip.active:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentTextBrush}"/>
     </Style>
 
-    <Style Selector="Button.pill-nav">
-      <Setter Property="Background" Value="Transparent"/>
+    <!-- Style browser search -->
+    <Style Selector="TextBox.search">
+      <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderBrush}"/>
       <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="10,6"/>
-      <Setter Property="MinHeight" Value="36"/>
-      <Setter Property="CornerRadius" Value="{StaticResource LpRadiusControl}"/>
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="FontWeight" Value="Medium"/>
+      <Setter Property="CaretBrush" Value="{DynamicResource LpTextPrimaryBrush}"/>
+      <Setter Property="CornerRadius" Value="10"/>
+      <Setter Property="MinHeight" Value="38"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
-    <Style Selector="Button.pill-nav:pointerover /template/ ContentPresenter, Button.glass-capsule:pointerover /template/ ContentPresenter, ToggleButton.toolbar-toggle:pointerover /template/ ContentPresenter">
+    <Style Selector="TextBox.search:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="TextBox.search:pointerover /template/ Border#PART_BorderElement">
       <Setter Property="Background" Value="{DynamicResource LpGlassTileHoverBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderHoverBrush}"/>
+    </Style>
+    <Style Selector="TextBox.search:focus">
       <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
     </Style>
-    <Style Selector="Button.pill-nav.active">
-      <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
-      <Setter Property="BorderThickness" Value="1"/>
+    <Style Selector="TextBox.search:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource LpSurfaceBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpFocusRingBrush}"/>
+      <Setter Property="BorderThickness" Value="1.5"/>
     </Style>
-    <Style Selector="Button.pill-nav.active:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
+    <Style Selector="TextBox.search /template/ TextBlock#PART_Watermark">
+      <Setter Property="Foreground" Value="{DynamicResource LpTextTertiaryBrush}"/>
     </Style>
 
-    <Style Selector="Button.glass-capsule">
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="{StaticResource LpRadiusControl}"/>
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-    </Style>
-
-    <Style Selector="ToggleButton.toolbar-toggle">
-      <Setter Property="Background" Value="{DynamicResource LpGlassTileBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderBrush}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="{StaticResource LpRadiusControl}"/>
-      <Setter Property="FontWeight" Value="Medium"/>
-    </Style>
-    <Style Selector="ToggleButton.toolbar-toggle:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
-    </Style>
-
-    <Style Selector="Border.cover-transport">
-      <Setter Property="Opacity" Value="0"/>
-    </Style>
-    <Style Selector="Border.cover-hover-zone:pointerover > Border.cover-transport, Border.cover-hover-zone:focus-within > Border.cover-transport">
-      <Setter Property="Opacity" Value="1"/>
-    </Style>
-
-    <Style Selector="Button.glass-circle">
-      <Setter Property="Background" Value="#9A0B0E17"/>
-      <Setter Property="BorderBrush" Value="#38FFFFFF"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Foreground" Value="#F8FAFC"/>
-      <Setter Property="CornerRadius" Value="999"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="RenderTransform" Value="scale(1)"/>
-    </Style>
-    <Style Selector="Button.glass-circle:pointerover">
-      <Setter Property="RenderTransform" Value="scale(1.07)"/>
-    </Style>
-    <Style Selector="Button.glass-circle:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#34FFFFFF"/>
-      <Setter Property="BorderBrush" Value="#7AFFFFFF"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
-    </Style>
-
-    <Style Selector="ToggleButton.pin-pill">
-      <Setter Property="Background" Value="#A010131E"/>
-      <Setter Property="BorderBrush" Value="#32FFFFFF"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Foreground" Value="#CBD5E1"/>
-      <Setter Property="CornerRadius" Value="999"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="RenderTransform" Value="scale(1)"/>
-    </Style>
-    <Style Selector="ToggleButton.pin-pill:pointerover">
-      <Setter Property="RenderTransform" Value="scale(1.08)"/>
-    </Style>
-    <Style Selector="ToggleButton.pin-pill:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#36FFFFFF"/>
-      <Setter Property="BorderBrush" Value="#7AFFFFFF"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
-    </Style>
-    <Style Selector="ToggleButton.pin-pill:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
-    </Style>
-    <Style Selector="ToggleButton.pin-pill:checked:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource LpAccentSoftBgBrush}"/>
-      <Setter Property="BorderBrush" Value="#C7D2FE"/>
-      <Setter Property="Foreground" Value="#FFFFFF"/>
-    </Style>
-
-    <Style Selector="Button.page-dot">
-      <Setter Property="Width" Value="7"/>
-      <Setter Property="Height" Value="7"/>
-      <Setter Property="MinWidth" Value="7"/>
-      <Setter Property="MinHeight" Value="7"/>
-      <Setter Property="Padding" Value="0"/>
-      <Setter Property="CornerRadius" Value="999"/>
-      <Setter Property="Background" Value="#4DFFFFFF"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Cursor" Value="Hand"/>
-    </Style>
-    <Style Selector="Button.page-dot:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#99FFFFFF"/>
-    </Style>
-    <Style Selector="Button.page-dot.active">
-      <Setter Property="Width" Value="22"/>
-      <Setter Property="MinWidth" Value="22"/>
-      <Setter Property="Background" Value="#FFFFFF"/>
-    </Style>
+    <!-- Style cards -->
     <Style Selector="Button.card-btn">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="Padding" Value="0"/>
       <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="RenderTransform" Value="translateY(0px)"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Cursor" Value="Hand"/>
     </Style>
-    <Style Selector="Button.card-btn:pointerover">
-      <Setter Property="RenderTransform" Value="translateY(-3px)"/>
+    <Style Selector="Button.card-btn:pointerover /template/ ContentPresenter, Button.card-btn:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
     </Style>
     <Style Selector="Button.card-btn:pointerover Border.card-frame">
-      <Setter Property="BorderBrush" Value="#78FFFFFF"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassTileBorderHoverBrush}"/>
       <Setter Property="BoxShadow" Value="{DynamicResource LpShadowCardHover}"/>
     </Style>
     <Style Selector="Button.card-btn.active Border.card-frame">
@@ -200,484 +314,132 @@
     <Style Selector="Border.selected-badge > TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource LpOnAccentPrimaryBrush}"/>
     </Style>
-    <Style Selector="Button.cta-primary">
-      <Setter Property="Background" Value="{DynamicResource LpAccentPrimaryBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpOnAccentPrimaryBrush}"/>
+
+    <!-- Pin star over a thumbnail: solid backing so it reads on any preview -->
+    <Style Selector="ToggleButton.star">
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="15"/>
+      <Setter Property="Background" Value="{DynamicResource LpGlassPillBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpGlassPillBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="ToggleButton.star:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpSurfaceElevatedBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpBorderStrongBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.star:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassPillBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.star:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpGlassPillBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentBorderBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.star:checked:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpSurfaceElevatedBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpAccentTextBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpAccentTextBrush}"/>
     </Style>
 
-    <!-- Seasonal Christmas skin (1 Dec - 6 Jan, Aesthetics toggle): red, gold and snow on the shared controls.
-         Uses LpHoliday* brushes, never LpAccent*, because the album palette rewrites LpAccent* at runtime.
-         Declared last so these win over the base styles above. -->
-    <Style Selector="Grid.holiday Button.chip.active">
-      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedBrush}"/>
-    </Style>
-    <Style Selector="Grid.holiday Button.chip.active:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedHoverBrush}"/>
-    </Style>
-    <Style Selector="Grid.holiday Button.pill-nav.active">
-      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedBrush}"/>
-    </Style>
-    <Style Selector="Grid.holiday Button.pill-nav.active:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedHoverBrush}"/>
-    </Style>
-    <Style Selector="Grid.holiday ToggleButton.toolbar-toggle:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedBrush}"/>
-    </Style>
-    <Style Selector="Grid.holiday ToggleButton.pin-pill:checked /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayGoldBorderBrush}"/>
-    </Style>
-    <Style Selector="Grid.holiday Button.page-dot.active">
-      <Setter Property="Background" Value="{DynamicResource LpHolidayRedHoverBrush}"/>
-    </Style>
-    <Style Selector="Grid.holiday Button.card-btn.active Border.card-frame">
-      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedBrush}"/>
-    </Style>
-    <Style Selector="Grid.holiday Border.selected-badge">
-      <Setter Property="Background" Value="{DynamicResource LpHolidayRedBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayGoldBorderBrush}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-    </Style>
-    <Style Selector="Grid.holiday Border.selected-badge > TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource LpHolidaySnowBrush}"/>
-    </Style>
-    <Style Selector="Grid.holiday Button.cta-primary">
-      <Setter Property="Background" Value="{DynamicResource LpHolidayRedBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpHolidaySnowBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayGoldBorderBrush}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-    </Style>
-    <Style Selector="Grid.holiday Button.cta-primary:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource LpHolidayRedHoverBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource LpHolidaySnowBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayGoldBrush}"/>
+    <!-- Instrumental note: a slow breath while the track has no words; still under Reduced Motion -->
+    <Style Selector="PathIcon.note-pulse.live:not(.calm)">
+      <Style.Animations>
+        <Animation Duration="0:0:1.4" IterationCount="INFINITE" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0.5"/>
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1"/>
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
     </Style>
   </Window.Styles>
 
-  <Grid ColumnDefinitions="*,Auto" Background="#000000" Classes.holiday="{Binding IsHolidayTheme}">
-    <!-- Left / Main Full-Bleed Scrollable Stage & Gallery Area -->
-    <Grid Grid.Column="0" Background="#000000">
-      <ScrollViewer x:Name="StudioScroller"
-                    HorizontalScrollBarVisibility="Disabled"
-                    VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="0" Background="#000000">
-          <!-- Hero Stage Container (fills ~76% viewport height fading smoothly to #000000, or 100% in F11 Fullscreen) -->
-          <Grid x:Name="HeroStageContainer" Height="560" ClipToBounds="True" Background="#000000">
-            <ContentControl x:Name="HeroStageSlot"/>
+  <Grid x:Name="StudioRoot" ColumnDefinitions="*,Auto">
+    <!-- Stage: full-bleed lyrics with the HUD floating over it -->
+    <Grid x:Name="StageArea" Grid.Column="0" ClipToBounds="True">
+      <ContentControl x:Name="HeroStageSlot"/>
 
-            <!-- Apple GlassOS Medium Cover Hover Transport Controls -->
-            <Canvas IsVisible="{Binding IsGlassStageActive}">
-              <Border x:Name="GlassCoverHoverZone"
-                      Classes="cover-hover-zone"
-                      Background="#01000000"
-                      CornerRadius="20"
-                      ClipToBounds="True">
-                <Border x:Name="GlassCoverTransportScrim"
-                        Classes="cover-transport"
-                        CornerRadius="20"
-                        Background="#4C090C14"
-                        BorderBrush="#48FFFFFF"
-                        BorderThickness="1">
-                  <Border HorizontalAlignment="Center"
-                          VerticalAlignment="Center"
-                          Padding="10,8"
-                          CornerRadius="999"
-                          Background="#94181C2E"
-                          BorderBrush="#66FFFFFF"
-                          BorderThickness="1.2"
-                          BoxShadow="0 10 28 0 #99000000">
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                      <Button Width="36" Height="36" CornerRadius="999" Padding="0"
-                              Background="#36FFFFFF" BorderBrush="#48FFFFFF" BorderThickness="1"
-                              Command="{Binding PreviousTrackCommand}"
-                              ToolTip.Tip="Previous Track"
-                              AutomationProperties.Name="Previous track">
-                        <PathIcon Data="{StaticResource LpIconPrevious}" Width="14" Height="14" Foreground="#FFFFFF"/>
-                      </Button>
-                      <Button Width="44" Height="44" CornerRadius="999" Padding="0"
-                              Background="#58FFFFFF" BorderBrush="#8AFFFFFF" BorderThickness="1.2"
-                              Command="{Binding TogglePlayPauseCommand}"
-                              ToolTip.Tip="Play / Pause"
-                              AutomationProperties.Name="Play or pause">
-                        <Grid>
-                          <PathIcon IsVisible="{Binding IsPlaying}" Data="{StaticResource LpIconPause}" Width="16" Height="16" Foreground="#FFFFFF"/>
-                          <PathIcon IsVisible="{Binding !IsPlaying}" Data="{StaticResource LpIconPlay}" Width="16" Height="16" Foreground="#FFFFFF" Margin="2,0,0,0"/>
-                        </Grid>
-                      </Button>
-                      <Button Width="36" Height="36" CornerRadius="999" Padding="0"
-                              Background="#36FFFFFF" BorderBrush="#48FFFFFF" BorderThickness="1"
-                              Command="{Binding NextTrackCommand}"
-                              ToolTip.Tip="Next Track"
-                              AutomationProperties.Name="Next track">
-                        <PathIcon Data="{StaticResource LpIconNext}" Width="14" Height="14" Foreground="#FFFFFF"/>
-                      </Button>
-                    </StackPanel>
-                  </Border>
-                </Border>
-              </Border>
-            </Canvas>
+      <!-- Winter atmosphere (festive theme only; never in full screen; one still frame under Reduced Motion) -->
+      <ctl:HolidaySnowLayer x:Name="SnowLayer"
+                            IsVisible="{Binding ShowHolidayDecor}"
+                            IsAnimated="{Binding !IsHolidayMotionReduced}"
+                            IsHitTestVisible="False"/>
+      <ctl:WinterFrameRim x:Name="WinterRim"
+                          IsVisible="{Binding ShowHolidayDecor}"
+                          IsAnimated="{Binding !IsHolidayMotionReduced}"
+                          CaptionClearance="40"
+                          IsHitTestVisible="False"/>
 
-            <!-- Minimalist Carousel Chevrons (< / >) -->
-            <Button Classes="glass-circle"
-                    IsVisible="{Binding ShowHeroCarouselChrome}"
-                    HorizontalAlignment="Left" VerticalAlignment="Center" Margin="22,0,0,0"
-                    Width="44" Height="44"
-                    Command="{Binding PreviousStyleCommand}"
-                    ToolTip.Tip="Previous Style"
-                    AutomationProperties.Name="Previous style">
-              <PathIcon Data="{StaticResource LpIconChevronLeft}" Width="18" Height="18"/>
-            </Button>
-
-            <Button Classes="glass-circle"
-                    IsVisible="{Binding ShowHeroCarouselChrome}"
-                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,22,0"
-                    Width="44" Height="44"
-                    Command="{Binding NextStyleCommand}"
-                    ToolTip.Tip="Next Style"
-                    AutomationProperties.Name="Next style">
-              <PathIcon Data="{StaticResource LpIconChevronRight}" Width="18" Height="18"/>
-            </Button>
-
-            <!-- Bottom-Left Editorial Callout (Liquid Glass Polish) -->
-            <StackPanel IsVisible="{Binding ShowHeroCarouselChrome}"
-                        HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                        Margin="36,0,0,38" MaxWidth="460" Spacing="6">
-              <Border HorizontalAlignment="Left" Padding="9,3" CornerRadius="999"
-                      Background="#7A0F121D" BorderBrush="#2EFFFFFF" BorderThickness="1">
-                <TextBlock Text="{Binding SelectedStyleInfo.CategoryLabel}" FontSize="10.5" FontWeight="SemiBold"
-                           LetterSpacing="0.6" Foreground="{DynamicResource LpAccentTextBrush}"/>
-              </Border>
-              <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <TextBlock Text="{Binding SelectedStyleInfo.DisplayName}" FontFamily="{StaticResource LpFontDisplay}"
-                           FontSize="28" FontWeight="Bold" LetterSpacing="-0.3" Foreground="#FFFFFF"/>
-                <ToggleButton Classes="pin-pill"
-                              Width="34" Height="34" Padding="0"
-                              IsChecked="{Binding IsActiveStylePinned, Mode=OneWay}"
-                              Command="{Binding TogglePinStyleCommand}"
-                              CommandParameter="{Binding ActiveStyle}"
-                              ToolTip.Tip="{Binding ActivePinTooltip}"
-                              AutomationProperties.Name="{Binding ActivePinTooltip}">
-                  <Grid>
-                    <PathIcon IsVisible="{Binding !IsActiveStylePinned}" Data="{StaticResource LpIconPinRegular}" Width="15" Height="15"/>
-                    <PathIcon IsVisible="{Binding IsActiveStylePinned}" Data="{StaticResource LpIconPinFilled}" Width="15" Height="15"/>
-                  </Grid>
-                </ToggleButton>
-                <Border Padding="9,4" CornerRadius="999" Background="#9010131E" BorderBrush="#34FFFFFF" BorderThickness="1">
-                  <TextBlock Text="{Binding StyleCounterText}" FontFamily="{StaticResource LpFontMono}"
-                             FontFeatures="tnum" FontSize="11" FontWeight="SemiBold" Foreground="#E2E8F0"/>
-                </Border>
-              </StackPanel>
-              <TextBlock Text="{Binding SelectedStyleInfo.Description}" FontSize="13" LineHeight="18" TextWrapping="Wrap"
-                         Foreground="#D8E0EB"/>
+      <!-- Stage status: waiting, no synced lyrics, service error, instrumental -->
+      <Panel x:Name="StatusLayer" Margin="24,104,24,132">
+        <Border x:Name="StatusCard"
+                Classes="popover"
+                IsVisible="{Binding ShowStatusCard}"
+                HorizontalAlignment="Center" VerticalAlignment="Center"
+                MaxWidth="440" Padding="28,24">
+          <StackPanel Spacing="12">
+            <Border Width="44" Height="44" CornerRadius="22" HorizontalAlignment="Center"
+                    Background="{DynamicResource LpAccentSoftBgBrush}">
+              <PathIcon Data="{StaticResource LpIconMusicNote}" Width="18" Height="18"
+                        Foreground="{DynamicResource LpAccentTextBrush}"/>
+            </Border>
+            <TextBlock Text="{Binding StatusTitle}"
+                       FontFamily="{StaticResource LpFontDisplay}" FontSize="19" FontWeight="SemiBold"
+                       TextAlignment="Center" TextWrapping="Wrap"
+                       Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+            <TextBlock Text="{Binding StatusMessage}"
+                       FontSize="13" LineHeight="20" TextAlignment="Center" TextWrapping="Wrap"
+                       Foreground="{DynamicResource LpTextSecondaryBrush}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,4,0,0">
+              <Button Classes="cta" IsVisible="{Binding ShowStatusDemoAction}"
+                      Content="Play the demo song" Command="{Binding ToggleDemoModeCommand}"/>
+              <Button Classes="cta" IsVisible="{Binding ShowStatusLoadLrcAction}"
+                      Content="Load .lrc file" Command="{Binding LoadLocalLrcCommand}"
+                      ToolTip.Tip="Pick a synced lyrics file for this song"/>
+              <Button IsVisible="{Binding ShowStatusRetryAction}"
+                      Classes.cta="{Binding !ShowStatusLoadLrcAction}"
+                      Classes.ghost="{Binding ShowStatusLoadLrcAction}"
+                      Content="Retry" Command="{Binding RetryLyricsCommand}"/>
             </StackPanel>
+            <TextBlock IsVisible="{Binding HasStatusFeedback}" Text="{Binding StatusFeedbackText}"
+                       FontSize="12" TextAlignment="Center" TextWrapping="Wrap"
+                       Foreground="{DynamicResource LpAccentTextBrush}"/>
+          </StackPanel>
+        </Border>
 
-            <!-- Centered 10-Dot Clickable Pagination Bar -->
-            <ItemsControl IsVisible="{Binding ShowHeroCarouselChrome}"
-                          ItemsSource="{Binding StyleCards}"
-                          HorizontalAlignment="Center"
-                          VerticalAlignment="Bottom"
-                          Margin="0,0,0,18">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <StackPanel Orientation="Horizontal" Spacing="8"/>
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:StyleCardViewModel">
-                  <Button Classes="page-dot"
-                          Classes.active="{Binding IsActive}"
-                          Command="{Binding SelectCommand}"
-                          CommandParameter="{Binding StyleId}"
-                          ToolTip.Tip="{Binding DisplayName}"
-                          AutomationProperties.Name="{Binding DisplayName}"/>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </Grid>
+        <Border Classes="chrome"
+                IsVisible="{Binding IsInstrumentalBreak}"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                CornerRadius="999" Padding="14,7"
+                ToolTip.Tip="{Binding StatusMessage}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <PathIcon Classes="note-pulse"
+                      Classes.live="{Binding IsInstrumentalBreak}"
+                      Classes.calm="{Binding IsMotionReduced}"
+                      Data="{StaticResource LpIconMusicNote}" Width="14" Height="14"
+                      VerticalAlignment="Center"
+                      Foreground="{DynamicResource LpAccentTextBrush}"/>
+            <TextBlock Text="{Binding StatusTitle}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"
+                       Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+          </StackPanel>
+        </Border>
+      </Panel>
 
-          <!-- Lower Seamless #000000 "All styles" 4-Column Live Card Grid -->
-          <Border IsVisible="{Binding ShowBottomStyleStrip}"
-                  Background="#000000"
-                  Padding="32,18,32,40">
-            <StackPanel Spacing="18">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                  <PathIcon IsVisible="{Binding IsHolidayTheme}" Data="{StaticResource LpIconSnowflake}" Width="16" Height="16"
-                            VerticalAlignment="Center" Foreground="{DynamicResource LpHolidayGoldBrush}"/>
-                  <TextBlock Text="{Binding GalleryTitle}" FontFamily="{StaticResource LpFontDisplay}" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
-                  <TextBlock Text="{Binding GalleryCountCaption}" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12" VerticalAlignment="Center" Foreground="#94A3B8"/>
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="6">
-                  <Button Classes="chip" Classes.active="{Binding IsFilterAll}" Content="All" Padding="12,6" FontSize="12" FontWeight="Medium" CornerRadius="999" Command="{Binding SetStyleFilterCommand}" CommandParameter="All"/>
-                  <Button Classes="chip" Classes.active="{Binding IsFilterPinned}" Content="Pinned" Padding="12,6" FontSize="12" FontWeight="Medium" CornerRadius="999" Command="{Binding SetStyleFilterCommand}" CommandParameter="Pinned"/>
-                  <Button Classes="chip" Classes.active="{Binding IsFilterVisuals}" Content="With Visuals" Padding="12,6" FontSize="12" FontWeight="Medium" CornerRadius="999" Command="{Binding SetStyleFilterCommand}" CommandParameter="With Visuals"/>
-                  <Button Classes="chip" Classes.active="{Binding IsFilterMotion}" Content="Motion" Padding="12,6" FontSize="12" FontWeight="Medium" CornerRadius="999" Command="{Binding SetStyleFilterCommand}" CommandParameter="Motion"/>
-                </StackPanel>
-
-                <Button Classes="chip" Grid.Column="2" Padding="12,6" CornerRadius="999"
-                        IsEnabled="{Binding IsPreviewsToggleEnabled}"
-                        Command="{Binding TogglePreviewsPausedCommand}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <PathIcon Data="{StaticResource LpIconPause}" Width="12" Height="12" Foreground="#CBD5E1"/>
-                    <TextBlock Text="{Binding PausePreviewsLabel}" FontSize="12" FontWeight="Medium" Foreground="#E2E8F0"/>
-                  </StackPanel>
-                </Button>
-              </Grid>
-
-              <!-- Empty Pinned Filter Guardrail -->
-              <Border IsVisible="{Binding IsFilterEmpty}" Height="144" CornerRadius="12"
-                      Background="#0E1018" BorderBrush="#26FFFFFF" BorderThickness="1">
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-                  <TextBlock Text="{Binding EmptyPinnedMessage}"
-                             FontSize="12" Foreground="#A6B0C3"/>
-                  <Button Content="{Binding ShowAllStylesLabel}" HorizontalAlignment="Center"
-                          Command="{Binding SetStyleFilterCommand}" CommandParameter="All"/>
-                </StackPanel>
-              </Border>
-
-              <!-- Responsive Multi-Column Live Card Grid (clean titles below cards) -->
-              <ItemsControl IsVisible="{Binding !IsFilterEmpty}"
-                            ItemsSource="{Binding FilteredStyleCards}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <WrapPanel Orientation="Horizontal"/>
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:StyleCardViewModel">
-                    <Button Classes="card-btn"
-                            Classes.active="{Binding IsActive}"
-                            Width="256"
-                            Margin="0,0,16,20"
-                            Cursor="Hand"
-                            Command="{Binding SelectCommand}"
-                            CommandParameter="{Binding StyleId}"
-                            PointerEntered="OnCardPointerEntered"
-                            PointerExited="OnCardPointerExited"
-                            AutomationProperties.Name="{Binding DisplayName}">
-                      <StackPanel Spacing="8">
-                        <Border Classes="card-frame"
-                                Height="144"
-                                CornerRadius="11"
-                                ClipToBounds="True"
-                                Background="#090B11"
-                                BorderBrush="#22FFFFFF"
-                                BorderThickness="1">
-                          <Grid>
-                            <ContentControl Tag="{Binding StyleId}"
-                                            Loaded="OnThumbHostLoaded"
-                                            Unloaded="OnThumbHostUnloaded"/>
-                            <Border IsVisible="{Binding IsActive}"
-                                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8"
-                                    Padding="8,3" CornerRadius="999"
-                                    Classes="selected-badge">
-                              <TextBlock Text="{Binding $parent[Window].((vm:StageViewModel)DataContext).SelectedBadgeLabel}" FontSize="10" FontWeight="SemiBold"/>
-                            </Border>
-                            <ToggleButton Classes="pin-pill"
-                                          HorizontalAlignment="Right" VerticalAlignment="Top"
-                                          Width="30" Height="30" Margin="8" Padding="0"
-                                          IsChecked="{Binding IsPinned, Mode=OneWay}"
-                                          Click="OnCardPinClicked"
-                                          Tag="{Binding StyleId}"
-                                          ToolTip.Tip="{Binding PinToolTip}"
-                                          AutomationProperties.Name="{Binding PinToolTip}">
-                              <Grid>
-                                <PathIcon IsVisible="{Binding !IsPinned}" Data="{StaticResource LpIconPinRegular}" Width="13" Height="13"/>
-                                <PathIcon IsVisible="{Binding IsPinned}" Data="{StaticResource LpIconPinFilled}" Width="13" Height="13"/>
-                              </Grid>
-                            </ToggleButton>
-                          </Grid>
-                        </Border>
-
-                        <Grid Margin="4,0,4,0" ColumnDefinitions="*,Auto">
-                          <TextBlock Text="{Binding DisplayName}" FontFamily="{StaticResource LpFontDisplay}" FontSize="13.5" FontWeight="SemiBold"
-                                     TextTrimming="CharacterEllipsis"
-                                     Foreground="#F8FAFC"/>
-                          <Border Grid.Column="1" Padding="8,2" CornerRadius="999"
-                                  Background="#18FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1">
-                            <TextBlock Text="{Binding CapabilityChip}" FontSize="10" FontWeight="Medium"
-                                       Foreground="#B9C4D6"/>
-                          </Border>
-                        </Grid>
-                      </StackPanel>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
-
-      <!-- Seasonal snowfall + string of lights (non-interactive; hidden in Fullscreen; still in Reduced Motion) -->
-      <ctl:HolidaySnowLayer IsVisible="{Binding ShowHolidayDecor}" IsAnimated="{Binding !IsHolidayMotionReduced}"/>
-      <ctl:HolidayGarland IsVisible="{Binding ShowHolidayDecor}" IsAnimated="{Binding !IsHolidayMotionReduced}"
-                          VerticalAlignment="Top" Height="34"/>
-
-      <!-- Floating stage toolbar -->
-      <Grid x:Name="TopGlassBar"
-            VerticalAlignment="Top"
-            Margin="18,38,18,0"
-            Opacity="{Binding TopBarOpacity}"
-            IsHitTestVisible="{Binding IsTopBarInteractive}">
-        <Grid.Transitions>
-          <Transitions>
-            <DoubleTransition Property="Opacity" Duration="0:0:0.18"/>
-          </Transitions>
-        </Grid.Transitions>
-
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-          <!-- Stage controls -->
-          <Border Grid.Column="0"
-                  Background="{DynamicResource LpSurfaceBrush}"
-                  BorderBrush="{DynamicResource LpBorderDefaultBrush}"
-                  BorderThickness="1"
-                  CornerRadius="{StaticResource LpRadiusCard}"
-                  Padding="6,4">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-              <StackPanel Orientation="Horizontal" Spacing="6" Margin="6,0,8,0" VerticalAlignment="Center">
-                <PathIcon IsVisible="{Binding !IsHolidayTheme}" Data="{StaticResource LpIconWaveform}" Width="14" Height="14"
-                          Foreground="{DynamicResource LpAccentTextBrush}"/>
-                <PathIcon IsVisible="{Binding IsHolidayTheme}" Data="{StaticResource LpIconSnowflake}" Width="14" Height="14"
-                          Foreground="{DynamicResource LpHolidayGoldBrush}"/>
-                <TextBlock Text="LyricPulse" FontWeight="SemiBold" FontSize="14"
-                           VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                <Border IsVisible="{x:Static rt:AppChannel.IsBetaBuild}"
-                        Background="{DynamicResource LpAccentTextBrush}"
-                        CornerRadius="4" Padding="5,1" VerticalAlignment="Center">
-                  <TextBlock Text="BETA" FontSize="10" FontWeight="Bold" LetterSpacing="0.6"
-                             Foreground="{DynamicResource LpSurfaceBrush}"/>
-                </Border>
-                <Border IsVisible="{Binding IsHolidayTheme}"
-                        Background="{DynamicResource LpHolidayRedBrush}"
-                        BorderBrush="{DynamicResource LpHolidayGoldBorderBrush}" BorderThickness="1"
-                        CornerRadius="999" Padding="7,1,8,1" VerticalAlignment="Center"
-                        ToolTip.Tip="Festive theme is on. Turn it off in Aesthetics."
-                        AutomationProperties.Name="{Binding HolidayGreeting}">
-                  <StackPanel Orientation="Horizontal" Spacing="4">
-                    <PathIcon Data="{StaticResource LpIconHolidayTree}" Width="10" Height="10" VerticalAlignment="Center"
-                              Foreground="{DynamicResource LpHolidayGoldBrush}"/>
-                    <TextBlock Text="{Binding HolidayGreeting}" FontSize="10" FontWeight="Bold" LetterSpacing="0.4"
-                               VerticalAlignment="Center" Foreground="{DynamicResource LpHolidaySnowBrush}"/>
-                  </StackPanel>
-                </Border>
-              </StackPanel>
-              <Border Width="1" Height="18" Background="{DynamicResource LpBorderDefaultBrush}" Margin="2,0"/>
-              <Button Classes="pill-nav" Classes.active="{Binding IsSizeFlyoutOpen}" Content="Size"
-                      Command="{Binding ToggleFlyoutCommand}" CommandParameter="{x:Static vm:StageFlyoutKind.Size}"/>
-              <Button Classes="pill-nav" Classes.active="{Binding IsFontFlyoutOpen}" Content="Font"
-                      Command="{Binding ToggleFlyoutCommand}" CommandParameter="{x:Static vm:StageFlyoutKind.Font}"/>
-              <Button Classes="pill-nav" Classes.active="{Binding IsScreenFlyoutOpen}" Content="Screen"
-                      Command="{Binding ToggleFlyoutCommand}" CommandParameter="{x:Static vm:StageFlyoutKind.Screen}"/>
-              <Button Classes="pill-nav" Classes.active="{Binding IsAestheticsFlyoutOpen}" Content="Aesthetics"
-                      Command="{Binding ToggleFlyoutCommand}" CommandParameter="{x:Static vm:StageFlyoutKind.Aesthetics}"/>
-              <Button Classes="pill-nav" Classes.active="{Binding IsVisualizerFlyoutOpen}" Content="Visualizer"
-                      Command="{Binding ToggleFlyoutCommand}" CommandParameter="{x:Static vm:StageFlyoutKind.Visualizer}"/>
-            </StackPanel>
-          </Border>
-
-          <!-- Now playing and media diagnostics -->
-          <Border Grid.Column="1"
-                  MaxWidth="290"
-                  Background="{DynamicResource LpSurfaceBrush}"
-                  BorderBrush="{DynamicResource LpBorderDefaultBrush}"
-                  BorderThickness="1"
-                  CornerRadius="{StaticResource LpRadiusCard}"
-                  Padding="4">
-            <Button x:Name="DiagnosticsPillBtn"
-                    Classes="glass-capsule"
-                    Padding="7,3" MinHeight="36"
-                    Command="{Binding ToggleFlyoutCommand}" CommandParameter="{x:Static vm:StageFlyoutKind.Diagnostics}"
-                    ToolTip.Tip="Lyrics sync and media diagnostics"
-                    AutomationProperties.HelpText="Open lyrics sync and media diagnostics">
-              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
-                <Border Width="22" Height="22" CornerRadius="6" ClipToBounds="True"
-                        Background="{DynamicResource LpSurfaceElevatedBrush}" BorderBrush="{DynamicResource LpBorderDefaultBrush}" BorderThickness="1">
-                  <Grid>
-                    <Image IsVisible="{Binding HasAlbumArt}"
-                           Source="{Binding AlbumArtBitmap}"
-                           Stretch="UniformToFill"/>
-                    <PathIcon IsVisible="{Binding !HasAlbumArt}"
-                              Data="{StaticResource LpIconMusicNote}" Width="12" Height="12"
-                              Foreground="{DynamicResource LpAccentTextBrush}"/>
-                  </Grid>
-                </Border>
-                <Ellipse Grid.Column="1" Width="7" Height="7" VerticalAlignment="Center"
-                         Fill="{Binding MediaHealthDotBrush}"/>
-                <TextBlock Grid.Column="2" Text="{Binding MediaTrackTitle}"
-                           FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                           VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                <Border Grid.Column="3" Padding="5,2" CornerRadius="{StaticResource LpRadiusBadge}"
-                        IsVisible="{Binding !ShowTroubleshootingPill}"
-                        Background="{DynamicResource LpSurfaceElevatedBrush}" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding TimingOffsetDisplay}" FontFamily="{StaticResource LpFontMono}"
-                             FontFeatures="tnum" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-                </Border>
-                <Border Grid.Column="3" Padding="5,2" CornerRadius="{StaticResource LpRadiusBadge}"
-                        IsVisible="{Binding ShowTroubleshootingPill}"
-                        Background="{DynamicResource LpWarningSoftBgBrush}" VerticalAlignment="Center">
-                  <TextBlock Text="Check lyrics" FontSize="12" Foreground="{DynamicResource LpWarningTextBrush}"/>
-                </Border>
-              </Grid>
-            </Button>
-          </Border>
-
-          <!-- Stage actions -->
-          <Border Grid.Column="2"
-                  Background="{DynamicResource LpSurfaceBrush}"
-                  BorderBrush="{DynamicResource LpBorderDefaultBrush}"
-                  BorderThickness="1"
-                  CornerRadius="{StaticResource LpRadiusCard}"
-                  Padding="6,4">
-            <StackPanel Orientation="Horizontal" Spacing="5">
-              <ToggleButton Classes="toolbar-toggle" Content="Demo" FontSize="14" Padding="10,6" MinHeight="36"
-                            IsChecked="{Binding IsDemoMode, Mode=OneWay}"
-                            Command="{Binding ToggleDemoModeCommand}"
-                            ToolTip.Tip="Toggle looping Neon Horizon demo preview"/>
-              <ToggleButton Classes="toolbar-toggle" Width="36" Height="36" Padding="0"
-                            IsChecked="{Binding DesktopOverlayEnabled, Mode=OneWay}"
-                            Command="{Binding ToggleDesktopOverlayCommand}"
-                            ToolTip.Tip="Toggle transparent click-through desktop overlay"
-                            AutomationProperties.Name="Toggle Desktop Overlay">
-                <PathIcon Data="{StaticResource LpIconEyeRegular}" Width="16" Height="16"/>
-              </ToggleButton>
-              <ToggleButton x:Name="SettingsToggleBtn"
-                            Classes="toolbar-toggle"
-                            Width="36" Height="36" Padding="0"
-                            IsChecked="{Binding IsSettingsDrawerOpen, Mode=OneWay}"
-                            Command="{Binding ToggleSettingsDrawerCommand}"
-                            ToolTip.Tip="Settings (Ctrl+,)"
-                            AutomationProperties.Name="Toggle Settings drawer">
-                <PathIcon Data="{StaticResource LpIconSettingsRegular}" Width="16" Height="16"/>
-              </ToggleButton>
-              <Button CornerRadius="{StaticResource LpRadiusControl}"
-                      Width="36" Height="36" Padding="0"
-                      Command="{Binding ToggleFullscreenCommand}"
-                      ToolTip.Tip="Full screen (F11)"
-                      AutomationProperties.Name="Toggle full screen">
-                <PathIcon Data="{StaticResource LpIconFullscreenEnter}" Width="15" Height="15"/>
-              </Button>
-            </StackPanel>
-          </Border>
-        </Grid>
-      </Grid>
-
-      <ProgressBar VerticalAlignment="Top" HorizontalAlignment="Center"
-                   Width="180" Height="1.5" Margin="0,4,0,0" Opacity="0.65"
+      <ProgressBar x:Name="LoadingBar"
+                   VerticalAlignment="Top" HorizontalAlignment="Center"
+                   Width="180" Height="2" MinHeight="2" Margin="0,94,0,0" Opacity="0.7"
                    CornerRadius="1" IsIndeterminate="True"
-                   Foreground="{DynamicResource LpAccentPrimaryBrush}">
+                   Foreground="{DynamicResource LpAccentBorderBrush}">
         <ProgressBar.IsVisible>
           <MultiBinding Converter="{x:Static conv:BoolConverters.And}">
             <Binding Path="IsLoadingLyrics"/>
@@ -686,358 +448,464 @@
         </ProgressBar.IsVisible>
       </ProgressBar>
 
-      <!-- Quick Glass Flyout Popover Container -->
-      <Border x:Name="FlyoutCard"
-              IsVisible="{Binding IsAnyFlyoutOpen}"
+      <!-- Header: brand and player on the left, overlay and window actions on the right -->
+      <Grid x:Name="StudioHeader"
+            VerticalAlignment="Top"
+            Margin="16,44,16,0"
+            ColumnDefinitions="Auto,*,Auto">
+        <Border Grid.Column="0" Classes="chrome" Height="44" Padding="6,4">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="6,0,8,0" VerticalAlignment="Center">
+              <PathIcon IsVisible="{Binding !IsHolidayTheme}" Data="{StaticResource LpIconWaveform}"
+                        Width="16" Height="16" VerticalAlignment="Center"
+                        Foreground="{DynamicResource LpAccentTextBrush}"/>
+              <PathIcon IsVisible="{Binding IsHolidayTheme}" Data="{StaticResource LpIconSnowflake}"
+                        Width="16" Height="16" VerticalAlignment="Center"
+                        Foreground="{DynamicResource LpAccentTextBrush}"
+                        ToolTip.Tip="{Binding HolidayGreeting}"/>
+              <TextBlock Text="LyricPulse" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                         Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+              <Border IsVisible="{x:Static rt:AppChannel.IsBetaBuild}"
+                      Background="{DynamicResource LpAccentTextBrush}"
+                      CornerRadius="4" Padding="5,1" VerticalAlignment="Center">
+                <TextBlock Text="BETA" FontSize="10" FontWeight="Bold" LetterSpacing="0.6"
+                           Foreground="{DynamicResource LpSurfaceBrush}"/>
+              </Border>
+            </StackPanel>
+            <Border Width="1" Height="20" VerticalAlignment="Center" Background="{DynamicResource LpGlassDividerBrush}"/>
+            <Button x:Name="PlayerChip" Classes="flat" Margin="2,0,0,0"
+                    Command="{Binding OpenSettingsTabCommand}"
+                    CommandParameter="{x:Static vm:StudioSettingsTab.AudioAndSync}"
+                    ToolTip.Tip="{Binding MediaStatusLabel}"
+                    AutomationProperties.Name="{Binding MediaStatusLabel}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{Binding MediaHealthDotBrush}"/>
+                <TextBlock Text="{Binding PlayerSourceText}" MaxWidth="150" TextTrimming="CharacterEllipsis"
+                           FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Classes="chrome" Height="44" Padding="4">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <ToggleButton Classes="icon"
+                          IsChecked="{Binding DesktopOverlayEnabled, Mode=OneWay}"
+                          Command="{Binding ToggleDesktopOverlayCommand}"
+                          ToolTip.Tip="Desktop lyrics over your apps"
+                          AutomationProperties.Name="Desktop lyrics">
+              <Panel>
+                <PathIcon IsVisible="{Binding DesktopOverlayEnabled}" Data="{StaticResource LpIconEyeRegular}" Width="16" Height="16"/>
+                <PathIcon IsVisible="{Binding !DesktopOverlayEnabled}" Data="{StaticResource LpIconEyeOffFilled}" Width="16" Height="16"/>
+              </Panel>
+            </ToggleButton>
+            <ToggleButton Classes="icon"
+                          IsChecked="{Binding IsClickThroughLocked, Mode=OneWay}"
+                          Command="{Binding ToggleClickThroughLockCommand}"
+                          ToolTip.Tip="{Binding ClickThroughToolTip}"
+                          AutomationProperties.Name="Click-through lock">
+              <Panel>
+                <PathIcon IsVisible="{Binding IsClickThroughLocked}" Data="{StaticResource LpIconLockClosed}" Width="16" Height="16"/>
+                <PathIcon IsVisible="{Binding !IsClickThroughLocked}" Data="{StaticResource LpIconLockOpen}" Width="16" Height="16"/>
+              </Panel>
+            </ToggleButton>
+            <Border Width="1" Height="20" Margin="4,0" VerticalAlignment="Center" Background="{DynamicResource LpGlassDividerBrush}"/>
+            <ToggleButton x:Name="SettingsToggleBtn" Classes="icon"
+                          IsChecked="{Binding IsSettingsDrawerOpen, Mode=OneWay}"
+                          Command="{Binding ToggleSettingsDrawerCommand}"
+                          ToolTip.Tip="Settings (Ctrl+,)"
+                          AutomationProperties.Name="Settings">
+              <PathIcon Data="{StaticResource LpIconSettingsRegular}" Width="16" Height="16"/>
+            </ToggleButton>
+            <Button Classes="icon"
+                    Command="{Binding ToggleFullscreenCommand}"
+                    ToolTip.Tip="{Binding FullscreenToggleLabel}"
+                    AutomationProperties.Name="{Binding FullscreenToggleLabel}">
+              <Panel>
+                <PathIcon IsVisible="{Binding !IsFullscreen}" Data="{StaticResource LpIconFullscreenEnter}" Width="15" Height="15"/>
+                <PathIcon IsVisible="{Binding IsFullscreen}" Data="{StaticResource LpIconFullscreenExit}" Width="15" Height="15"/>
+              </Panel>
+            </Button>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- First run: one line on desktop lyrics, shown once per fresh profile -->
+      <Border x:Name="WelcomeTip"
+              Classes="chrome"
+              IsVisible="{Binding ShowWelcomeTip}"
               HorizontalAlignment="Center" VerticalAlignment="Top"
-              Margin="0,92,0,0" Width="408" Padding="18"
+              MaxWidth="660" Margin="16,100,16,0" Padding="14,6,6,6">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <PathIcon Data="{StaticResource LpIconDesktopRegular}" Width="16" Height="16" VerticalAlignment="Center"
+                    Foreground="{DynamicResource LpAccentTextBrush}"/>
+          <TextBlock Grid.Column="1" Text="{Binding WelcomeTipText}" TextWrapping="Wrap"
+                     FontSize="13" LineHeight="19" VerticalAlignment="Center"
+                     Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+          <Button Grid.Column="2" Classes="ghost small" Content="Got it" VerticalAlignment="Center"
+                  Command="{Binding DismissWelcomeTipCommand}"/>
+        </Grid>
+      </Border>
+
+      <!-- Media transport and quick actions -->
+      <Border x:Name="TransportDock"
+              Classes="chrome"
               CornerRadius="18"
-              Background="{DynamicResource LpGlassPopoverBrush}"
-              BorderBrush="{DynamicResource LpGlassChromeBorderBrush}" BorderThickness="1"
-              BoxShadow="{DynamicResource LpShadowPopover}">
-        <StackPanel Spacing="12">
-          <!-- Size Flyout -->
-          <StackPanel IsVisible="{Binding IsSizeFlyoutOpen}" Spacing="10">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Typography &amp; Stage Size" FontFamily="{StaticResource LpFontDisplay}" FontWeight="Bold" FontSize="15" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <Button Classes="chip" Grid.Column="1" Content="Done" FontSize="11" FontWeight="SemiBold" Padding="11,4" CornerRadius="999" Command="{Binding ClosePopupsCommand}"/>
-            </Grid>
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Stage Hero Size (Concert Scale)" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-              <TextBlock Grid.Column="1" Text="{Binding FullscreenStageScalePercent, StringFormat='{}{0}%'}" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12" Foreground="{DynamicResource LpAccentTextBrush}"/>
-            </Grid>
-            <Slider Minimum="120" Maximum="260" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding FullscreenStageScalePercent}"/>
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Base Lyric Scale" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-              <TextBlock Grid.Column="1" Text="{Binding FontScalePercent, StringFormat='{}{0}%'}" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12" Foreground="{DynamicResource LpAccentTextBrush}"/>
-            </Grid>
-            <Slider Minimum="60" Maximum="160" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding FontScalePercent}"/>
-          </StackPanel>
+              VerticalAlignment="Bottom"
+              HorizontalAlignment="Stretch"
+              MaxWidth="780"
+              Margin="16,0,16,16"
+              Padding="14,6,14,12">
+        <Grid RowDefinitions="Auto,Auto">
+          <Grid ColumnDefinitions="46,*,46" ColumnSpacing="8">
+            <TextBlock Text="{Binding TransportElapsedText}"
+                       FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="11"
+                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                       Foreground="{DynamicResource LpTextSecondaryBrush}"/>
+            <Slider x:Name="TransportScrubber" Grid.Column="1"
+                    Minimum="0"
+                    Maximum="{Binding TransportSliderMaximum}"
+                    IsEnabled="{Binding CanSeek}"
+                    SmallChange="5" LargeChange="15"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Song position"
+                    AutomationProperties.HelpText="Drag or click to jump. Arrow keys step 5 seconds.">
+              <Slider.Resources>
+                <x:Double x:Key="SliderHorizontalThumbWidth">14</x:Double>
+                <x:Double x:Key="SliderHorizontalThumbHeight">14</x:Double>
+                <CornerRadius x:Key="SliderThumbCornerRadius">7</CornerRadius>
+                <x:Double x:Key="SliderHorizontalHeight">28</x:Double>
+              </Slider.Resources>
+            </Slider>
+            <TextBlock Grid.Column="2" Text="{Binding TransportDurationText}"
+                       FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="11"
+                       HorizontalAlignment="Left" VerticalAlignment="Center"
+                       Foreground="{DynamicResource LpTextSecondaryBrush}"/>
+          </Grid>
 
-          <!-- Font Flyout (10 Studio Typefaces) -->
-          <StackPanel IsVisible="{Binding IsFontFlyoutOpen}" Spacing="10">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Stage Typeface" FontFamily="{StaticResource LpFontDisplay}" FontWeight="Bold" FontSize="15" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <Button Classes="chip" Grid.Column="1" Content="Done" FontSize="11" FontWeight="SemiBold" Padding="11,4" CornerRadius="999" Command="{Binding ClosePopupsCommand}"/>
-            </Grid>
-            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-              <Button Classes="chip" Classes.active="{Binding IsJostSelected}" Grid.Row="0" Grid.Column="0" Padding="9,7" CornerRadius="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SelectFontCommand}" CommandParameter="Jost">
-                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                  <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                    <TextBlock Text="Aa" FontFamily="{StaticResource LpFontJost}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center"><TextBlock Text="Jost" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="Geometric" FontSize="10" Foreground="{DynamicResource LpTextTertiaryBrush}"/></StackPanel>
-                </StackPanel>
-              </Button>
-              <Button Classes="chip" Classes.active="{Binding IsBodoniSelected}" Grid.Row="0" Grid.Column="1" Padding="9,7" CornerRadius="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SelectFontCommand}" CommandParameter="Bodoni Moda">
-                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                  <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                    <TextBlock Text="Aa" FontFamily="{StaticResource LpFontBodoni}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center"><TextBlock Text="Bodoni Moda" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="Editorial" FontSize="10" Foreground="{DynamicResource LpTextTertiaryBrush}"/></StackPanel>
-                </StackPanel>
-              </Button>
-              <Button Classes="chip" Classes.active="{Binding IsMulishSelected}" Grid.Row="1" Grid.Column="0" Padding="9,7" CornerRadius="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SelectFontCommand}" CommandParameter="Mulish">
-                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                  <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                    <TextBlock Text="Aa" FontFamily="{StaticResource LpFontMulish}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center"><TextBlock Text="Mulish" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="Humanist" FontSize="10" Foreground="{DynamicResource LpTextTertiaryBrush}"/></StackPanel>
-                </StackPanel>
-              </Button>
-              <Button Classes="chip" Classes.active="{Binding IsNunitoSelected}" Grid.Row="1" Grid.Column="1" Padding="9,7" CornerRadius="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SelectFontCommand}" CommandParameter="Nunito">
-                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                  <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                    <TextBlock Text="Aa" FontFamily="{StaticResource LpFontNunito}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center"><TextBlock Text="Nunito" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="Rounded" FontSize="10" Foreground="{DynamicResource LpTextTertiaryBrush}"/></StackPanel>
-                </StackPanel>
-              </Button>
-              <Button Classes="chip" Classes.active="{Binding IsBahnschriftSelected}" Grid.Row="2" Grid.Column="0" Padding="9,7" CornerRadius="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SelectFontCommand}" CommandParameter="Bahnschrift">
-                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                  <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                    <TextBlock Text="Aa" FontFamily="{StaticResource LpFontBahnschrift}" FontWeight="SemiBold" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center"><TextBlock Text="Bahnschrift" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="Industrial DIN" FontSize="10" Foreground="{DynamicResource LpTextTertiaryBrush}"/></StackPanel>
-                </StackPanel>
-              </Button>
-              <Button Classes="chip" Classes.active="{Binding IsGeorgiaSelected}" Grid.Row="2" Grid.Column="1" Padding="9,7" CornerRadius="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SelectFontCommand}" CommandParameter="Georgia">
-                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                  <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                    <TextBlock Text="Aa" FontFamily="{StaticResource LpFontGeorgia}" FontWeight="Bold" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center"><TextBlock Text="Georgia" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="Classic serif" FontSize="10" Foreground="{DynamicResource LpTextTertiaryBrush}"/></StackPanel>
-                </StackPanel>
-              </Button>
-              <Button Classes="chip" Classes.active="{Binding IsImpactSelected}" Grid.Row="3" Grid.Column="0" Padding="9,7" CornerRadius="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SelectFontCommand}" CommandParameter="Impact">
-                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                  <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                    <TextBlock Text="Aa" FontFamily="{StaticResource LpFontImpact}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center"><TextBlock Text="Impact" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="Poster heavy" FontSize="10" Foreground="{DynamicResource LpTextTertiaryBrush}"/></StackPanel>
-                </StackPanel>
-              </Button>
-              <Button Classes="chip" Classes.active="{Binding IsSitkaDisplaySelected}" Grid.Row="3" Grid.Column="1" Padding="9,7" CornerRadius="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SelectFontCommand}" CommandParameter="Sitka Display">
-                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                  <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                    <TextBlock Text="Aa" FontFamily="{StaticResource LpFontSitka}" FontWeight="Bold" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center"><TextBlock Text="Sitka Display" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="Lyric serif" FontSize="10" Foreground="{DynamicResource LpTextTertiaryBrush}"/></StackPanel>
-                </StackPanel>
-              </Button>
-              <Button Classes="chip" Classes.active="{Binding IsInkFreeSelected}" Grid.Row="4" Grid.Column="0" Padding="9,7" CornerRadius="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SelectFontCommand}" CommandParameter="Ink Free">
-                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                  <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                    <TextBlock Text="Aa" FontFamily="{StaticResource LpFontInkFree}" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center"><TextBlock Text="Ink Free" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="Handwritten" FontSize="10" Foreground="{DynamicResource LpTextTertiaryBrush}"/></StackPanel>
-                </StackPanel>
-              </Button>
-              <Button Classes="chip" Classes.active="{Binding IsCascadiaMonoSelected}" Grid.Row="4" Grid.Column="1" Padding="9,7" CornerRadius="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Command="{Binding SelectFontCommand}" CommandParameter="Cascadia Mono">
-                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                  <Border Width="30" Height="30" CornerRadius="7" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-                    <TextBlock Text="Aa" FontFamily="{StaticResource LpFontMono}" FontWeight="SemiBold" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  </Border>
-                  <StackPanel VerticalAlignment="Center"><TextBlock Text="Cascadia" FontSize="12" FontWeight="SemiBold"/><TextBlock Text="Studio mono" FontSize="10" Foreground="{DynamicResource LpTextTertiaryBrush}"/></StackPanel>
-                </StackPanel>
-              </Button>
-            </Grid>
-          </StackPanel>
-
-          <!-- Screen Flyout -->
-          <StackPanel IsVisible="{Binding IsScreenFlyoutOpen}" Spacing="10">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Screen &amp; Overlay Mode" FontFamily="{StaticResource LpFontDisplay}" FontWeight="Bold" FontSize="15" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <Button Classes="chip" Grid.Column="1" Content="Done" FontSize="11" FontWeight="SemiBold" Padding="11,4" CornerRadius="999" Command="{Binding ClosePopupsCommand}"/>
-            </Grid>
-            <Button Classes="cta-primary" Content="{Binding FullscreenButtonLabel}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="10" Padding="10,9"
-                    FontWeight="SemiBold"
-                    Command="{Binding ToggleFullscreenCommand}"/>
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Transparent Desktop Overlay" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding DesktopOverlayEnabled}" OnContent="" OffContent=""/>
-            </Grid>
-            <Button Classes="chip" Content="Open OBS Chroma-Key Window" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="9"
-                    Command="{Binding ToggleObsWindowCommand}"/>
-            <Button Classes="chip" Content="All Monitor &amp; Safe-Zone Options..." HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="9"
-                    Command="{Binding ToggleSettingsDrawerCommand}"/>
-          </StackPanel>
-
-          <!-- Aesthetics Flyout -->
-          <StackPanel IsVisible="{Binding IsAestheticsFlyoutOpen}" Spacing="10">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Aesthetics &amp; Backdrop" FontFamily="{StaticResource LpFontDisplay}" FontWeight="Bold" FontSize="15" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <Button Classes="chip" Grid.Column="1" Content="Done" FontSize="11" FontWeight="SemiBold" Padding="11,4" CornerRadius="999" Command="{Binding ClosePopupsCommand}"/>
-            </Grid>
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <Button Classes="chip" Classes.active="{Binding IsAlbumArtBackdrop}" Grid.Column="0" Content="Album Art" FontSize="12" FontWeight="SemiBold" Padding="8,8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="9"
-                      Command="{Binding SelectBackdropModeCommand}" CommandParameter="{x:Static m:StageBackdropMode.AlbumArtBlur}"/>
-              <Button Classes="chip" Classes.active="{Binding IsPureBlackBackdrop}" Grid.Column="1" Content="Pure Black" FontSize="12" FontWeight="SemiBold" Padding="8,8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="9"
-                      Command="{Binding SelectBackdropModeCommand}" CommandParameter="{x:Static m:StageBackdropMode.PureBlack}"/>
-            </Grid>
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Color-Changing Sweep Layer" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding ShowColorSweepLayer}" OnContent="" OffContent=""/>
-            </Grid>
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Party Energy" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-              <TextBlock Grid.Column="1" Text="{Binding PartyEnergyPercent, StringFormat='{}{0}%'}" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12" Foreground="{DynamicResource LpAccentTextBrush}"/>
-            </Grid>
-            <Slider Minimum="50" Maximum="150" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding PartyEnergyPercent}"/>
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Auto-Sync Album Colors" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoSyncColors}" OnContent="" OffContent=""/>
-            </Grid>
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" IsVisible="{Binding IsHolidaySeason}">
-              <PathIcon Data="{StaticResource LpIconGift}" Width="14" Height="14" VerticalAlignment="Center"
-                        Foreground="{DynamicResource LpHolidayGoldBrush}"/>
-              <TextBlock Grid.Column="1" Text="Festive Holiday Theme" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <ToggleSwitch Grid.Column="2" IsChecked="{Binding FestiveThemeEnabled}" OnContent="" OffContent=""
-                            AutomationProperties.Name="Festive holiday theme"/>
-            </Grid>
-          </StackPanel>
-
-          <!-- Visualizer & Edges Glow Flyout -->
-          <StackPanel IsVisible="{Binding IsVisualizerFlyoutOpen}" Spacing="10">
-            <Grid ColumnDefinitions="*,Auto">
-              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <PathIcon Data="{StaticResource LpIconEqualizer}" Width="15" Height="15" Foreground="{DynamicResource LpAccentTextBrush}"/>
-                <TextBlock Text="Visualizer &amp; Edges Glow" FontFamily="{StaticResource LpFontDisplay}" FontWeight="Bold" FontSize="15" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*" ColumnSpacing="12">
+            <!-- Now playing -->
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
+              <Border Width="40" Height="40" CornerRadius="8" ClipToBounds="True"
+                      Background="{DynamicResource LpSurfaceElevatedBrush}"
+                      BorderBrush="{DynamicResource LpMediaOutlineBrush}" BorderThickness="1">
+                <Panel>
+                  <Image IsVisible="{Binding HasAlbumArt}" Source="{Binding AlbumArtBitmap}" Stretch="UniformToFill"/>
+                  <PathIcon IsVisible="{Binding !HasAlbumArt}" Data="{StaticResource LpIconMusicNote}" Width="16" Height="16"
+                            Foreground="{DynamicResource LpAccentTextBrush}"/>
+                </Panel>
+              </Border>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="{Binding MediaTrackTitle}" FontSize="14" FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                <TextBlock Text="{Binding MediaArtistText}" FontSize="12"
+                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
               </StackPanel>
-              <Button Classes="chip" Grid.Column="1" Content="Done" FontSize="11" FontWeight="SemiBold" Padding="11,4" CornerRadius="999" Command="{Binding ClosePopupsCommand}"/>
             </Grid>
 
-            <Border Padding="9,6" CornerRadius="9" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Audio Engine" FontSize="11" Foreground="{DynamicResource LpTextSecondaryBrush}" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="{Binding AudioStatusLabel}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource LpAccentTextBrush}"/>
-              </Grid>
-            </Border>
-
-            <TextBlock Text="Audio Visualizer Style" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-            <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="6">
-              <Button Classes="chip" Classes.active="{Binding IsVisNone}" Grid.Row="0" Grid.Column="0" Content="Off" FontSize="11" Padding="6,6" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.None}"/>
-              <Button Classes="chip" Classes.active="{Binding IsVisSpectrumBars}" Grid.Row="0" Grid.Column="1" Content="Spectrum" FontSize="11" Padding="6,6" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.SpectrumBars}"/>
-              <Button Classes="chip" Classes.active="{Binding IsVisRadialHalo}" Grid.Row="0" Grid.Column="2" Content="Halo" FontSize="11" Padding="6,6" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.RadialHalo}"/>
-              <Button Classes="chip" Classes.active="{Binding IsVisFluidWave}" Grid.Row="1" Grid.Column="0" Content="Fluid Wave" FontSize="11" Padding="6,6" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.FluidWave}"/>
-              <Button Classes="chip" Classes.active="{Binding IsVisParticleField}" Grid.Row="1" Grid.Column="1" Content="Particles" FontSize="11" Padding="6,6" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.ParticleField}"/>
-              <Button Classes="chip" Classes.active="{Binding IsVisBassHorizon}" Grid.Row="1" Grid.Column="2" Content="Horizon" FontSize="11" Padding="6,6" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectAudioVisualizerModeCommand}" CommandParameter="{x:Static m:AudioVisualizerMode.BassHorizon}"/>
-            </Grid>
-
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Visualizer Intensity" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-              <TextBlock Grid.Column="1" Text="{Binding AudioVisualizerIntensityPercent, StringFormat='{}{0}%'}" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12" Foreground="{DynamicResource LpAccentTextBrush}"/>
-            </Grid>
-            <Slider Minimum="20" Maximum="150" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding AudioVisualizerIntensityPercent}"/>
-
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource LpIconGlowRim}" Width="14" Height="14" Foreground="{DynamicResource LpAccentTextBrush}"/>
-              <TextBlock Text="Edges Glow Perimeter" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-            </StackPanel>
-            <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="6">
-              <Button Classes="chip" Classes.active="{Binding IsEdgeGlowOff}" Grid.Row="0" Grid.Column="0" Content="Off" FontSize="11" Padding="4,6" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.Off}"/>
-              <Button Classes="chip" Classes.active="{Binding IsEdgeGlowSoftAmbient}" Grid.Row="0" Grid.Column="1" Content="Ambient" FontSize="11" Padding="4,6" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.SoftAmbient}"/>
-              <Button Classes="chip" Classes.active="{Binding IsEdgeGlowBeatPulse}" Grid.Row="0" Grid.Column="2" Content="Pulse" FontSize="11" Padding="4,6" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.BeatPulse}"/>
-              <Button Classes="chip" Classes.active="{Binding IsEdgeGlowNeonRim}" Grid.Row="1" Grid.Column="0" Content="Neon Rim" FontSize="11" Padding="4,6" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.NeonRim}"/>
-              <Button Classes="chip" Classes.active="{Binding IsEdgeGlowNeonRush}" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Content="Neon Rush" FontSize="11" Padding="4,6" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                      Command="{Binding SelectEdgeGlowModeCommand}" CommandParameter="{x:Static m:EdgeGlowMode.NeonRush}"/>
-            </Grid>
-
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Edges Glow Intensity" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-              <TextBlock Grid.Column="1" Text="{Binding EdgeGlowIntensityPercent, StringFormat='{}{0}%'}" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12" Foreground="{DynamicResource LpAccentTextBrush}"/>
-            </Grid>
-            <Slider Minimum="0" Maximum="150" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding EdgeGlowIntensityPercent}"/>
-
-            <StackPanel IsVisible="{Binding IsEdgeGlowActive}" Spacing="6">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="System-Wide Monitor Glow (Lumn Mode)" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                <ToggleSwitch Grid.Column="1" IsChecked="{Binding EdgeGlowDesktopEnabled}" OnContent="" OffContent=""/>
-              </Grid>
-
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="2-Color Gradient (60/40)" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-                <ToggleSwitch Grid.Column="1" IsChecked="{Binding EdgeGlowTwoColorGradient}" OnContent="" OffContent=""/>
-              </Grid>
-
-              <TextBlock Text="Glow Animation" FontSize="11" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
-                <Button Classes="chip" Classes.active="{Binding IsEdgeGlowAnimMusicSync}" Grid.Column="0" Content="Music Sync" FontSize="11" Padding="4,5" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                        Command="{Binding SelectEdgeGlowAnimationCommand}" CommandParameter="{x:Static m:EdgeGlowAnimationMode.MusicSync}"/>
-                <Button Classes="chip" Classes.active="{Binding IsEdgeGlowAnimAmbientDrift}" Grid.Column="1" Content="Drift" FontSize="11" Padding="4,5" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                        Command="{Binding SelectEdgeGlowAnimationCommand}" CommandParameter="{x:Static m:EdgeGlowAnimationMode.AmbientDrift}"/>
-                <Button Classes="chip" Classes.active="{Binding IsEdgeGlowAnimStill}" Grid.Column="2" Content="Still" FontSize="11" Padding="4,5" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                        Command="{Binding SelectEdgeGlowAnimationCommand}" CommandParameter="{x:Static m:EdgeGlowAnimationMode.Still}"/>
-              </Grid>
-
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Glow Thickness" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-                <TextBlock Grid.Column="1" Text="{Binding EdgeGlowThicknessPercent, StringFormat='{}{0}%'}" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12" Foreground="{DynamicResource LpAccentTextBrush}"/>
-              </Grid>
-              <Slider Minimum="40" Maximum="250" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding EdgeGlowThicknessPercent}"/>
-
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Inward Glow Spill" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-                <TextBlock Grid.Column="1" Text="{Binding EdgeGlowSpillPercent, StringFormat='{}{0}%'}" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12" Foreground="{DynamicResource LpAccentTextBrush}"/>
-              </Grid>
-              <Slider Minimum="25" Maximum="200" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding EdgeGlowSpillPercent}"/>
+            <!-- Transport -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button Classes="icon round" VerticalAlignment="Center"
+                      Command="{Binding PreviousTrackCommand}"
+                      ToolTip.Tip="Previous track" AutomationProperties.Name="Previous track">
+                <PathIcon Data="{StaticResource LpIconPrevious}" Width="14" Height="14"/>
+              </Button>
+              <Button Classes="play"
+                      Command="{Binding TogglePlayPauseCommand}"
+                      ToolTip.Tip="{Binding PlayPauseLabel}"
+                      AutomationProperties.Name="{Binding PlayPauseLabel}">
+                <Panel>
+                  <PathIcon IsVisible="{Binding !IsTransportPlaying}" Data="{StaticResource LpIconPlay}" Width="16" Height="16" Margin="2,0,0,0"/>
+                  <PathIcon IsVisible="{Binding IsTransportPlaying}" Data="{StaticResource LpIconPause}" Width="16" Height="16"/>
+                </Panel>
+              </Button>
+              <Button Classes="icon round" VerticalAlignment="Center"
+                      Command="{Binding NextTrackCommand}"
+                      ToolTip.Tip="Next track" AutomationProperties.Name="Next track">
+                <PathIcon Data="{StaticResource LpIconNext}" Width="14" Height="14"/>
+              </Button>
             </StackPanel>
 
-            <StackPanel IsVisible="{Binding IsEdgeGlowNeonRush}" Spacing="6">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Neon Rush Speed" FontSize="12" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-                <TextBlock Grid.Column="1" Text="{Binding EdgeGlowSpeedPercent, StringFormat='{}{0}%'}" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12" Foreground="{DynamicResource LpAccentTextBrush}"/>
-              </Grid>
-              <Slider Minimum="20" Maximum="250" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding EdgeGlowSpeedPercent}"/>
-            </StackPanel>
-          </StackPanel>
-
-          <!-- Diagnostics & Sync Offset Flyout -->
-          <StackPanel IsVisible="{Binding IsDiagnosticsFlyoutOpen}" Spacing="10">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Media, Sync Offset &amp; Audio" FontFamily="{StaticResource LpFontDisplay}" FontWeight="Bold" FontSize="15" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <Button Classes="chip" Grid.Column="1" Content="Done" FontSize="11" FontWeight="SemiBold" Padding="11,4" CornerRadius="999" Command="{Binding ClosePopupsCommand}"/>
-            </Grid>
-
-            <!-- 5-Step Tabular Timing Offset inside Diagnostics Popover -->
-            <Border Padding="9" CornerRadius="10" Background="{DynamicResource LpGlassTileBrush}" BorderBrush="{DynamicResource LpGlassTileBorderBrush}" BorderThickness="1">
-              <StackPanel Spacing="6" IsEnabled="{Binding CanAdjustOffset}">
-                <TextBlock Text="Per-Song Lyric Timing Offset" FontSize="11" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-                <Grid ColumnDefinitions="*,*,Auto,*,*" ColumnSpacing="4">
-                  <Button Classes="chip" Grid.Column="0" Content="−1s" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="11"
-                          Padding="6,5" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                          Command="{Binding NudgeOffsetCommand}" CommandParameter="-1.0"
-                          AutomationProperties.Name="Shift lyrics 1 second earlier"/>
-                  <Button Classes="chip" Grid.Column="1" Content="−0.5s" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="11"
-                          Padding="6,5" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+            <!-- Lyrics timing and styles -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12"
+                        HorizontalAlignment="Right" VerticalAlignment="Center">
+              <Border x:Name="SyncPill" Classes="tile"
+                      Width="112" Height="36" CornerRadius="18" Padding="2"
+                      IsEnabled="{Binding CanAdjustOffset}">
+                <Grid ColumnDefinitions="30,*,30">
+                  <Button Classes="icon round" Width="30" Height="30" CornerRadius="15"
+                          Content="−" FontSize="16"
                           Command="{Binding NudgeOffsetCommand}" CommandParameter="-0.5"
-                          AutomationProperties.Name="Shift lyrics 0.5 seconds earlier"/>
-                  <Button Grid.Column="2" Content="{Binding TimingOffsetDisplay}"
-                          FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="11" FontWeight="SemiBold"
-                          Padding="10,5" CornerRadius="8" Cursor="Hand"
-                          Background="{DynamicResource LpAccentSoftBgBrush}"
-                          BorderBrush="{DynamicResource LpAccentBorderBrush}" BorderThickness="1"
-                          Foreground="{DynamicResource LpAccentTextBrush}"
-                          Command="{Binding ResetOffsetCommand}"
-                          ToolTip.Tip="Click to reset per-song timing offset to 0.0s"/>
-                  <Button Classes="chip" Grid.Column="3" Content="+0.5s" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="11"
-                          Padding="6,5" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                          ToolTip.Tip="Lyrics 0.5 s earlier (Ctrl+Left)"
+                          AutomationProperties.Name="Show lyrics half a second earlier"/>
+                  <Button Grid.Column="1" Classes="flat" Height="30" Padding="2,0" CornerRadius="15"
+                          HorizontalAlignment="Stretch"
+                          FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12"
+                          Content="{Binding TimingOffsetDisplay}"
+                          Command="{Binding TogglePopoverCommand}"
+                          CommandParameter="{x:Static vm:StudioPopoverKind.SyncOffset}"
+                          ToolTip.Tip="Lyrics timing for this song"
+                          AutomationProperties.Name="Lyrics timing"/>
+                  <Button Grid.Column="2" Classes="icon round" Width="30" Height="30" CornerRadius="15"
+                          Content="+" FontSize="16"
                           Command="{Binding NudgeOffsetCommand}" CommandParameter="0.5"
-                          AutomationProperties.Name="Shift lyrics 0.5 seconds later"/>
-                  <Button Classes="chip" Grid.Column="4" Content="+1s" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="11"
-                          Padding="6,5" CornerRadius="8" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                          Command="{Binding NudgeOffsetCommand}" CommandParameter="1.0"
-                          AutomationProperties.Name="Shift lyrics 1 second later"/>
+                          ToolTip.Tip="Lyrics 0.5 s later (Ctrl+Right)"
+                          AutomationProperties.Name="Show lyrics half a second later"/>
                 </Grid>
-              </StackPanel>
-            </Border>
-
-            <StackPanel Spacing="6">
-              <TextBlock Text="{Binding DiagnosticGsmtcLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <TextBlock Text="{Binding DiagnosticLyricsLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-              <TextBlock Text="{Binding DiagnosticAudioLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
-              <TextBlock Text="{Binding DiagnosticDisplaysLine}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
+              </Border>
+              <ToggleButton x:Name="StylesButton" Classes="tile"
+                            Width="144" Height="36"
+                            IsChecked="{Binding IsStyleBrowserOpen, Mode=OneWay}"
+                            Command="{Binding ToggleStyleBrowserCommand}"
+                            ToolTip.Tip="Browse styles (Ctrl+F)"
+                            AutomationProperties.Name="Browse styles">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <PathIcon Data="{StaticResource LpIconStyles}" Width="14" Height="14" VerticalAlignment="Center"/>
+                  <TextBlock Text="{Binding SelectedStyleInfo.DisplayName}" MaxWidth="96" TextTrimming="CharacterEllipsis"
+                             FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
+                </StackPanel>
+              </ToggleButton>
             </StackPanel>
+          </Grid>
+        </Grid>
+      </Border>
+
+      <!-- Lyrics timing popover, anchored above the timing pill (light-dismissed from code-behind) -->
+      <Panel x:Name="SyncPopoverHost"
+             VerticalAlignment="Bottom" HorizontalAlignment="Stretch"
+             MaxWidth="780" Margin="16,0,16,128">
+        <Border x:Name="SyncPopover"
+                Classes="popover"
+                IsVisible="{Binding IsSyncPopoverOpen}"
+                HorizontalAlignment="Right"
+                Width="308" Margin="0,0,72,0" Padding="16,14,16,16">
+          <StackPanel Spacing="12">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="Follow All Media Players (YouTube/VLC)" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
-              <ToggleSwitch Grid.Column="1" IsChecked="{Binding UniversalPlayerMode}" OnContent="" OffContent=""/>
+              <TextBlock Text="Lyrics timing" FontFamily="{StaticResource LpFontDisplay}" FontSize="15" FontWeight="SemiBold"
+                         VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+              <Button Grid.Column="1" Classes="icon" Width="30" Height="30"
+                      Command="{Binding TogglePopoverCommand}"
+                      CommandParameter="{x:Static vm:StudioPopoverKind.SyncOffset}"
+                      ToolTip.Tip="Close (Esc)" AutomationProperties.Name="Close lyrics timing">
+                <PathIcon Data="{StaticResource LpIconDismiss}" Width="11" Height="11"/>
+              </Button>
             </Grid>
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-              <Button Classes="chip" Grid.Column="0" Content="Retry Lyrics" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="9"
-                      Command="{Binding RetryLyricsCommand}"/>
-              <Button Classes="chip" Grid.Column="1" Content="Toggle Demo" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="9"
-                      Command="{Binding ToggleDemoModeCommand}"/>
+            <TextBlock Text="Shift this song's lyrics when they run early or late."
+                       TextWrapping="Wrap" FontSize="13" LineHeight="19"
+                       Foreground="{DynamicResource LpTextSecondaryBrush}"/>
+            <Grid ColumnDefinitions="*,*,Auto,*,*" ColumnSpacing="6" IsEnabled="{Binding CanAdjustOffset}">
+              <Button Classes="chip" Grid.Column="0" Content="−1 s" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum"
+                      Command="{Binding NudgeOffsetCommand}" CommandParameter="-1.0"
+                      AutomationProperties.Name="Show lyrics 1 second earlier"/>
+              <Button Classes="chip" Grid.Column="1" Content="−0.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum"
+                      Command="{Binding NudgeOffsetCommand}" CommandParameter="-0.5"
+                      AutomationProperties.Name="Show lyrics half a second earlier"/>
+              <Button Classes="chip active" Grid.Column="2" Content="{Binding TimingOffsetDisplay}" Padding="12,0"
+                      FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontWeight="SemiBold"
+                      Command="{Binding ResetOffsetCommand}"
+                      ToolTip.Tip="Reset to 0.0 s (Ctrl+0)"
+                      AutomationProperties.Name="Reset lyrics timing"/>
+              <Button Classes="chip" Grid.Column="3" Content="+0.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum"
+                      Command="{Binding NudgeOffsetCommand}" CommandParameter="0.5"
+                      AutomationProperties.Name="Show lyrics half a second later"/>
+              <Button Classes="chip" Grid.Column="4" Content="+1 s" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum"
+                      Command="{Binding NudgeOffsetCommand}" CommandParameter="1.0"
+                      AutomationProperties.Name="Show lyrics 1 second later"/>
             </Grid>
+            <TextBlock Text="Ctrl+Left and Ctrl+Right nudge by half a second. Ctrl+0 resets."
+                       TextWrapping="Wrap" FontSize="12"
+                       Foreground="{DynamicResource LpTextTertiaryBrush}"/>
           </StackPanel>
-        </StackPanel>
-      </Border>
+        </Border>
+      </Panel>
+
+      <!-- Style browser: a left drawer over the stage -->
+      <Grid x:Name="StyleBrowserLayer" IsVisible="{Binding IsStyleBrowserOpen}">
+        <Border x:Name="StyleBrowserScrim"
+                Background="{DynamicResource LpDrawerScrimBrush}"
+                PointerPressed="OnStyleBrowserScrimPressed"/>
+        <Border x:Name="StyleBrowserPanel"
+                HorizontalAlignment="Left"
+                Width="420"
+                Background="{DynamicResource LpGlassDrawerBrush}"
+                BorderBrush="{DynamicResource LpGlassChromeBorderBrush}"
+                BorderThickness="0,1,1,1"
+                CornerRadius="{StaticResource LpRadiusDrawerLeft}"
+                BoxShadow="{DynamicResource LpShadowDrawerLeft}">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+            <Grid Margin="20,16,12,12" ColumnDefinitions="*,Auto">
+              <TextBlock Text="Styles" FontFamily="{StaticResource LpFontDisplay}" FontSize="20" FontWeight="Bold"
+                         VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+              <Button Grid.Column="1" Classes="icon"
+                      Command="{Binding CloseStyleBrowserCommand}"
+                      ToolTip.Tip="Close (Esc)" AutomationProperties.Name="Close styles">
+                <PathIcon Data="{StaticResource LpIconDismiss}" Width="12" Height="12"/>
+              </Button>
+            </Grid>
+
+            <TextBox x:Name="StyleSearchBox" Grid.Row="1" Classes="search"
+                     Margin="16,0,16,12"
+                     Text="{Binding StyleSearchText}"
+                     Watermark="Search by name or kind"
+                     AutomationProperties.Name="Search styles">
+              <TextBox.InnerLeftContent>
+                <PathIcon Data="{StaticResource LpIconSearch}" Width="14" Height="14" Margin="12,0,2,0"
+                          Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+              </TextBox.InnerLeftContent>
+              <TextBox.InnerRightContent>
+                <Button Classes="icon" Width="28" Height="28" Margin="0,0,4,0"
+                        IsVisible="{Binding HasStyleSearch}"
+                        Command="{Binding ClearStyleSearchCommand}"
+                        ToolTip.Tip="Clear search" AutomationProperties.Name="Clear search">
+                  <PathIcon Data="{StaticResource LpIconDismiss}" Width="10" Height="10"/>
+                </Button>
+              </TextBox.InnerRightContent>
+            </TextBox>
+
+            <WrapPanel Grid.Row="2" Margin="16,0,10,6" Orientation="Horizontal">
+              <Button Classes="chip" Classes.active="{Binding IsFilterAll}" Content="All" Margin="0,0,6,6"
+                      Command="{Binding SetStyleFilterCommand}" CommandParameter="All"/>
+              <Button Classes="chip" Classes.active="{Binding IsFilterPinned}" Content="Pinned" Margin="0,0,6,6"
+                      Command="{Binding SetStyleFilterCommand}" CommandParameter="Pinned"/>
+              <Button Classes="chip" Classes.active="{Binding IsFilterVisuals}" Content="With Visuals" Margin="0,0,6,6"
+                      Command="{Binding SetStyleFilterCommand}" CommandParameter="With Visuals"/>
+              <Button Classes="chip" Classes.active="{Binding IsFilterMotion}" Content="Motion" Margin="0,0,6,6"
+                      Command="{Binding SetStyleFilterCommand}" CommandParameter="Motion"/>
+              <Button Classes="chip" Classes.active="{Binding IsFilter3D}" Content="3D Stage" Margin="0,0,6,6"
+                      Command="{Binding SetStyleFilterCommand}" CommandParameter="3D Stage"/>
+            </WrapPanel>
+
+            <Grid Grid.Row="3" Margin="20,0,14,10" ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding StyleBrowserCountText}" FontSize="12" VerticalAlignment="Center"
+                         Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+              <Button Grid.Column="1" Classes="ghost small"
+                      IsEnabled="{Binding IsPreviewsToggleEnabled}"
+                      Command="{Binding TogglePreviewsPausedCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Panel VerticalAlignment="Center">
+                    <PathIcon IsVisible="{Binding !PreviewsPaused}" Data="{StaticResource LpIconPause}" Width="10" Height="10"/>
+                    <PathIcon IsVisible="{Binding PreviewsPaused}" Data="{StaticResource LpIconPlay}" Width="10" Height="10"/>
+                  </Panel>
+                  <TextBlock Text="{Binding PausePreviewsLabel}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <ScrollViewer x:Name="StyleBrowserScroller" Grid.Row="4"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+              <Panel Margin="10,0,10,16">
+                <ItemsControl IsVisible="{Binding !IsFilterEmpty}" ItemsSource="{Binding FilteredStyleCards}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Columns="2"/>
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:StyleCardViewModel">
+                      <Button Classes="card-btn"
+                              Classes.active="{Binding IsActive}"
+                              Margin="6,0,6,14"
+                              Command="{Binding SelectCommand}"
+                              CommandParameter="{Binding StyleId}"
+                              PointerEntered="OnCardPointerEntered"
+                              PointerExited="OnCardPointerExited"
+                              ToolTip.Tip="{Binding Description}"
+                              AutomationProperties.Name="{Binding DisplayName}">
+                        <StackPanel Spacing="8">
+                          <Border Classes="card-frame"
+                                  Height="106"
+                                  CornerRadius="10"
+                                  ClipToBounds="True"
+                                  Background="{DynamicResource LpStageBackgroundBrush}"
+                                  BorderBrush="{DynamicResource LpGlassTileBorderBrush}"
+                                  BorderThickness="1">
+                            <Panel>
+                              <ContentControl Tag="{Binding StyleId}"
+                                              Loaded="OnThumbHostLoaded"
+                                              Unloaded="OnThumbHostUnloaded"/>
+                              <Border IsVisible="{Binding IsActive}"
+                                      Classes="selected-badge"
+                                      HorizontalAlignment="Left" VerticalAlignment="Top"
+                                      Margin="6" Padding="7,2" CornerRadius="999">
+                                <TextBlock Text="{Binding $parent[Window].((vm:StageViewModel)DataContext).SelectedBadgeLabel}"
+                                           FontSize="11" FontWeight="SemiBold"/>
+                              </Border>
+                              <ToggleButton Classes="star"
+                                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6"
+                                            IsChecked="{Binding IsPinned, Mode=OneWay}"
+                                            Click="OnCardPinClicked"
+                                            Tag="{Binding StyleId}"
+                                            ToolTip.Tip="{Binding PinToolTip}"
+                                            AutomationProperties.Name="{Binding PinToolTip}">
+                                <Panel>
+                                  <PathIcon IsVisible="{Binding !IsPinned}" Data="{StaticResource LpIconStarRegular}" Width="13" Height="13"/>
+                                  <PathIcon IsVisible="{Binding IsPinned}" Data="{StaticResource LpIconStarFilled}" Width="13" Height="13"/>
+                                </Panel>
+                              </ToggleButton>
+                            </Panel>
+                          </Border>
+                          <StackPanel Margin="2,0" Spacing="1">
+                            <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+                            <TextBlock Text="{Binding CategoryLabel}" FontSize="12"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource LpTextTertiaryBrush}"/>
+                          </StackPanel>
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <StackPanel IsVisible="{Binding IsFilterEmpty}" Margin="16,36,16,0" Spacing="14"
+                            HorizontalAlignment="Center" MaxWidth="300">
+                  <TextBlock Text="{Binding StyleBrowserEmptyMessage}" TextWrapping="Wrap" TextAlignment="Center"
+                             FontSize="13" LineHeight="19" Foreground="{DynamicResource LpTextSecondaryBrush}"/>
+                  <Button Classes="ghost" HorizontalAlignment="Center"
+                          IsVisible="{Binding HasStyleSearch}"
+                          Content="Clear search" Command="{Binding ClearStyleSearchCommand}"/>
+                  <Button Classes="ghost" HorizontalAlignment="Center"
+                          IsVisible="{Binding !HasStyleSearch}"
+                          Content="{Binding ShowAllStylesLabel}"
+                          Command="{Binding SetStyleFilterCommand}" CommandParameter="All"/>
+                </StackPanel>
+              </Panel>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- Narrow windows: settings slide over the stage instead of squeezing it -->
+      <Grid x:Name="OverlaySettingsLayer" IsVisible="{Binding IsOverlayDrawerVisible}">
+        <Border Background="{DynamicResource LpDrawerScrimBrush}"
+                PointerPressed="OnDrawerScrimPressed"/>
+        <Border x:Name="OverlaySettingsDrawer"
+                HorizontalAlignment="Right"
+                Width="380"
+                Background="{DynamicResource LpGlassDrawerBrush}"
+                BorderBrush="{DynamicResource LpGlassChromeBorderBrush}"
+                BorderThickness="1,1,0,1"
+                CornerRadius="{StaticResource LpRadiusDrawer}"
+                BoxShadow="{DynamicResource LpShadowDrawer}">
+          <views:SettingsView/>
+        </Border>
+      </Grid>
     </Grid>
 
-    <!-- Standard & Wide (>= 880px): Inline Right-Docked Settings Drawer -->
-    <views:SettingsView x:Name="DockedSettingsDrawer" Grid.Column="1"
-                        Width="380"
-                        IsVisible="{Binding IsDockedDrawerVisible}"/>
-
-    <!-- Compact (< 880px): Slide-Over Settings Drawer + Scrim (Zero Squeezing!) -->
-    <Grid Grid.Column="0" IsVisible="{Binding IsOverlayDrawerVisible}">
-      <Border Background="{DynamicResource LpDrawerScrimBrush}"
-              PointerPressed="OnDrawerScrimPressed"/>
-      <Border x:Name="OverlaySettingsDrawer" HorizontalAlignment="Right"
-              Width="360"
-              CornerRadius="{DynamicResource LpRadiusDrawer}"
-              BoxShadow="{DynamicResource LpShadowDrawer}">
-        <views:SettingsView/>
-      </Border>
-    </Grid>
+    <!-- Wide windows: settings dock beside the stage -->
+    <Border x:Name="DockedSettingsDrawer" Grid.Column="1"
+            Width="380"
+            IsVisible="{Binding IsDockedDrawerVisible}"
+            Background="{DynamicResource LpGlassDrawerBrush}"
+            BorderBrush="{DynamicResource LpGlassChromeBorderBrush}"
+            BorderThickness="1,0,0,0">
+      <views:SettingsView/>
+    </Border>
   </Grid>
 </Window>

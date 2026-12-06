@@ -74,7 +74,17 @@ public enum HotkeyAction
     CyclePinnedStyles = 1,
     OffsetEarlier = 2,
     OffsetLater = 3,
-    OpenGallery = 4
+    OpenGallery = 4,
+    ToggleClickThroughLock = 5,
+    ToggleDemo = 6
+}
+
+/// <summary>Seasonal Christmas skin: follow the calendar (1 Dec to 6 Jan), always show, or never show.</summary>
+public enum FestiveThemeMode
+{
+    Auto = 0,
+    On = 1,
+    Off = 2
 }
 
 public sealed record OverlayBoundsConfig(
@@ -180,8 +190,24 @@ public sealed record AppSettings
     public ScrimIntensity ScrimIntensity { get; init; } = ScrimIntensity.Balanced;
     public ThemeVariantMode ThemeVariantMode { get; init; } = ThemeVariantMode.System;
 
-    /// <summary>Shows the seasonal Christmas skin (snow, garland, festive copy) from 1 Dec to 6 Jan.</summary>
-    public bool FestiveThemeEnabled { get; init; } = true;
+    /// <summary>Seasonal winter skin for the Studio: Auto follows 1 Dec to 6 Jan, On previews it any time, Off hides it.</summary>
+    public FestiveThemeMode FestiveThemeMode { get; init; } = FestiveThemeMode.Auto;
+
+    /// <summary>
+    /// Pre-1.4.0-beta.2 boolean opt-out read from older settings files. <c>false</c> migrates to
+    /// <see cref="FestiveThemeMode.Off"/> in <see cref="ValidateAndNormalize"/>; it is never written back.
+    /// </summary>
+    [JsonPropertyName("festiveThemeEnabled")]
+    public bool? LegacyFestiveThemeEnabled { get; init; }
+
+    /// <summary>
+    /// Desktop overlay lets every click pass through (locked). Unlocked, hovering the lyrics reveals a small
+    /// control pill; locked, a short hover dwell reveals only an unlock pill.
+    /// </summary>
+    public bool OverlayClickThroughLocked { get; init; } = true;
+
+    /// <summary>The one-line first-run tip in the Studio has been dismissed for this settings profile.</summary>
+    public bool HasSeenWelcomeTip { get; init; }
 
     public ImmutableDictionary<HotkeyAction, string> GlobalHotkeys { get; init; } = CreateDefaultHotkeys();
 
@@ -222,7 +248,9 @@ public sealed record AppSettings
             .Add(HotkeyAction.CyclePinnedStyles, "Ctrl+Shift+S")
             .Add(HotkeyAction.OffsetEarlier, "Ctrl+Shift+[")
             .Add(HotkeyAction.OffsetLater, "Ctrl+Shift+]")
-            .Add(HotkeyAction.OpenGallery, "Ctrl+Shift+G");
+            .Add(HotkeyAction.OpenGallery, "Ctrl+Shift+G")
+            .Add(HotkeyAction.ToggleClickThroughLock, "Ctrl+Shift+K")
+            .Add(HotkeyAction.ToggleDemo, string.Empty);
 
     public double ComputeEffectiveFontSizeDip()
     {
@@ -317,10 +345,17 @@ public sealed record AppSettings
         var bounds = SanitizeDisplayBounds(PerDisplayBounds);
         var offsets = SanitizeTrackOffsets(PerTrackOffsetsMs);
         var hotkeys = SanitizeHotkeys(GlobalHotkeys);
+        var festiveMode = Enum.IsDefined(FestiveThemeMode) ? FestiveThemeMode : FestiveThemeMode.Auto;
+        if (LegacyFestiveThemeEnabled == false && festiveMode == FestiveThemeMode.Auto)
+        {
+            festiveMode = FestiveThemeMode.Off;
+        }
 
         return this with
         {
             SchemaVersion = SchemaVersion <= 0 ? CurrentSchemaVersion : SchemaVersion,
+            FestiveThemeMode = festiveMode,
+            LegacyFestiveThemeEnabled = null,
             ActiveStyle = normalizedStyle,
             PinnedStyles = pinned,
             FontFamily = normalizedFont,
@@ -482,6 +517,17 @@ public sealed record AppSettings
             builder[action] = cleaned;
         }
 
-        return builder.Count > 0 ? builder.ToImmutable() : CreateDefaultHotkeys();
+        if (builder.Count == 0)
+        {
+            return CreateDefaultHotkeys();
+        }
+
+        // Actions added after a profile was saved pick up their defaults; explicit unbinds ("") stay unbound.
+        foreach (var (action, gesture) in CreateDefaultHotkeys())
+        {
+            builder.TryAdd(action, gesture);
+        }
+
+        return builder.ToImmutable();
     }
 }

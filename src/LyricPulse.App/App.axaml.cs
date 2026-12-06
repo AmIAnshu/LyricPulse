@@ -128,6 +128,7 @@ public sealed partial class App : Application, IDisposable
             CreateOverlayCanvas);
         _overlayCoordinator.SystemSettingsChanged += OnWindowsSystemSettingsChanged;
         _overlayCoordinator.DisplaysChanged += OnCoordinatorDisplaysChanged;
+        _overlayCoordinator.HoverActionRequested += OnOverlayHoverActionRequested;
 
         _hiddenAnchorWindow = CreateHiddenAnchorWindow();
         _hiddenAnchorWindow.Show();
@@ -457,6 +458,10 @@ public sealed partial class App : Application, IDisposable
         }
 
         _overlayCoordinator.SetFullscreenPaused(snapshot.IsFullscreenHidden);
+        _overlayCoordinator.SetHoverContext(
+            hasLyricContent: snapshot.IsDemoMode || snapshot.Document is not null,
+            clickThroughLocked: settings.OverlayClickThroughLocked,
+            reducedMotion: snapshot.IsEffectiveReducedMotion);
         var shouldWakeOverlays =
             (snapshot.IsLyricsVisible && settings.DesktopOverlayEnabled) ||
             (settings.EdgeGlowDesktopEnabled && settings.EdgeGlowMode != EdgeGlowMode.Off);
@@ -531,7 +536,16 @@ public sealed partial class App : Application, IDisposable
                 case HotkeyAction.OpenGallery:
                     await HandleSecondInstanceActivationAsync(forceDemo: false).ConfigureAwait(false);
                     break;
+                case HotkeyAction.ToggleClickThroughLock:
+                    await _runtime.UpdateSettingsAsync(
+                        s => s with { OverlayClickThroughLocked = !s.OverlayClickThroughLocked }).ConfigureAwait(false);
+                    break;
+                case HotkeyAction.ToggleDemo:
+                    await _runtime.ToggleDemoModeAsync().ConfigureAwait(false);
+                    break;
             }
+
+            ShowHotkeyFeedback(action);
         }
         catch (OperationCanceledException)
         {
@@ -541,6 +555,31 @@ public sealed partial class App : Application, IDisposable
         {
             _logger.LogHostActionError(ex, $"Hotkey:{action}");
         }
+    }
+
+    /// <summary>Confirms a hotkey or an overlay pill button on the desktop overlay with the state it produced.</summary>
+    private void ShowHotkeyFeedback(HotkeyAction action)
+    {
+        if (_runtime is null || Volatile.Read(ref _disposed))
+        {
+            return;
+        }
+
+        var feedback = HotkeyFeedback.Describe(action, _runtime.SampleFrame());
+        if (feedback is not null)
+        {
+            Dispatcher.UIThread.Post(() => _overlayCoordinator?.ShowToast(feedback));
+        }
+    }
+
+    private void OnOverlayHoverActionRequested(object? sender, HotkeyAction action)
+    {
+        if (Volatile.Read(ref _disposed) || _runtime is null)
+        {
+            return;
+        }
+
+        _ = HandleHotkeyAsync(action);
     }
 
     private async Task HandleSecondInstanceActivationAsync(bool forceDemo)
@@ -692,6 +731,7 @@ public sealed partial class App : Application, IDisposable
         {
             _overlayCoordinator.SystemSettingsChanged -= OnWindowsSystemSettingsChanged;
             _overlayCoordinator.DisplaysChanged -= OnCoordinatorDisplaysChanged;
+            _overlayCoordinator.HoverActionRequested -= OnOverlayHoverActionRequested;
             _overlayCoordinator.Dispose();
             _overlayCoordinator = null;
         }

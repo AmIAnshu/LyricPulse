@@ -327,6 +327,71 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
         return Task.CompletedTask;
     }
 
+    /// <summary>Folder that "Load local .lrc" copies into; the sidecar lyrics provider reads the same folder.</summary>
+    public string LocalLyricsDirectory { get; set; } = LocalLrcSidecarProvider.DefaultDirectory;
+
+    /// <summary>
+    /// Validates a user-picked .lrc file, stores it for the current live track, then re-fetches lyrics so the
+    /// local file wins. Demo mode and "no track" are rejected without touching disk.
+    /// </summary>
+    public async Task<LocalLyricsImportResult> ImportLocalLyricsAsync(string sourcePath, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var state = Volatile.Read(ref _state);
+        var track = state.IsDemoMode ? null : state.LiveTrack;
+        var result = await LocalLyricsImporter
+            .ImportAsync(sourcePath, track, LocalLyricsDirectory, new LyricsParser(), cancellationToken)
+            .ConfigureAwait(false);
+        if (result == LocalLyricsImportResult.Imported)
+        {
+            await RetryLyricsFetchAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Jumps playback to <paramref name="target"/>, clamped inside the track. Live sessions ask the player through
+    /// GSMTC; the demo song re-bases its clock (also while paused) and bumps <c>SeekGeneration</c> so renderers resync.
+    /// </summary>
+    public async Task<bool> SeekAsync(TimeSpan target, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var state = Volatile.Read(ref _state);
+        if (!state.IsDemoMode && state.LiveSession is not null)
+        {
+            var duration = state.LiveTrack?.Duration ?? state.LiveSession.EndTime;
+            var live = target < TimeSpan.Zero ? TimeSpan.Zero : target;
+            if (duration > TimeSpan.Zero && live > duration)
+            {
+                live = duration;
+            }
+
+            return await _mediaProvider.TrySeekAsync(live, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!state.IsDemoMode)
+        {
+            return false;
+        }
+
+        var loop = DemoSongProvider.LoopDuration;
+        var demoTarget = target < TimeSpan.Zero
+            ? TimeSpan.Zero
+            : target >= loop ? loop - TimeSpan.FromMilliseconds(250) : target;
+        var nowTicks = _timestampProvider();
+        var startOffsetTicks = (long)Math.Round(demoTarget.TotalSeconds * _timestampFrequency);
+        var updated = UpdateState(s => s with
+        {
+            DemoPausedPosition = demoTarget,
+            DemoStartTimestamp = nowTicks - startOffsetTicks,
+            SeekGeneration = s.SeekGeneration + 1
+        });
+
+        NotifyStateChanged(updated);
+        return true;
+    }
+
     public Task ToggleDemoModeAsync(CancellationToken cancellationToken = default) =>
         SetDemoModeAsync(!Volatile.Read(ref _state).IsDemoMode, cancellationToken);
 
