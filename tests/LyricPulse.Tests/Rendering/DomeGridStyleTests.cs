@@ -497,28 +497,206 @@ public sealed class DomeGridStyleTests
         a.GetPixelSpan().SequenceEqual(b.GetPixelSpan()).Should().BeTrue("no wobble, twinkle or draw-on in Reduced Motion");
     }
 
-    // ---------------------------------------------------------------- blurred album art backdrop (both styles)
+    // ---------------------------------------------------------------- album-true cover stage (both styles)
+
+    public static TheoryData<string> CoverMoods() => new()
+    {
+        "midnight", "pastel", "neon", "crimson", "checker", "greyscale", "white", "black"
+    };
+
+    [Theory]
+    [MemberData(nameof(CoverMoods))]
+    public void CoverPalette_InksHoldContrastOverThePooledTextZone(string name)
+    {
+        var pixels = SyntheticCoverPixels(name);
+        var palette = DomeGridPalette.FromCover(pixels, pixels);
+        palette.IsCoverStage.Should().BeTrue();
+
+        // Re-composite the text zone the way the stage paints it: the cover, then the pool at the text-zone stop.
+        var alpha = palette.PoolAlpha * DomeGridPalette.PoolTextZoneWeight;
+        var lum = pixels
+            .Select(c => DomeGridPalette.RelativeLuminance(DomeGridPalette.CompositeOver(c, palette.PoolColor, alpha)))
+            .Order()
+            .ToArray();
+        var typical = lum[lum.Length / 2];
+        var worst = palette.LightInks ? lum[(int)((lum.Length - 1) * 0.95)] : lum[(int)((lum.Length - 1) * 0.05)];
+
+        for (var i = 0; i < DomeGridPalette.InkCount; i++)
+        {
+            var ink = palette.GetInk(i);
+            var inkLum = DomeGridPalette.RelativeLuminance(ink);
+            Contrast(inkLum, typical).Should().BeGreaterThanOrEqualTo(4.5, $"{name} ink {i} {ink.ToHex()} over the typical text zone");
+            Contrast(inkLum, worst).Should().BeGreaterThanOrEqualTo(3.0, $"{name} ink {i} {ink.ToHex()} over the worst 5% of the text zone");
+        }
+
+        for (var a = 0; a < DomeGridPalette.InkCount; a++)
+        {
+            for (var b = a + 1; b < DomeGridPalette.InkCount; b++)
+            {
+                OklabColorMath.DeltaE(
+                        OklabColorMath.SrgbToOklab(palette.GetInk(a)),
+                        OklabColorMath.SrgbToOklab(palette.GetInk(b)))
+                    .Should().BeGreaterThan(0.045, $"{name} inks {a}/{b} must read as different tones");
+            }
+        }
+
+        DomeGridPalette.RelativeLuminance(palette.Vignette).Should().BeLessThan(0.05);
+    }
+
+    [Theory]
+    [InlineData("midnight", true)]
+    [InlineData("neon", true)]
+    [InlineData("black", true)]
+    [InlineData("pastel", false)]
+    [InlineData("white", false)]
+    public void CoverPalette_FollowsTheCoverMood_DarkCoversGetLightInks(string name, bool expectLightInks)
+    {
+        var pixels = SyntheticCoverPixels(name);
+        var palette = DomeGridPalette.FromCover(pixels, pixels);
+        palette.LightInks.Should().Be(expectLightInks);
+
+        var inks = Enumerable.Range(0, DomeGridPalette.InkCount).Select(i => DomeGridPalette.RelativeLuminance(palette.GetInk(i))).ToArray();
+        if (expectLightInks)
+        {
+            DomeGridPalette.RelativeLuminance(palette.PoolColor).Should().BeLessThan(0.10, "a dark cover keeps a dark, moody stage");
+            inks.Should().OnlyContain(l => l > 0.5, "light inks read on the dark stage");
+        }
+        else
+        {
+            DomeGridPalette.RelativeLuminance(palette.PoolColor).Should().BeGreaterThan(0.6, "a bright cover keeps the lit spotlight");
+            inks.Should().OnlyContain(l => l < 0.12, "dark inks read on the bright stage");
+        }
+    }
+
+    [Fact]
+    public void CoverPalette_TakesItsHueFromTheCover_AndStaysNeutralForGreyscaleArt()
+    {
+        var crimson = SyntheticCoverPixels("crimson");
+        var red = DomeGridPalette.FromCover(crimson, crimson);
+        var coverHue = Lch(new RgbColor(0xC6, 0x28, 0x28)).H;
+        Lch(red.PoolColor).C.Should().BeGreaterThan(0.015, "a red cover gets a red-tinted stage");
+        foreach (var tone in new[] { red.PoolColor, red.GridLine, red.Vignette, red.StickerDisc })
+        {
+            var lch = Lch(tone);
+            if (lch.C > 0.012)
+            {
+                OklabColorMath.AngularDistanceDegrees(lch.H, coverHue).Should().BeLessThan(25, $"{tone.ToHex()} follows the cover hue");
+            }
+        }
+
+        var grey = SyntheticCoverPixels("greyscale");
+        var neutral = DomeGridPalette.FromCover(grey, grey);
+        foreach (var tone in new[] { neutral.PoolColor, neutral.GridLine, neutral.Vignette, neutral.StickerDisc, neutral.Ink0, neutral.Ink1, neutral.Ink2 })
+        {
+            Lch(tone).C.Should().BeLessThan(0.02, $"greyscale art keeps {tone.ToHex()} neutral, never the lavender reference");
+        }
+    }
+
+    [Theory]
+    [InlineData(OverlayStyleId.DomeGrid, false)]
+    [InlineData(OverlayStyleId.DomeGridVisual, false)]
+    [InlineData(OverlayStyleId.DomeGrid, true)]
+    public void Stage_AlbumArt_PaintsTheCoverItself(OverlayStyleId style, bool shaderPipeline)
+    {
+        using var harness = CoverHarness(CreateSplitCover(), shaderPipeline: shaderPipeline);
+        using var bmp = harness.RenderSequence(StageSettings(style), StageRenderSurfaceMode.StageCanvas, 0.05);
+
+        // Red-left / blue-right cover: the stage keeps the cover's own colours and layout, not one tinted hue.
+        var (lr, _, lb) = AverageRgb(bmp, new SKRectI(60, 120, 200, 240));
+        var (rr, _, rb) = AverageRgb(bmp, new SKRectI(440, 120, 580, 240));
+        (lr - lb).Should().BeGreaterThan(40, "the left of the stage shows the cover's red half");
+        (rb - rr).Should().BeGreaterThan(40, "the right of the stage shows the cover's blue half");
+    }
 
     [Theory]
     [InlineData(OverlayStyleId.DomeGrid)]
     [InlineData(OverlayStyleId.DomeGridVisual)]
-    public void Stage_AlbumArt_TintsSpotlightWithCoverColours_WithoutShiftingItsLightness(OverlayStyleId style)
+    public void Stage_DarkCover_RendersAMoodyStage_WithLightLyrics(OverlayStyleId style)
     {
-        var settings = AppSettings.Default with { ActiveStyle = style, AudioVisualizerMode = AudioVisualizerMode.None };
-        using var plainHarness = new RenderHarness { Width = 640f, Height = 360f };
-        using var plain = plainHarness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 1.55);
-        using var artHarness = new RenderHarness { Width = 640f, Height = 360f, AlbumArt = CreateSplitCover() };
-        using var withArt = artHarness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 1.55);
+        using var harness = CoverHarness(CreateMidnightCover());
+        using var bmp = harness.RenderSequence(StageSettings(style), StageRenderSurfaceMode.StageCanvas, 2.6, frames: 90);
 
-        // Red-left / blue-right cover: the left of the stage turns warmer than the right.
-        var (lr, _, lb) = AverageRgb(withArt, new SKRectI(60, 120, 200, 240));
-        var (rr, _, rb) = AverageRgb(withArt, new SKRectI(440, 120, 580, 240));
-        (lr - lb).Should().BeGreaterThan((rr - rb) + 25, "the cover's colours show through the spotlight");
+        AverageLuma(bmp, new SKRectI(0, 0, 640, 360)).Should().BeLessThan(70, "a dark cover keeps a dark stage");
+        CountPixels(bmp, LyricZone, p => Luma(p) > 200).Should().BeGreaterThan(150, "lyrics switch to light inks");
+    }
 
-        // Soft-light keeps the lit text zone's lightness close to the reference, so ink contrast holds.
-        var plainLuma = AverageLuma(plain, new SKRectI(260, 130, 380, 230));
-        var artLuma = AverageLuma(withArt, new SKRectI(260, 130, 380, 230));
-        Math.Abs(artLuma - plainLuma).Should().BeLessThan(32);
+    [Theory]
+    [InlineData(OverlayStyleId.DomeGrid)]
+    [InlineData(OverlayStyleId.DomeGridVisual)]
+    public void Stage_BrightCover_RendersALitStage_WithDarkLyrics(OverlayStyleId style)
+    {
+        using var harness = CoverHarness(CreatePastelCover());
+        using var bmp = harness.RenderSequence(StageSettings(style), StageRenderSurfaceMode.StageCanvas, 2.6, frames: 90);
+
+        MedianLuma(bmp, new SKRectI(200, 110, 440, 250)).Should().BeGreaterThan(170, "a bright cover keeps a lit stage");
+        CountPixels(bmp, LyricZone, p => Luma(p) < 70).Should().BeGreaterThan(150, "lyrics keep dark inks");
+    }
+
+    [Fact]
+    public void Stage_GreyscaleCover_StaysGreyscale()
+    {
+        using var harness = CoverHarness(CreateGreyscaleCover());
+        using var bmp = harness.RenderSequence(StageSettings(OverlayStyleId.DomeGrid), StageRenderSurfaceMode.StageCanvas, 2.6, frames: 60);
+
+        MeanChannelSpread(bmp).Should().BeLessThan(6, "black-and-white art must not turn lavender");
+    }
+
+    [Fact]
+    public void Stage_AlbumArt_ReducedMotion_RendersDeterministically()
+    {
+        var settings = StageSettings(OverlayStyleId.DomeGridVisual) with { ReducedMotion = true };
+        using var first = CoverHarness(CreateSplitCover());
+        using var a = first.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 2.6, frames: 12);
+        using var second = CoverHarness(CreateSplitCover());
+        using var b = second.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 2.6, frames: 40);
+        a.GetPixelSpan().SequenceEqual(b.GetPixelSpan()).Should().BeTrue("Reduced Motion holds the cover still");
+    }
+
+    [Fact]
+    public void Stage_AlbumArt_DriftsSlowlyWhileMusicPlays_ButHoldsStillUnderReducedMotion()
+    {
+        // Nothing is sung before 8 s and the camera stays parked; outside the centre (where the intro's music
+        // note animates) only the backdrop can change.
+        double Drift(bool reducedMotion)
+        {
+            using var harness = CoverHarness(CreateStripedCover(), document: CreateIntroGapDocument());
+            var settings = StageSettings(OverlayStyleId.DomeGrid) with { ReducedMotion = reducedMotion };
+            using var first = harness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 2.0, frames: 120);
+            using var second = harness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 4.0, frames: 120);
+            return MeanAbsDifference(first, second, exclude: new SKRectI(160, 60, 480, 300));
+        }
+
+        Drift(reducedMotion: false).Should().BeGreaterThan(0.5, "the cover breathes slowly while the music plays");
+        Drift(reducedMotion: true).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(160, 90)]
+    [InlineData(90, 160)]
+    [InlineData(200, 50)]
+    [InlineData(120, 120)]
+    public void LivingArt_CoversEveryCorner_AtAnySwayAndDrift_WhileShowingMoreOfTheCover(int width, int height)
+    {
+        using var artSurface = SKSurface.Create(new SKImageInfo(16, 16));
+        artSurface.Canvas.Clear(SKColors.OrangeRed);
+        using var art = artSurface.Snapshot();
+        using var paint = new SKPaint { IsAntialias = true };
+        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
+
+        for (var phase = 0f; phase < 120f; phase += 0.43f)
+        {
+            surface.Canvas.Clear(SKColors.Transparent);
+            DomeGridLivingArt.Draw(surface.Canvas, art, width, height, phase, beat: 0f, fullQuality: false, paint);
+            using var frame = surface.Snapshot();
+            using var bmp = SKBitmap.FromImage(frame);
+            foreach (var (x, y) in new[] { (0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1) })
+            {
+                bmp.GetPixel(x, y).Alpha.Should().Be(255, $"corner ({x},{y}) stays covered at phase {phase}");
+            }
+        }
+
+        var diagonal = MathF.Sqrt((width * width) + (height * height));
+        DomeGridLivingArt.CoverSide(width, height).Should().BeLessThanOrEqualTo(diagonal * 1.08f, "the cover is never cropped tighter than the old diagonal sizing");
     }
 
     [Fact]
@@ -531,17 +709,209 @@ public sealed class DomeGridStyleTests
         bmp.GetPixel(bmp.Width - 1, bmp.Height - 1).Alpha.Should().Be(0);
     }
 
-    private static AlbumArtPayload CreateSplitCover()
+    /// <summary>Where the camera frames sung phrases (keeps the edge vignette out of pixel counts).</summary>
+    private static readonly SKRectI LyricZone = new(64, 36, 576, 324);
+
+    private static AppSettings StageSettings(OverlayStyleId style) => AppSettings.Default with
+    {
+        ActiveStyle = style,
+        AudioVisualizerMode = AudioVisualizerMode.None,
+        EdgeGlowMode = EdgeGlowMode.Off
+    };
+
+    /// <summary>A live (non-demo) track carrying <paramref name="art"/> and the palette the app extracts from it.</summary>
+    private static RenderHarness CoverHarness(AlbumArtPayload art, LyricsDocument? document = null, bool shaderPipeline = false)
+    {
+        var palette = new SkiaAlbumColorExtractor().Extract(art);
+        return document is null
+            ? new RenderHarness { AlbumArt = art, IsDemo = false, Palette = palette, UseShaderPipeline = shaderPipeline }
+            : new RenderHarness { AlbumArt = art, IsDemo = false, Palette = palette, UseShaderPipeline = shaderPipeline, Document = document };
+    }
+
+    private static AlbumArtPayload CreateCover(string hash, Action<SKCanvas> paint)
     {
         var info = new SKImageInfo(256, 256, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var surface = SKSurface.Create(info);
-        using var paint = new SKPaint { Color = new SKColor(0xE1, 0x1D, 0x48) };
-        surface.Canvas.DrawRect(new SKRect(0, 0, 128, 256), paint);
-        paint.Color = new SKColor(0x1D, 0x4E, 0xD8);
-        surface.Canvas.DrawRect(new SKRect(128, 0, 256, 256), paint);
+        paint(surface.Canvas);
         using var image = surface.Snapshot();
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-        return new AlbumArtPayload("split-cover-test", data.ToArray());
+        return new AlbumArtPayload(hash, data.ToArray());
+    }
+
+    private static AlbumArtPayload CreateSplitCover() => CreateCover("split-cover-test", canvas =>
+    {
+        using var paint = new SKPaint { Color = new SKColor(0xE1, 0x1D, 0x48) };
+        canvas.DrawRect(new SKRect(0, 0, 128, 256), paint);
+        paint.Color = new SKColor(0x1D, 0x4E, 0xD8);
+        canvas.DrawRect(new SKRect(128, 0, 256, 256), paint);
+    });
+
+    /// <summary>Wide red/blue stripes: structure across the whole stage, so any sway or drift shows.</summary>
+    private static AlbumArtPayload CreateStripedCover() => CreateCover("striped-cover-test", canvas =>
+    {
+        using var paint = new SKPaint();
+        for (var x = 0; x < 256; x += 32)
+        {
+            paint.Color = (x / 32) % 2 == 0 ? new SKColor(0xE1, 0x1D, 0x48) : new SKColor(0x1D, 0x4E, 0xD8);
+            canvas.DrawRect(new SKRect(x, 0, x + 32, 256), paint);
+        }
+    });
+
+    /// <summary>Moody night cover: ink-navy field, a dim violet moon and a deep teal haze.</summary>
+    private static AlbumArtPayload CreateMidnightCover() => CreateCover("midnight-cover-test", canvas =>
+    {
+        canvas.Clear(new SKColor(0x0B, 0x10, 0x26));
+        using var paint = new SKPaint { IsAntialias = true, Color = new SKColor(0x3B, 0x1E, 0x5A) };
+        canvas.DrawCircle(170, 86, 64, paint);
+        paint.Color = new SKColor(0x14, 0x40, 0x4A);
+        canvas.DrawCircle(64, 200, 58, paint);
+    });
+
+    /// <summary>Bright pastel pop cover: peach field with pink and butter-yellow shapes.</summary>
+    private static AlbumArtPayload CreatePastelCover() => CreateCover("pastel-cover-test", canvas =>
+    {
+        canvas.Clear(new SKColor(0xFF, 0xD9, 0xC7));
+        using var paint = new SKPaint { IsAntialias = true, Color = new SKColor(0xFF, 0xB8, 0xCC) };
+        canvas.DrawCircle(80, 80, 90, paint);
+        paint.Color = new SKColor(0xFF, 0xF2, 0xA8);
+        canvas.DrawCircle(190, 190, 80, paint);
+    });
+
+    /// <summary>Black-and-white photo stand-in: a grey diagonal gradient with a white sun.</summary>
+    private static AlbumArtPayload CreateGreyscaleCover() => CreateCover("greyscale-cover-test", canvas =>
+    {
+        using var shader = SKShader.CreateLinearGradient(
+            new SKPoint(0, 0),
+            new SKPoint(256, 256),
+            [new SKColor(0x1E, 0x1E, 0x1E), new SKColor(0xE6, 0xE6, 0xE6)],
+            null,
+            SKShaderTileMode.Clamp);
+        using var paint = new SKPaint { Shader = shader };
+        canvas.DrawRect(new SKRect(0, 0, 256, 256), paint);
+        using var sun = new SKPaint { IsAntialias = true, Color = SKColors.White };
+        canvas.DrawCircle(176, 72, 40, sun);
+    });
+
+    /// <summary>
+    /// Blurred-cover stand-ins as pixel samples: weighted swatches plus the soft blends between them
+    /// (what a heavily blurred cover looks like to the palette solver).
+    /// </summary>
+    private static RgbColor[] SyntheticCoverPixels(string name)
+    {
+        (string Hex, int Weight)[] swatches = name switch
+        {
+            "midnight" => [("0B1026", 6), ("3B1E5A", 2), ("14404A", 1)],
+            "pastel" => [("FFD9C7", 4), ("FFB8CC", 3), ("FFF2A8", 3)],
+            "neon" => [("07060D", 5), ("FF2E88", 2), ("00E5FF", 2)],
+            "crimson" => [("C62828", 6), ("7F1D1D", 2), ("F87171", 1)],
+            "checker" => [("0A0A0A", 1), ("F5F5F5", 1)],
+            "greyscale" => [("1E1E1E", 1), ("7A7A7A", 1), ("E6E6E6", 1)],
+            "white" => [("FFFFFF", 1)],
+            _ => [("000000", 1)],
+        };
+
+        var colors = swatches.Select(s => RgbColor.TryParseHex(s.Hex, out var c) ? c : default).ToArray();
+        var pixels = new List<RgbColor>();
+        for (var i = 0; i < swatches.Length; i++)
+        {
+            pixels.AddRange(Enumerable.Repeat(colors[i], swatches[i].Weight * 60));
+        }
+
+        for (var a = 0; a < colors.Length; a++)
+        {
+            for (var b = a + 1; b < colors.Length; b++)
+            {
+                for (var step = 1; step < 10; step++)
+                {
+                    var t = step / 10.0;
+                    var blend = new RgbColor(
+                        (byte)Math.Round(colors[a].R + ((colors[b].R - colors[a].R) * t)),
+                        (byte)Math.Round(colors[a].G + ((colors[b].G - colors[a].G) * t)),
+                        (byte)Math.Round(colors[a].B + ((colors[b].B - colors[a].B) * t)));
+                    pixels.AddRange(Enumerable.Repeat(blend, 6));
+                }
+            }
+        }
+
+        return [.. pixels];
+    }
+
+    private static OklchColor Lch(RgbColor c) => OklabColorMath.OklabToOklch(OklabColorMath.SrgbToOklab(c));
+
+    private static double Contrast(double a, double b) => (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+
+    private static int CountPixels(SKBitmap bmp, SKRectI area, Func<SKColor, bool> predicate)
+    {
+        var count = 0;
+        for (var y = area.Top; y < area.Bottom; y += 2)
+        {
+            for (var x = area.Left; x < area.Right; x += 2)
+            {
+                if (predicate(bmp.GetPixel(x, y)))
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Mean of max(R,G,B) − min(R,G,B): zero for a perfectly grey frame.</summary>
+    private static double MeanChannelSpread(SKBitmap bmp)
+    {
+        double sum = 0;
+        var n = 0;
+        for (var y = 0; y < bmp.Height; y += 2)
+        {
+            for (var x = 0; x < bmp.Width; x += 2)
+            {
+                var p = bmp.GetPixel(x, y);
+                sum += Math.Max(p.Red, Math.Max(p.Green, p.Blue)) - Math.Min(p.Red, Math.Min(p.Green, p.Blue));
+                n++;
+            }
+        }
+
+        return sum / n;
+    }
+
+    private static float MedianLuma(SKBitmap bmp, SKRectI area)
+    {
+        var lumas = new List<float>();
+        for (var y = area.Top; y < area.Bottom; y += 2)
+        {
+            for (var x = area.Left; x < area.Right; x += 2)
+            {
+                var p = bmp.GetPixel(x, y);
+                lumas.Add((0.2126f * p.Red) + (0.7152f * p.Green) + (0.0722f * p.Blue));
+            }
+        }
+
+        lumas.Sort();
+        return lumas[lumas.Count / 2];
+    }
+
+    private static double MeanAbsDifference(SKBitmap a, SKBitmap b, SKRectI exclude = default)
+    {
+        double sum = 0;
+        var n = 0;
+        for (var y = 0; y < a.Height; y += 2)
+        {
+            for (var x = 0; x < a.Width; x += 2)
+            {
+                if (exclude.Contains(x, y))
+                {
+                    continue;
+                }
+
+                var p = a.GetPixel(x, y);
+                var q = b.GetPixel(x, y);
+                sum += (Math.Abs(p.Red - q.Red) + Math.Abs(p.Green - q.Green) + Math.Abs(p.Blue - q.Blue)) / 3.0;
+                n++;
+            }
+        }
+
+        return sum / n;
     }
 
     private static (float R, float G, float B) AverageRgb(SKBitmap bmp, SKRectI area)
@@ -726,6 +1096,12 @@ public sealed class DomeGridStyleTests
         /// <summary>Optional album cover delivered with every snapshot (as a live track would).</summary>
         public AlbumArtPayload? AlbumArt { get; init; }
 
+        /// <summary>False renders as a live track (only live tracks carry album art in the app).</summary>
+        public bool IsDemo { get; init; } = true;
+
+        /// <summary>Album accent palette of the playing track.</summary>
+        public AlbumAccentPalette Palette { get; init; } = AlbumAccentPalette.DemoNeonHorizon;
+
         public float Height { get; init; } = 360f;
 
         public SKBitmap RenderSequence(AppSettings settings, StageRenderSurfaceMode mode, double seconds, int frames = 24, double stepSeconds = Dt)
@@ -759,12 +1135,12 @@ public sealed class DomeGridStyleTests
                 RawPosition: position,
                 EffectivePosition: position,
                 ActiveSlice: ActiveLyricSlice.Resolve(_doc, position),
-                ActivePalette: AlbumAccentPalette.DemoNeonHorizon,
-                TargetPalette: AlbumAccentPalette.DemoNeonHorizon,
+                ActivePalette: Palette,
+                TargetPalette: Palette,
                 TimingOffset: new TimingOffsetState(_doc.Track.CacheKey, TimeSpan.Zero, false),
                 Settings: settings,
                 IsPlaying: true,
-                IsDemoMode: true,
+                IsDemoMode: IsDemo,
                 IsFullscreenHidden: false,
                 PausedSinceUtc: null,
                 LastOffsetNudgeUtc: null,

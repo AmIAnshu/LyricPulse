@@ -22,6 +22,12 @@ namespace LyricPulse.Rendering.Styles;
 /// Reduced Motion snaps the camera to a static phrase overview with no pops or blur.
 /// </para>
 /// <para>
+/// On the Stage, tracks with album art swap the spotlight for the living cover (<see cref="DomeGridLivingArt"/>):
+/// the blurred cover itself is the stage, its palette comes from <see cref="DomeGridPalette.FromCover"/> (light inks
+/// on dark covers, dark inks on bright ones, a legibility pool solved per cover), and covers cross-fade on track
+/// changes. The demo and tracks without art keep the reference spotlight.
+/// </para>
+/// <para>
 /// Constructed with <c>withVisuals: true</c> it becomes Style #13 Dome Grid Visual: each phrase also gets at most
 /// one die-cut animated sticker (semantic word visual) and one hand-drawn ink graphic (swoosh, burst, sparkles or
 /// scribble) planned by <see cref="DomeGridDecorations"/>, placed on the grid so they bend with the dome.
@@ -49,10 +55,17 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
     private readonly ReactiveVisualIconRenderer? _icons;
     private readonly SKPaint _inkStrokePaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
     private readonly SKPath _fxPath = new();
-    private readonly SKPaint _artPaint = new() { IsAntialias = true, BlendMode = SKBlendMode.SoftLight };
-    private SKImage? _artBlur;
+    private readonly SKPaint _artPaint = new() { IsAntialias = true };
+    private readonly SKPaint _layerPaint = new();
+    private readonly SKColor[] _poolColors = new SKColor[4];
+    private SKImage? _artStage;
+    private DomeGridPalette? _coverPalette;
     private string? _artHash;
     private int _artLength;
+    private SKImage? _fadeFromArt;
+    private float _fadeProgress = 1f;
+    private float _artPhase;
+    private bool _hasDrawnBackdrop;
     private ImmutableArray<ImmutableArray<DomeDecoration>> _decorations = ImmutableArray<ImmutableArray<DomeDecoration>>.Empty;
     private readonly SKPaint _gridPaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round };
     private readonly SKPaint _fillPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
@@ -98,6 +111,10 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         _cameraInitialized = false;
         _focusLineIndex = -1;
         _camera.SnapTo(SKPoint.Empty, 1f, 0f);
+
+        // Style switches, track changes and seeks start clean: the next cover appears without a cross-fade.
+        _hasDrawnBackdrop = false;
+        FinishBackdropFade();
     }
 
     public bool Advance(in FrameRenderPacket packet, in LifecycleFrameState lifecycle)
@@ -118,12 +135,43 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             _camera.Step(dt);
         }
 
+        var backdropAnimating = AdvanceBackdrop(packet, dt);
         if (packet.ReducedMotion)
         {
             return false;
         }
 
-        return !_camera.IsAtRest || IsAnyWordPopping(ActiveLyricSliceView.From(slice), layout, _withVisuals ? 1.0f : 0.55f);
+        return !_camera.IsAtRest ||
+               backdropAnimating ||
+               IsAnyWordPopping(ActiveLyricSliceView.From(slice), layout, _withVisuals ? 1.0f : 0.55f);
+    }
+
+    /// <summary>
+    /// Living-cover phase (advances only while music plays on a stage, so a paused cover holds still and resumes
+    /// without a jump) and the track-change cross-fade. True while either needs another frame.
+    /// </summary>
+    private bool AdvanceBackdrop(FrameRenderPacket packet, float dt)
+    {
+        var fading = _fadeProgress < 1f;
+        if (fading)
+        {
+            _fadeProgress = packet.ReducedMotion ? 1f : MathF.Min(1f, _fadeProgress + (dt / BackdropFadeSeconds));
+            if (_fadeProgress >= 1f)
+            {
+                FinishBackdropFade();
+            }
+        }
+
+        var living = _artStage is not null &&
+                     !packet.ReducedMotion &&
+                     packet.ShouldDrawStageBackdrop &&
+                     (packet.PlaybackSnapshot?.IsPlaying ?? false);
+        if (living)
+        {
+            _artPhase += dt * DomeGridLivingArt.PhaseSpeed;
+        }
+
+        return living || fading;
     }
 
     public void Render(in StyleRenderContext context, in LifecycleFrameState lifecycle)
@@ -141,11 +189,39 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var packet = context.Packet;
-        var palette = ResolvePalette(packet);
+        var canvas = context.Canvas;
         var w = packet.ViewportWidthDip;
         var h = packet.ViewportHeightDip;
         var beat = packet.ReducedMotion ? 0f : LayoutMath.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
+        var phase = packet.ReducedMotion ? 0f : _artPhase;
+        var fullQuality = context.IsGpuBackend || context.AllowCpuShaders || AllowCpuShadersForTesting;
 
+        EnsureAlbumArtCached(packet.PlaybackSnapshot?.AlbumArt, packet.ReducedMotion);
+        if (_artStage is not null && _coverPalette is { } cover)
+        {
+            DomeGridLivingArt.Draw(canvas, _artStage, w, h, phase, beat, fullQuality, _artPaint);
+            DrawBackdropFade(canvas, packet, w, h, phase, beat, fullQuality);
+            DrawPool(canvas, cover, w, h, beat);
+        }
+        else
+        {
+            DrawSpotlight(canvas, ResolvePalette(packet), w, h, beat, alpha: 255);
+            DrawBackdropFade(canvas, packet, w, h, phase, beat, fullQuality);
+        }
+
+        _hasDrawnBackdrop = true;
+    }
+
+    /// <summary>Cross-fade between covers, and to or from the plain spotlight, on track changes.</summary>
+    internal const float BackdropFadeSeconds = 0.6f;
+
+    internal bool HasAlbumArtTexture => _artStage is not null;
+
+    /// <summary>Palette measured from the current cover (null without art or when the cover failed to decode).</summary>
+    internal DomeGridPalette? CoverPalette => _coverPalette;
+
+    private void DrawSpotlight(SKCanvas canvas, DomeGridPalette palette, float w, float h, float beat, byte alpha)
+    {
         var core = ToSk(palette.SpotlightCore);
         _spotColors[0] = beat > 0.01f ? Lighten(core, 0.10f * beat) : core;
         _spotColors[1] = ToSk(palette.SpotlightTextZone);
@@ -158,88 +234,170 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         var radius = 0.5f * MathF.Sqrt((w * w) + (h * h)) * (1f + (0.04f * beat));
         using var shader = SKShader.CreateRadialGradient(center, MathF.Max(radius, 1f), _spotColors, _spotStops, SKShaderTileMode.Clamp);
         _fillPaint.Shader = shader;
-        _fillPaint.Color = SKColors.White;
+        _fillPaint.Color = SKColors.White.WithAlpha(alpha);
         try
         {
-            context.Canvas.DrawRect(new SKRect(0f, 0f, w, h), _fillPaint);
+            canvas.DrawRect(new SKRect(0f, 0f, w, h), _fillPaint);
         }
         finally
         {
             _fillPaint.Shader = null;
         }
-
-        EnsureAlbumArtCached(packet.PlaybackSnapshot?.AlbumArt);
-        DrawAlbumArtTexture(context.Canvas, packet, w, h);
     }
 
-    /// <summary>Soft-light strength of the blurred album cover over the spotlight (keeps its lightness structure).</summary>
-    internal const float AlbumArtSoftLightAlpha = 0.85f;
-
-    internal bool HasAlbumArtTexture => _artBlur is not null;
-
-    private void EnsureAlbumArtCached(AlbumArtPayload? art)
+    /// <summary>
+    /// Legibility pool over the living cover: a broad light spotlight under dark inks (it flares on the beat, which
+    /// only ever adds contrast) or a deep shade of the cover's key hue under light inks. Its strength is the one
+    /// <see cref="DomeGridPalette.FromCover"/> solved for this cover.
+    /// </summary>
+    private void DrawPool(SKCanvas canvas, DomeGridPalette palette, float w, float h, float beat)
     {
-        if (art is null || art.ImageBytes.IsEmpty)
+        var alpha = palette.LightInks ? palette.PoolAlpha : MathF.Min(1f, palette.PoolAlpha + (0.08f * beat));
+        var weights = DomeGridPalette.PoolWeights(palette.LightInks);
+        var tint = ToSk(palette.PoolColor);
+        for (var i = 0; i < _poolColors.Length; i++)
         {
-            DisposeAlbumArt();
+            _poolColors[i] = tint.WithAlpha((byte)MathF.Round(255f * LayoutMath.Clamp(alpha * weights[i], 0f, 1f)));
+        }
+
+        var center = new SKPoint(w * 0.5f, h * 0.48f);
+        var radius = MathF.Max(1f, 0.5f * MathF.Sqrt((w * w) + (h * h)));
+        using var shader = SKShader.CreateRadialGradient(
+            center,
+            radius,
+            _poolColors,
+            DomeGridPalette.PoolStops(palette.LightInks),
+            SKShaderTileMode.Clamp);
+        _fillPaint.Shader = shader;
+        _fillPaint.Color = SKColors.White;
+        try
+        {
+            canvas.DrawRect(new SKRect(0f, 0f, w, h), _fillPaint);
+        }
+        finally
+        {
+            _fillPaint.Shader = null;
+        }
+    }
+
+    /// <summary>The outgoing backdrop (previous cover, or the spotlight) eases out over the incoming one.</summary>
+    private void DrawBackdropFade(SKCanvas canvas, FrameRenderPacket packet, float w, float h, float phase, float beat, bool fullQuality)
+    {
+        if (_fadeProgress >= 1f)
+        {
             return;
         }
 
-        if (_artBlur is not null &&
-            string.Equals(_artHash, art.Sha256Hash, StringComparison.Ordinal) &&
-            _artLength == art.ImageBytes.Length)
+        var t = LayoutMath.Clamp(_fadeProgress, 0f, 1f);
+        var alpha = (byte)MathF.Round(255f * (1f - (t * t * (3f - (2f * t)))));
+        if (alpha == 0)
         {
             return;
         }
 
-        DisposeAlbumArt();
-        _artHash = art.Sha256Hash;
-        _artLength = art.ImageBytes.Length;
+        if (_fadeFromArt is not null)
+        {
+            _layerPaint.Color = SKColors.White.WithAlpha(alpha);
+            var save = canvas.SaveLayer(_layerPaint);
+            try
+            {
+                DomeGridLivingArt.Draw(canvas, _fadeFromArt, w, h, phase, beat, fullQuality, _artPaint);
+            }
+            finally
+            {
+                canvas.RestoreToCount(save);
+            }
+        }
+        else if (_artStage is not null)
+        {
+            DrawSpotlight(canvas, ResolvePalette(packet), w, h, beat, alpha);
+        }
+    }
+
+    /// <summary>
+    /// Decodes, bakes and measures each new cover once. A cover that fails to decode is remembered by its hash, so it
+    /// is not retried every frame; the stage keeps the spotlight for it.
+    /// </summary>
+    private void EnsureAlbumArtCached(AlbumArtPayload? art, bool reducedMotion)
+    {
+        var hasArt = art is not null && !art.ImageBytes.IsEmpty;
+        var unchanged = hasArt
+            ? string.Equals(_artHash, art!.Sha256Hash, StringComparison.Ordinal) && _artLength == art.ImageBytes.Length
+            : _artHash is null;
+        if (unchanged)
+        {
+            return;
+        }
+
+        var previous = _artStage;
+        _artStage = null;
+        _coverPalette = null;
+        _artHash = hasArt ? art!.Sha256Hash : null;
+        _artLength = hasArt ? art!.ImageBytes.Length : 0;
+        if (hasArt)
+        {
+            (_artStage, _coverPalette) = BuildCoverStage(art!);
+        }
+
+        // Hand the outgoing cover to the cross-fade (none before the first frame or under Reduced Motion).
+        FinishBackdropFade();
+        if (_hasDrawnBackdrop && !reducedMotion && (previous is not null || _artStage is not null))
+        {
+            _fadeFromArt = previous;
+            _fadeProgress = 0f;
+        }
+        else
+        {
+            previous?.Dispose();
+        }
+    }
+
+    private static (SKImage? Stage, DomeGridPalette? Palette) BuildCoverStage(AlbumArtPayload art)
+    {
+        SKImage? cover = null;
+        SKImage? blurred = null;
+        SKImage? stage = null;
         try
         {
             // Small, heavily blurred texture: bilinear upscaling stays smooth and costs almost nothing.
-            var (cover, blurred) = SkiaAlbumColorExtractor.DecodeGlassStageTextures(art.ImageBytes.Span, coverDimension: 96, backdropDimension: 128);
-            cover?.Dispose();
-            _artBlur = blurred;
+            (cover, blurred) = SkiaAlbumColorExtractor.DecodeGlassStageTextures(art.ImageBytes.Span, coverDimension: 96, backdropDimension: 128);
+            stage = blurred is null ? null : DomeGridLivingArt.Bake(blurred);
+            if (stage is null)
+            {
+                return (null, null);
+            }
+
+            var built = (stage, DomeGridLivingArt.Analyze(stage));
+            stage = null;
+            return built;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OutOfMemoryException)
         {
-            _artBlur = null;
+            return (null, null);
         }
+        finally
+        {
+            cover?.Dispose();
+            blurred?.Dispose();
+            stage?.Dispose();
+        }
+    }
+
+    private void FinishBackdropFade()
+    {
+        _fadeFromArt?.Dispose();
+        _fadeFromArt = null;
+        _fadeProgress = 1f;
     }
 
     private void DisposeAlbumArt()
     {
-        _artBlur?.Dispose();
-        _artBlur = null;
+        FinishBackdropFade();
+        _artStage?.Dispose();
+        _artStage = null;
+        _coverPalette = null;
         _artHash = null;
         _artLength = 0;
-    }
-
-    /// <summary>
-    /// Blurred album cover laid over the spotlight in soft-light blend, slowly drifting: it adds the cover's
-    /// colours and shapes without moving the spotlight's lightness (so ink contrast holds). The demo and tracks
-    /// without art keep the pure reference spotlight.
-    /// </summary>
-    private void DrawAlbumArtTexture(SKCanvas canvas, FrameRenderPacket packet, float w, float h)
-    {
-        if (_artBlur is null || w < 2f || h < 2f)
-        {
-            return;
-        }
-
-        var side = MathF.Max(w, h) * 1.14f;
-        var t = packet.ReducedMotion ? 0f : (float)packet.RenderTimeSeconds;
-        var dx = MathF.Sin(t * 0.07f) * w * 0.025f;
-        var dy = MathF.Cos(t * 0.05f) * h * 0.025f;
-        var dst = new SKRect(
-            ((w - side) * 0.5f) + dx,
-            ((h - side) * 0.5f) + dy,
-            ((w + side) * 0.5f) + dx,
-            ((h + side) * 0.5f) + dy);
-
-        _artPaint.Color = SKColors.White.WithAlpha((byte)MathF.Round(255f * AlbumArtSoftLightAlpha));
-        canvas.DrawImage(_artBlur, dst, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None), _artPaint);
     }
 
     void IStageCompositeStyle.RenderStageForeground(in StyleRenderContext context, in LifecycleFrameState lifecycle)
@@ -247,7 +405,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         ObjectDisposedException.ThrowIf(_disposed, this);
         PrepareForRender(in context);
 
-        var palette = ResolvePalette(context.Packet);
+        var palette = _coverPalette ?? ResolvePalette(context.Packet);
         DrawComposite(
             in context,
             palette,
@@ -278,6 +436,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         _fxPath.Dispose();
         _icons?.Dispose();
         _artPaint.Dispose();
+        _layerPaint.Dispose();
         DisposeAlbumArt();
     }
 
@@ -646,10 +805,10 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
 
             if (!desktopHalo)
             {
-                // Tight drop shadow (reference: short, soft, slightly below-right).
+                // Tight drop shadow (reference: short, soft, slightly below-right); deeper under light inks.
                 using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, MathF.Max(0.6f, font.Size * 0.028f));
                 _shadowPaint.MaskFilter = blur;
-                _shadowPaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)LayoutMath.Clamp(alpha * 120f, 0f, 255f));
+                _shadowPaint.Color = ToSk(palette.Shadow).WithAlpha((byte)LayoutMath.Clamp(alpha * palette.ShadowAlpha, 0f, 255f));
                 try
                 {
                     DrawPlainCentered(canvas, word.DisplayText, font, font.Size * 0.035f, baseline + (font.Size * 0.05f), _shadowPaint);
@@ -687,8 +846,6 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
 
     /// <summary>Ink graphics finish drawing on within this many seconds of their word.</summary>
     internal const float InkDrawOnSeconds = 0.42f;
-
-    private static readonly SKColor StickerDiscColor = new(0x14, 0x12, 0x2A);
 
     private static ImmutableArray<ImmutableArray<DomeDecoration>> PlanDecorations(DomeGridLayout layout, IReadOnlyList<LyricLine> lines)
     {
@@ -757,7 +914,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             canvas.Concat(in local);
             if (isSticker)
             {
-                DrawSticker(canvas, in context, decoration, alpha, age);
+                DrawSticker(canvas, in context, palette, decoration, alpha, age);
                 return;
             }
 
@@ -792,7 +949,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         }
     }
 
-    private void DrawSticker(SKCanvas canvas, in StyleRenderContext context, DomeDecoration decoration, float alpha, float age)
+    private void DrawSticker(SKCanvas canvas, in StyleRenderContext context, DomeGridPalette palette, DomeDecoration decoration, float alpha, float age)
     {
         if (decoration.Visual is null || _icons is null)
         {
@@ -805,7 +962,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         using (var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, MathF.Max(0.6f, radius * 0.09f)))
         {
             _shadowPaint.MaskFilter = blur;
-            _shadowPaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)LayoutMath.Clamp(alpha * 110f, 0f, 255f));
+            _shadowPaint.Color = ToSk(palette.Shadow).WithAlpha((byte)LayoutMath.Clamp(alpha * palette.ShadowAlpha * 0.92f, 0f, 255f));
             try
             {
                 canvas.DrawCircle(radius * 0.06f, radius * 0.10f, radius, _shadowPaint);
@@ -816,11 +973,11 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             }
         }
 
-        // White die-cut edge around a deep ink disc so the luminous accent icon always pops.
+        // White die-cut edge around a deep disc in the stage's key hue so the luminous accent icon always pops.
         _fillPaint.Shader = null;
         _fillPaint.Color = new SKColor(0xFF, 0xFF, 0xFF, (byte)LayoutMath.Clamp(alpha * 250f, 0f, 255f));
         canvas.DrawCircle(0f, 0f, radius, _fillPaint);
-        _fillPaint.Color = StickerDiscColor.WithAlpha((byte)LayoutMath.Clamp(alpha * 255f, 0f, 255f));
+        _fillPaint.Color = ToSk(palette.StickerDisc).WithAlpha((byte)LayoutMath.Clamp(alpha * 255f, 0f, 255f));
         canvas.DrawCircle(0f, 0f, radius * 0.84f, _fillPaint);
 
         var isFresh = !float.IsPositiveInfinity(age) && age < 0.6f;
@@ -1003,7 +1160,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
 
         var beat = packet.ReducedMotion ? 0f : LayoutMath.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
         var gridColor = ToSk(palette.GridLine);
-        _gridPaint.Color = gridColor.WithAlpha((byte)LayoutMath.Clamp(200f + (55f * beat), 0f, 255f));
+        _gridPaint.Color = gridColor.WithAlpha((byte)LayoutMath.Clamp(palette.GridAlpha * (1f + (0.28f * beat)), 0f, 255f));
         _gridPaint.StrokeWidth = LayoutMath.Clamp(1.25f * MathF.Pow(MathF.Max(zoom, 0.1f), 0.3f), 0.8f, 2.2f) * (packet.IsCompactCard ? 0.8f : 1f);
 
         _gridPath.Reset();
