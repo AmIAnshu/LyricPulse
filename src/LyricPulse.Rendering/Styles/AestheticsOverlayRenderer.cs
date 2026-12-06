@@ -132,13 +132,13 @@ public sealed class AestheticsOverlayRenderer : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var clampedOpacity = Math.Clamp(float.IsFinite(opacity) ? opacity : 1f, 0f, 1f);
+        var clampedOpacity = LayoutMath.Clamp(float.IsFinite(opacity) ? opacity : 1f, 0f, 1f);
         if (!packet.ShowColorSweepLayer || clampedOpacity <= 0.004f || wordBounds.Width <= 1f || wordBounds.Height <= 1f)
         {
             return;
         }
 
-        var progress = (float)Math.Clamp(double.IsFinite(wordProgress) ? wordProgress : 0.5, 0.0, 1.0);
+        var progress = (float)LayoutMath.Clamp(double.IsFinite(wordProgress) ? wordProgress : 0.5, 0.0, 1.0);
         var energy = packet.SafePartyEnergy;
         var audioLift = packet.EffectiveAudioMetrics.BeatPulse * 0.14f;
 
@@ -156,7 +156,7 @@ public sealed class AestheticsOverlayRenderer : IDisposable
             var cMid = StyleLayoutHelper.BlendSrgb(packet.Palette.AccentColor2, packet.Palette.AccentColor3, progress * 0.7f);
             var cEnd = StyleLayoutHelper.BlendSrgb(packet.Palette.AccentColor3, packet.Palette.AccentColor1, progress);
 
-            var auraAlpha = Math.Clamp((0.20f + (0.08f * energy) + audioLift) * clampedOpacity, 0f, 0.48f);
+            var auraAlpha = LayoutMath.Clamp((0.20f + (0.08f * energy) + audioLift) * clampedOpacity, 0f, 0.48f);
             _sweepColors[0] = cStart.ToSkColorWithAlpha(auraAlpha * 0.25f);
             _sweepColors[1] = cMid.ToSkColorWithAlpha(auraAlpha);
             _sweepColors[2] = cEnd.ToSkColorWithAlpha(auraAlpha * 0.25f);
@@ -185,7 +185,7 @@ public sealed class AestheticsOverlayRenderer : IDisposable
         // Precision gradient underline bar (static full width under ReducedMotion, progressive sweep normally)
         var filledFrac = packet.ReducedMotion ? 1.0f : Math.Max(progress, 0.14f);
         var filledW = Math.Max(4f, wordBounds.Width * filledFrac);
-        var barH = Math.Clamp(wordBounds.Height * 0.080f, 2.0f, 4.5f);
+        var barH = LayoutMath.Clamp(wordBounds.Height * 0.080f, 2.0f, 4.5f);
         var barRect = new SKRect(wordBounds.Left, wordBounds.Bottom + 3f, wordBounds.Left + filledW, wordBounds.Bottom + 3f + barH);
 
         _sweepColors[0] = packet.Palette.AccentColor1.ToSkColorWithAlpha(0.92f * clampedOpacity);
@@ -224,7 +224,7 @@ public sealed class AestheticsOverlayRenderer : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var clampedOpacity = Math.Clamp(opacity, 0f, 1f);
+        var clampedOpacity = LayoutMath.Clamp(opacity, 0f, 1f);
         if (string.IsNullOrEmpty(text) || clampedOpacity <= 0.004f)
         {
             return;
@@ -234,7 +234,7 @@ public sealed class AestheticsOverlayRenderer : IDisposable
         var padY = Math.Max(font.Size * 0.12f, 4f);
         var cardW = measuredWidth + (padX * 2f);
         var cardH = (font.Size * 1.10f) + (padY * 2f);
-        var corner = Math.Clamp(font.Size * 0.18f, 4f, 14f);
+        var corner = LayoutMath.Clamp(font.Size * 0.18f, 4f, 14f);
         var cardRect = new SKRect(-cardW * 0.5f, -cardH * 0.5f, cardW * 0.5f, cardH * 0.5f);
 
         var save = canvas.Save();
@@ -299,7 +299,7 @@ public sealed class AestheticsOverlayRenderer : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var clampedOpacity = Math.Clamp(opacity, 0f, 1f);
+        var clampedOpacity = LayoutMath.Clamp(opacity, 0f, 1f);
         if (packet.ReducedMotion || !packet.ShowFollowingDot || clampedOpacity <= 0.004f)
         {
             return;
@@ -308,13 +308,13 @@ public sealed class AestheticsOverlayRenderer : IDisposable
         var x = _hasDotPosition ? _dotX.Value : fallbackX;
         var y = _hasDotPosition ? _dotY.Value : fallbackY;
 
-        var hopT = Math.Clamp(_hopElapsedSec / 0.26f, 0f, 1f);
+        var hopT = LayoutMath.Clamp(_hopElapsedSec / 0.26f, 0f, 1f);
         var hopArc = MathF.Sin(hopT * MathF.PI) * baseRadiusDip * 2.0f * packet.SafePartyEnergy;
         var drawY = y - hopArc;
 
         var beatBonus = packet.EffectiveAudioMetrics.BeatPulse * 0.22f;
         var pulseScale = 1.0f + (0.26f * MathF.Sin(hopT * MathF.PI) * packet.SafePartyEnergy) + beatBonus;
-        var radius = Math.Clamp(baseRadiusDip * pulseScale, 2.5f, 12f);
+        var radius = LayoutMath.Clamp(baseRadiusDip * pulseScale, 2.5f, 12f);
 
         _dotGlowPaint.Color = packet.Palette.AccentColor2.ToSkColorWithAlpha(0.75f * clampedOpacity);
         _dotGlowPaint.ImageFilter = _dotBlur;
@@ -330,7 +330,7 @@ public sealed class AestheticsOverlayRenderer : IDisposable
         _dotCorePaint.Color = packet.Palette.AccentColor1.ToSkColorWithAlpha(0.95f * clampedOpacity);
         canvas.DrawCircle(x, drawY, radius, _dotCorePaint);
 
-        _dotCorePaint.Color = new SKColor(0xFF, 0xFF, 0xFF, (byte)Math.Clamp(MathF.Round(240f * clampedOpacity), 0f, 255f));
+        _dotCorePaint.Color = new SKColor(0xFF, 0xFF, 0xFF, (byte)LayoutMath.Clamp(MathF.Round(240f * clampedOpacity), 0f, 255f));
         canvas.DrawCircle(x, drawY, radius * 0.48f, _dotCorePaint);
     }
 

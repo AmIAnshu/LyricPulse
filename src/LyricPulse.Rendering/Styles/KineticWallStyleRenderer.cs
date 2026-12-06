@@ -64,23 +64,23 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
             return false;
         }
 
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
         var audio = packet.EffectiveAudioMetrics;
-        _smoothedBass = (_smoothedBass * 0.72f) + (Math.Clamp(audio.BassEnergy, 0f, 1.5f) * 0.28f);
-        _smoothedBeat = (_smoothedBeat * 0.65f) + (Math.Clamp(audio.BeatPulse, 0f, 1.5f) * 0.35f);
+        _smoothedBass = (_smoothedBass * 0.72f) + (LayoutMath.Clamp(audio.BassEnergy, 0f, 1.5f) * 0.28f);
+        _smoothedBeat = (_smoothedBeat * 0.65f) + (LayoutMath.Clamp(audio.BeatPulse, 0f, 1.5f) * 0.35f);
 
         var words = slice.CurrentLine.Words;
         var wordCount = words.IsEmpty ? 1 : words.Length;
-        var activeIdx = Math.Clamp(slice.ActiveWordIndex, 0, wordCount - 1);
+        var activeIdx = LayoutMath.Clamp(slice.ActiveWordIndex, 0, wordCount - 1);
 
         if (!words.IsEmpty)
         {
             var word = words[activeIdx];
-            _lastWordDurationSec = Math.Clamp((float)(word.EndTime - word.StartTime).TotalSeconds, 0.08f, 2.5f);
+            _lastWordDurationSec = LayoutMath.Clamp((float)(word.EndTime - word.StartTime).TotalSeconds, 0.08f, 2.5f);
         }
 
         var wordFrac = wordCount <= 1 ? 0.5f : (activeIdx / (float)(wordCount - 1));
-        var targetYaw = ((wordFrac - 0.5f) * 2f) * MaxYawDegrees * Math.Clamp(packet.SafePartyEnergy, 0.7f, 1.3f);
+        var targetYaw = ((wordFrac - 0.5f) * 2f) * MaxYawDegrees * LayoutMath.Clamp(packet.SafePartyEnergy, 0.7f, 1.3f);
         var targetCamX = (0.5f - wordFrac) * Math.Min(packet.ViewportWidthDip * 0.14f, 110f);
         var targetCamY = MathF.Sin((float)(packet.RenderTimeSeconds * 0.75)) * (packet.IsCompactCard ? 0f : 4.5f);
 
@@ -123,7 +123,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
 
         _cameraX = _cameraX.WithTarget(targetCamX).Step(SpringTokens.CameraDrift, dt);
         _cameraY = _cameraY.WithTarget(targetCamY).Step(SpringTokens.CameraDrift, dt);
-        _cameraYawDeg = _cameraYawDeg.WithTarget(Math.Clamp(targetYaw, -MaxYawDegrees, MaxYawDegrees)).Step(SpringTokens.CameraDrift, dt);
+        _cameraYawDeg = _cameraYawDeg.WithTarget(LayoutMath.Clamp(targetYaw, -MaxYawDegrees, MaxYawDegrees)).Step(SpringTokens.CameraDrift, dt);
         _wordSlamScale = _wordSlamScale.WithTarget(activeRestScale).Step(SpringTokens.WordEnter.WithTempoCompression(_lastWordDurationSec), dt);
 
         var (anchorX, anchorY) = StyleLayoutHelper.ComputeAnchorPoint(packet, 0.50f, 0.50f);
@@ -253,7 +253,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
         var y3 = (x2 * sz) + (y1 * cz);
 
         var denom = Math.Max(f * 0.28f, f + z2);
-        var depthScale = Math.Clamp(f / denom, 0.36f, 2.15f);
+        var depthScale = LayoutMath.Clamp(f / denom, 0.36f, 2.15f);
         return (new SKPoint(originX + (x3 * depthScale), originY + (y3 * depthScale)), depthScale);
     }
 
@@ -311,10 +311,10 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
         var h = packet.ViewportHeightDip;
         var palette = packet.Palette;
 
-        var padX = Math.Clamp(w * 0.11f, 44f, 120f);
-        var padY = Math.Clamp(h * 0.14f, 40f, 96f);
+        var padX = LayoutMath.Clamp(w * 0.11f, 44f, 120f);
+        var padY = LayoutMath.Clamp(h * 0.14f, 40f, 96f);
         var frame = new SKRect(padX, padY, w - padX, h - padY);
-        var tickLen = Math.Clamp(MathF.Min(w, h) * 0.025f, 10f, 20f);
+        var tickLen = LayoutMath.Clamp(MathF.Min(w, h) * 0.025f, 10f, 20f);
 
         var pitch = packet.ReducedMotion ? 0f : RestingPitchDegrees * 0.55f;
         var yaw = packet.ReducedMotion ? 0f : _cameraYawDeg.Value * 0.38f;
@@ -329,7 +329,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
         }
 
         // Editorial stage frame registration brackets & horizon rules in projected 3D coordinates (affine CTM)
-        var ruleAlpha = Math.Clamp(0.11f + (_smoothedBass * 0.12f), 0.08f, 0.28f);
+        var ruleAlpha = LayoutMath.Clamp(0.11f + (_smoothedBass * 0.12f), 0.08f, 0.28f);
         _hairlinePaint.StrokeWidth = 1.0f;
         _hairlinePaint.Color = palette.AccentColor3.ToSkColorWithAlpha(ruleAlpha * 0.55f);
         canvas.DrawLine(ProjBack(frame.Left, centerY), ProjBack(frame.Right, centerY), _hairlinePaint);
@@ -355,7 +355,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
         // Monumental active-word watermark echo floating in deep shadow behind wall (pure affine Scale!)
         var line = slice.CurrentLine!;
         var watermarkText = !line.Words.IsEmpty
-            ? line.Words[Math.Clamp(slice.ActiveWordIndex, 0, line.Words.Length - 1)].Text.ToUpperInvariant()
+            ? line.Words[LayoutMath.Clamp(slice.ActiveWordIndex, 0, line.Words.Length - 1)].Text.ToUpperInvariant()
             : line.RawText.ToUpperInvariant();
 
         if (!string.IsNullOrWhiteSpace(watermarkText))
@@ -365,7 +365,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
             var wmMeasured = TextShaperService.MeasureWidth(watermarkText, font, context.Fonts);
             var wmFit = TextShaperService.ComputeAutoFitScale(wmMeasured * wmScale, w * 0.90f, 1.0f);
             var finalWmScale = wmScale * wmFit;
-            var wmAlpha = Math.Clamp(0.055f + (_smoothedBeat * 0.045f), 0.04f, 0.13f);
+            var wmAlpha = LayoutMath.Clamp(0.055f + (_smoothedBeat * 0.045f), 0.04f, 0.13f);
 
             font.GetFontMetrics(out var metrics);
             var baselineOffset = -((metrics.Ascent + metrics.Descent) * 0.5f);
@@ -415,13 +415,13 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
             return;
         }
 
-        var railX = Math.Clamp(packet.ViewportWidthDip * 0.06f, 28f, 64f);
+        var railX = LayoutMath.Clamp(packet.ViewportWidthDip * 0.06f, 28f, 64f);
         var centerY = packet.ViewportHeightDip * 0.50f;
-        var monoFont = context.Fonts.GetOrCreateFont(LyricFontId.SystemMono, Math.Clamp(fontSize * 0.28f, 11f, 14f), enforceMinOverlayFloor: false);
+        var monoFont = context.Fonts.GetOrCreateFont(LyricFontId.SystemMono, LayoutMath.Clamp(fontSize * 0.28f, 11f, 14f), enforceMinOverlayFloor: false);
 
         var lineLabel = string.Create(
             CultureInfo.InvariantCulture,
-            $"{Math.Clamp(slice.ActiveLineIndex + 1, 1, totalLines):D2}/{totalLines:D2}");
+            $"{LayoutMath.Clamp(slice.ActiveLineIndex + 1, 1, totalLines):D2}/{totalLines:D2}");
 
         context.Legibility.DrawLegibleText(
             canvas,
@@ -439,7 +439,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
         var bands = packet.EffectiveAudioMetrics.SafeBands;
         for (var b = 0; b < 6 && b < bands.Length; b++)
         {
-            var mag = Math.Clamp(bands[b * 2 % bands.Length], 0.08f, 1.0f);
+            var mag = LayoutMath.Clamp(bands[b * 2 % bands.Length], 0.08f, 1.0f);
             var barW = 4f + (mag * 22f);
             var y = centerY - 26f + (b * 8f);
             var barColor = StyleLayoutHelper.BlendSrgb(packet.Palette.AccentColor1, packet.Palette.AccentColor2, b / 5f);
@@ -485,7 +485,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
         }
 
         // Show up to 6 visible cascade words on full stage, 5 on compact/overlay
-        var activeIdx = Math.Clamp(slice.ActiveWordIndex, 0, words.Length - 1);
+        var activeIdx = LayoutMath.Clamp(slice.ActiveWordIndex, 0, words.Length - 1);
         var lookBack = isFullStage ? 3 : 2;
         var windowRadius = packet.IsCompactCard ? 1 : 2;
         var startIdx = Math.Max(0, activeIdx - lookBack);
@@ -496,7 +496,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
 
         var pitchDeg = packet.ReducedMotion ? 0f : RestingPitchDegrees + (_smoothedBass * 2.4f);
         var yawDeg = packet.ReducedMotion ? 0f : _cameraYawDeg.Value;
-        var rollDeg = packet.ReducedMotion ? 0f : Math.Clamp((_cameraYawDeg.Value / MaxYawDegrees) * MaxRollDegrees, -MaxRollDegrees, MaxRollDegrees);
+        var rollDeg = packet.ReducedMotion ? 0f : LayoutMath.Clamp((_cameraYawDeg.Value / MaxYawDegrees) * MaxRollDegrees, -MaxRollDegrees, MaxRollDegrees);
         var focal = PerspectiveFocalLength;
         var camX = packet.ReducedMotion ? 0f : _cameraX.Value;
         var camY = packet.ReducedMotion ? 0f : _cameraY.Value;
@@ -582,7 +582,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
             var fit = TextShaperService.ComputeAutoFitScale(measured * scale * depthScale, packet.ViewportWidthDip * 0.72f, 1.0f);
             var finalScale = scale * fit * depthScale;
             var halfW = (measured * finalScale * 0.5f) + 20f;
-            var clampedX = Math.Clamp(projPt.X, halfW, Math.Max(halfW, packet.ViewportWidthDip - halfW));
+            var clampedX = LayoutMath.Clamp(projPt.X, halfW, Math.Max(halfW, packet.ViewportWidthDip - halfW));
             _wordAnchors[k] = new SKPoint(clampedX, projPt.Y);
             depthScales[k] = depthScale;
         }
@@ -631,7 +631,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
             if (isActive)
             {
                 var boxHalfW = measured * finalScale * 0.5f;
-                dotX = clampedX - boxHalfW + (measured * finalScale * (float)Math.Clamp(slice.WordProgress, 0.0, 1.0));
+                dotX = clampedX - boxHalfW + (measured * finalScale * (float)LayoutMath.Clamp(slice.WordProgress, 0.0, 1.0));
                 dotY = wordY + (font.Size * finalScale * 0.64f);
 
                 if (packet.ShowColorSweepLayer)
@@ -644,9 +644,9 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
                 if (word.Visual is { } matchedVisual)
                 {
                     var badgeOffsetX = (boxHalfW + (font.Size * 0.62f)) * (clampedX > centerX ? -1f : 1f);
-                    var badgeX = Math.Clamp(clampedX + badgeOffsetX, 42f, packet.ViewportWidthDip - 42f);
+                    var badgeX = LayoutMath.Clamp(clampedX + badgeOffsetX, 42f, Math.Max(42f, packet.ViewportWidthDip - 42f));
                     var badgeY = wordY - (font.Size * 0.08f);
-                    var badgeSize = Math.Clamp(font.Size * finalScale * 0.72f, 22f, 44f);
+                    var badgeSize = LayoutMath.Clamp(font.Size * finalScale * 0.72f, 22f, 44f);
                     _aesthetics.DrawReactiveVisual(context.Canvas, in context, matchedVisual, badgeX, badgeY, badgeSize, opacity, isActive: true);
                 }
             }
@@ -661,7 +661,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
                 {
                     var plaqueHalfW = (measured * finalScale * 0.5f) + 12f;
                     var plaqueHalfH = (font.Size * finalScale * 0.56f);
-                    _fillPaint.Color = packet.Palette.AccentColor2.ToSkColorWithAlpha(Math.Clamp(_smoothedBeat * 0.24f, 0f, 0.30f));
+                    _fillPaint.Color = packet.Palette.AccentColor2.ToSkColorWithAlpha(LayoutMath.Clamp(_smoothedBeat * 0.24f, 0f, 0.30f));
                     context.Canvas.DrawRoundRect(
                         new SKRect(clampedX - plaqueHalfW - 4f, wordY - plaqueHalfH - 4f, clampedX + plaqueHalfW + 4f, wordY + plaqueHalfH + 4f),
                         12f, 12f, _fillPaint);
@@ -739,7 +739,7 @@ public sealed class KineticWallStyleRenderer : IKineticStyleRenderer
             }
         }
 
-        _aesthetics.DrawFollowingDot(context.Canvas, packet, dotX, dotY, Math.Clamp(font.Size * 0.12f, 3.0f, 6.8f));
+        _aesthetics.DrawFollowingDot(context.Canvas, packet, dotX, dotY, LayoutMath.Clamp(font.Size * 0.12f, 3.0f, 6.8f));
     }
 
     private static float ComputeCascadeOffsetFrac(int wordIdx, int lineIdx) =>

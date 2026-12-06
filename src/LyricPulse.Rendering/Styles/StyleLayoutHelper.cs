@@ -30,18 +30,18 @@ internal static class StyleLayoutHelper
         if (packet.SurfaceMode is StageRenderSurfaceMode.StageCanvas or StageRenderSurfaceMode.GalleryCard)
         {
             return (
-                packet.ViewportWidthDip * Math.Clamp(stageAnchorX, 0.1f, 0.9f),
-                packet.ViewportHeightDip * Math.Clamp(stageAnchorY, 0.1f, 0.9f));
+                packet.ViewportWidthDip * LayoutMath.Clamp(stageAnchorX, 0.1f, 0.9f),
+                packet.ViewportHeightDip * LayoutMath.Clamp(stageAnchorY, 0.1f, 0.9f));
         }
 
-        var safeMargin = Math.Clamp(packet.BoundsConfig.SafeMarginPx / Math.Max(packet.RenderScaling, 0.5f), 16f, 120f);
+        var safeMargin = LayoutMath.Clamp(packet.BoundsConfig.SafeMarginPx / Math.Max(packet.RenderScaling, 0.5f), 16f, 120f);
         var minX = Math.Min(safeMargin + 40f, packet.ViewportWidthDip * 0.45f);
         var maxX = Math.Max(minX, packet.ViewportWidthDip - minX);
         var minY = Math.Min(safeMargin + 40f, packet.ViewportHeightDip * 0.45f);
         var maxY = Math.Max(minY, packet.ViewportHeightDip - minY);
 
-        var x = Math.Clamp((float)(packet.ViewportWidthDip * packet.BoundsConfig.AnchorX), minX, maxX);
-        var y = Math.Clamp((float)(packet.ViewportHeightDip * packet.BoundsConfig.AnchorY), minY, maxY);
+        var x = LayoutMath.Clamp((float)(packet.ViewportWidthDip * packet.BoundsConfig.AnchorX), minX, maxX);
+        var y = LayoutMath.Clamp((float)(packet.ViewportHeightDip * packet.BoundsConfig.AnchorY), minY, maxY);
         return (x, y);
     }
 
@@ -54,11 +54,11 @@ internal static class StyleLayoutHelper
         var scaled = packet.EffectiveHeroFontSizeDip * styleMultiplier;
         if (packet.IsCompactCard)
         {
-            return Math.Clamp(scaled, 11f, 64f);
+            return LayoutMath.Clamp(scaled, 11f, 64f);
         }
 
         var metrics = FontAssetRegistry.GetOpticalMetrics(fontId);
-        return Math.Clamp(Math.Max(scaled, metrics.MinOverlaySizeDip), metrics.MinOverlaySizeDip, 200f);
+        return LayoutMath.Clamp(Math.Max(scaled, metrics.MinOverlaySizeDip), metrics.MinOverlaySizeDip, 200f);
     }
 
     public static WordVisualMatch? ResolveWordVisual(
@@ -111,12 +111,12 @@ internal static class StyleLayoutHelper
             return;
         }
 
-        var subSize = Math.Clamp(primaryFontSize * 0.42f, packet.IsCompactCard ? 9f : 14f, 34f);
+        var subSize = LayoutMath.Clamp(primaryFontSize * 0.42f, packet.IsCompactCard ? 9f : 14f, 34f);
         var subFont = context.Fonts.GetOrCreateFont(LyricFontId.Mulish, subSize, enforceMinOverlayFloor: false);
         var measured = TextShaperService.MeasureWidth(text, subFont, context.Fonts);
         var fit = TextShaperService.ComputeAutoFitScale(measured, packet.ViewportWidthDip, 0.80f);
 
-        var clampedY = Math.Clamp(baselineY, subSize + 8f, Math.Max(subSize + 8f, packet.ViewportHeightDip - 12f));
+        var clampedY = LayoutMath.Clamp(baselineY, subSize + 8f, Math.Max(subSize + 8f, packet.ViewportHeightDip - 12f));
         var save = context.Canvas.Save();
         try
         {
@@ -131,7 +131,7 @@ internal static class StyleLayoutHelper
                 subFont,
                 LyricFontId.Mulish,
                 packet.Palette.AccentColor3,
-                opacity: Math.Clamp(opacity, 0f, 1f),
+                opacity: LayoutMath.Clamp(opacity, 0f, 1f),
                 fonts: context.Fonts);
         }
         finally
@@ -191,11 +191,11 @@ internal static class StyleLayoutHelper
         float viewportWidthDip,
         float viewportHeightDip)
     {
-        var clampedW = Math.Clamp(layerWidthDip, 1f, Math.Max(1f, viewportWidthDip));
-        var clampedH = Math.Clamp(layerHeightDip, 1f, Math.Max(1f, viewportHeightDip));
+        var clampedW = LayoutMath.Clamp(layerWidthDip, 1f, Math.Max(1f, viewportWidthDip));
+        var clampedH = LayoutMath.Clamp(layerHeightDip, 1f, Math.Max(1f, viewportHeightDip));
 
-        var left = Math.Clamp(desiredCenterX - (clampedW * 0.5f), 0f, Math.Max(0f, viewportWidthDip - clampedW));
-        var top = Math.Clamp(desiredCenterY - (clampedH * 0.5f), 0f, Math.Max(0f, viewportHeightDip - clampedH));
+        var left = LayoutMath.Clamp(desiredCenterX - (clampedW * 0.5f), 0f, Math.Max(0f, viewportWidthDip - clampedW));
+        var top = LayoutMath.Clamp(desiredCenterY - (clampedH * 0.5f), 0f, Math.Max(0f, viewportHeightDip - clampedH));
         return new SKRect(left, top, left + clampedW, top + clampedH);
     }
 
@@ -240,7 +240,7 @@ internal static class StyleLayoutHelper
                 ? nextLine.Words[0]
                 : null;
 
-        var durationSec = Math.Clamp((float)(active.EndTime - active.StartTime).TotalSeconds, 0.08f, 2.5f);
+        var durationSec = LayoutMath.Clamp((float)(active.EndTime - active.StartTime).TotalSeconds, 0.08f, 2.5f);
         return (previous, active, next, (slice.ActiveLineIndex, idx), durationSec);
     }
 
@@ -298,10 +298,10 @@ internal static class StyleLayoutHelper
 
     public static RgbColor BlendSrgb(RgbColor from, RgbColor to, float t)
     {
-        var clamped = Math.Clamp(float.IsFinite(t) ? t : 1f, 0f, 1f);
-        var r = (byte)Math.Clamp(MathF.Round(from.R + ((to.R - from.R) * clamped)), 0f, 255f);
-        var g = (byte)Math.Clamp(MathF.Round(from.G + ((to.G - from.G) * clamped)), 0f, 255f);
-        var b = (byte)Math.Clamp(MathF.Round(from.B + ((to.B - from.B) * clamped)), 0f, 255f);
+        var clamped = LayoutMath.Clamp(float.IsFinite(t) ? t : 1f, 0f, 1f);
+        var r = (byte)LayoutMath.Clamp(MathF.Round(from.R + ((to.R - from.R) * clamped)), 0f, 255f);
+        var g = (byte)LayoutMath.Clamp(MathF.Round(from.G + ((to.G - from.G) * clamped)), 0f, 255f);
+        var b = (byte)LayoutMath.Clamp(MathF.Round(from.B + ((to.B - from.B) * clamped)), 0f, 255f);
         return new RgbColor(r, g, b);
     }
 
@@ -321,7 +321,7 @@ internal static class StyleLayoutHelper
         RgbColor tintColor,
         float opacity)
     {
-        var clampedOpacity = Math.Clamp(opacity, 0f, 1f);
+        var clampedOpacity = LayoutMath.Clamp(opacity, 0f, 1f);
         if (clampedOpacity <= 0.004f || string.IsNullOrEmpty(visual.Value))
         {
             return;

@@ -50,7 +50,7 @@ public sealed class ReactiveVisualIconRenderer : IDisposable
         ArgumentNullException.ThrowIfNull(canvas);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var clampedOpacity = Math.Clamp(opacity, 0f, 1f);
+        var clampedOpacity = LayoutMath.Clamp(opacity, 0f, 1f);
         if (clampedOpacity <= 0.004f || iconSizeDip <= 1f)
         {
             return;
@@ -409,7 +409,7 @@ public sealed class ReactiveVisualIconRenderer : IDisposable
         _path.Close();
 
         _fillPaint.Shader = null;
-        var alpha = Math.Clamp((0.88f + beatPulse * 0.12f) * opacity, 0f, 1f);
+        var alpha = LayoutMath.Clamp((0.88f + beatPulse * 0.12f) * opacity, 0f, 1f);
         _fillPaint.Color = new SKColor(0xFD, 0xE0, 0x47, (byte)(255 * alpha));
         canvas.DrawPath(_path, _fillPaint);
     }

@@ -63,7 +63,7 @@ public sealed class FisheyeStyleRenderer : IKineticStyleRenderer
             return false;
         }
 
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
         var fontSize = ResolveFontSize(packet);
         var slotPitch = fontSize * SlotPitchRatio;
         _lastWordDurationSec = wordDurationSec;
@@ -101,12 +101,12 @@ public sealed class FisheyeStyleRenderer : IKineticStyleRenderer
                 var energy = packet.SafePartyEnergy;
                 var targetScale = RestingActiveScale + ((energy - 1.0f) * 0.08f);
                 _activeScale = new SpringState(Value: ContextWordScale, Velocity: 0f, Target: targetScale);
-                var pacing = Math.Clamp(wordDurationSec / 0.32f, 0.42f, 1.35f);
-                var impulse = (isLineTransition ? 2.0f : 1.5f * Math.Min(1.0f, pacing)) * Math.Clamp(energy, 0.7f, 1.35f);
+                var pacing = LayoutMath.Clamp(wordDurationSec / 0.32f, 0.42f, 1.35f);
+                var impulse = (isLineTransition ? 2.0f : 1.5f * Math.Min(1.0f, pacing)) * LayoutMath.Clamp(energy, 0.7f, 1.35f);
                 var nextLens = _lensStrength.WithTarget(MotionBlurMath.BaselineBulgeStrength).WithImpulse(impulse);
                 _lensStrength = nextLens with
                 {
-                    Value = Math.Clamp(nextLens.Value, MotionBlurMath.BaselineBulgeStrength, MotionBlurMath.MaxBulgeStrength)
+                    Value = LayoutMath.Clamp(nextLens.Value, MotionBlurMath.BaselineBulgeStrength, MotionBlurMath.MaxBulgeStrength)
                 };
                 _highlightFade = 0f;
             }
@@ -187,8 +187,8 @@ public sealed class FisheyeStyleRenderer : IKineticStyleRenderer
         var (_, blurPadYPx) = blurDeadZone ? (0, 0) : MotionBlurMath.ComputeDirectionalPaddingPx(clampedVel);
         var blurPadYDip = blurPadYPx / Math.Max(dpi, 0.5f);
 
-        var layerWidthDip = Math.Clamp(Math.Max(maxWordWidth * fitScale * 1.85f, fontSize * 8.0f), packet.IsCompactCard ? 120f : 240f, packet.ViewportWidthDip);
-        var layerHeightDip = Math.Clamp((fontSize * 5.2f) + (blurPadYDip * 2f), packet.IsCompactCard ? 100f : 180f, packet.ViewportHeightDip);
+        var layerWidthDip = LayoutMath.Clamp(Math.Max(maxWordWidth * fitScale * 1.85f, fontSize * 8.0f), MathF.Min(packet.IsCompactCard ? 120f : 240f, packet.ViewportWidthDip), MathF.Max(packet.ViewportWidthDip, 1f));
+        var layerHeightDip = LayoutMath.Clamp((fontSize * 5.2f) + (blurPadYDip * 2f), packet.IsCompactCard ? 100f : 180f, packet.ViewportHeightDip);
 
         // Clamp destRect strictly inside viewport so high DPI / BottomThird / 160% scale never clip
         var destRect = StyleLayoutHelper.ClampLayerRectToViewport(
@@ -242,8 +242,8 @@ public sealed class FisheyeStyleRenderer : IKineticStyleRenderer
             var effectiveDpi = MathF.Max(
                 0.25f,
                 MathF.Min(dpi, OffscreenSurfacePool.MaxSurfaceDimensionPx / MathF.Max(MathF.Max(destRect.Width, destRect.Height), 1f)));
-            var physW = Math.Clamp((int)MathF.Ceiling(destRect.Width * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
-            var physH = Math.Clamp((int)MathF.Ceiling(destRect.Height * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+            var physW = LayoutMath.Clamp((int)MathF.Ceiling(destRect.Width * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+            var physH = LayoutMath.Clamp((int)MathF.Ceiling(destRect.Height * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
 
             var bulgeSurface = context.SurfacePool.RentSurface(OffscreenSurfaceSlot.Bulge, context.GrContext, physW, physH);
             var offCanvas = bulgeSurface.Canvas;
@@ -330,7 +330,7 @@ public sealed class FisheyeStyleRenderer : IKineticStyleRenderer
         // Following Pulse Dot & optional bilingual sub-line rendered crisply above lens pass
         var fallbackDotX = destRect.MidX;
         var fallbackDotY = destRect.MidY + (fontSize * fitScale * 0.62f);
-        _aesthetics.DrawFollowingDot(context.Canvas, packet, fallbackDotX, fallbackDotY, Math.Clamp(fontSize * 0.09f, 3.2f, 8f));
+        _aesthetics.DrawFollowingDot(context.Canvas, packet, fallbackDotX, fallbackDotY, LayoutMath.Clamp(fontSize * 0.09f, 3.2f, 8f));
 
         StyleLayoutHelper.DrawSecondarySubline(
             in context,

@@ -31,7 +31,7 @@ public readonly record struct SpringParams(float Stiffness, float Damping, float
             ? wordDurationSeconds
             : DefaultReferenceWordDurationSec;
 
-        var pacing = Math.Clamp(safeDuration / DefaultReferenceWordDurationSec, MinTempoPacing, MaxTempoPacing);
+        var pacing = LayoutMath.Clamp(safeDuration / DefaultReferenceWordDurationSec, MinTempoPacing, MaxTempoPacing);
         var effectiveStiffness = SafeStiffness / (pacing * pacing);
         var effectiveDamping = (SafeDamping / pacing) * (pacing < 0.65f ? 1.25f : 1.0f);
 

@@ -70,7 +70,7 @@ public sealed class FisheyeVisualStyleRenderer : IKineticStyleRenderer
             return false;
         }
 
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
         var fontSize = ResolveFontSize(packet);
         var slotPitch = fontSize * SlotPitchRatio;
         _lastWordDurationSec = wordDurationSec;
@@ -106,12 +106,12 @@ public sealed class FisheyeVisualStyleRenderer : IKineticStyleRenderer
                 var tiltSign = (wordKey.WordIndex % 2 == 0) ? 1f : -1f;
                 _iconTiltDeg = new SpringState(Value: tiltSign * 11.5f * energy, Velocity: 0f, Target: tiltSign * 2.5f);
 
-                var pacing = Math.Clamp(wordDurationSec / 0.32f, 0.42f, 1.35f);
-                var impulse = (isLineTransition ? 2.15f : 1.70f * Math.Min(1.0f, pacing)) * Math.Clamp(energy, 0.72f, 1.38f);
+                var pacing = LayoutMath.Clamp(wordDurationSec / 0.32f, 0.42f, 1.35f);
+                var impulse = (isLineTransition ? 2.15f : 1.70f * Math.Min(1.0f, pacing)) * LayoutMath.Clamp(energy, 0.72f, 1.38f);
                 var nextLens = _lensStrength.WithTarget(MotionBlurMath.BaselineBulgeStrength).WithImpulse(impulse);
                 _lensStrength = nextLens with
                 {
-                    Value = Math.Clamp(nextLens.Value, MotionBlurMath.BaselineBulgeStrength, MotionBlurMath.MaxBulgeStrength)
+                    Value = LayoutMath.Clamp(nextLens.Value, MotionBlurMath.BaselineBulgeStrength, MotionBlurMath.MaxBulgeStrength)
                 };
                 _highlightFade = 0f;
             }
@@ -191,11 +191,11 @@ public sealed class FisheyeVisualStyleRenderer : IKineticStyleRenderer
         var (_, blurPadYPx) = blurDeadZone ? (0, 0) : MotionBlurMath.ComputeDirectionalPaddingPx(clampedVel);
         var blurPadYDip = blurPadYPx / Math.Max(dpi, 0.5f);
 
-        var layerWidthDip = Math.Clamp(
+        var layerWidthDip = LayoutMath.Clamp(
             Math.Max(maxUnitWidth * fitScale * 2.25f, fontSize * 10.5f),
             packet.IsCompactCard ? 140f : 300f,
             packet.ViewportWidthDip);
-        var layerHeightDip = Math.Clamp(
+        var layerHeightDip = LayoutMath.Clamp(
             (fontSize * 6.8f) + (blurPadYDip * 2f),
             packet.IsCompactCard ? 114f : 228f,
             packet.ViewportHeightDip);
@@ -259,8 +259,8 @@ public sealed class FisheyeVisualStyleRenderer : IKineticStyleRenderer
             var effectiveDpi = MathF.Max(
                 0.25f,
                 MathF.Min(dpi, OffscreenSurfacePool.MaxSurfaceDimensionPx / MathF.Max(MathF.Max(destRect.Width, destRect.Height), 1f)));
-            var physW = Math.Clamp((int)MathF.Ceiling(destRect.Width * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
-            var physH = Math.Clamp((int)MathF.Ceiling(destRect.Height * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+            var physW = LayoutMath.Clamp((int)MathF.Ceiling(destRect.Width * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+            var physH = LayoutMath.Clamp((int)MathF.Ceiling(destRect.Height * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
 
             var bulgeSurface = context.SurfacePool.RentSurface(OffscreenSurfaceSlot.Bulge, context.GrContext, physW, physH);
             bulgeSurface.Canvas.Clear(SKColors.Transparent);
@@ -349,7 +349,7 @@ public sealed class FisheyeVisualStyleRenderer : IKineticStyleRenderer
 
         var dotX = destRect.MidX;
         var dotY = destRect.MidY + (fontSize * fitScale * 0.72f);
-        _aesthetics.DrawFollowingDot(context.Canvas, packet, dotX, dotY, Math.Clamp(fontSize * 0.095f, 3.0f, 8.0f));
+        _aesthetics.DrawFollowingDot(context.Canvas, packet, dotX, dotY, LayoutMath.Clamp(fontSize * 0.095f, 3.0f, 8.0f));
 
         StyleLayoutHelper.DrawSecondarySubline(
             in context,
@@ -431,7 +431,7 @@ public sealed class FisheyeVisualStyleRenderer : IKineticStyleRenderer
                 moodVisual,
                 orbX,
                 orbY,
-                Math.Clamp(radius * 0.18f, 18f, 34f),
+                LayoutMath.Clamp(radius * 0.18f, 18f, 34f),
                 opacity: 0.22f + (audio.BeatPulse * 0.12f),
                 isActive: false);
         }
@@ -461,7 +461,7 @@ public sealed class FisheyeVisualStyleRenderer : IKineticStyleRenderer
         var activeIdx = wordKey.WordIndex;
 
         // Organic barrel-arc horizontal scattering across all 5 depth slots
-        var spreadBase = packet.IsCompactCard ? 22f : Math.Clamp(slotPitch * 0.62f, 24f, 68f) * fitScale;
+        var spreadBase = packet.IsCompactCard ? 22f : LayoutMath.Clamp(slotPitch * 0.62f, 24f, 68f) * fitScale;
         var altSign = (activeIdx & 1) == 0 ? 1f : -1f;
         var prev2ShiftX = reducedMotion ? 0f : altSign * spreadBase * 1.35f;
         var prevShiftX = reducedMotion ? 0f : -altSign * spreadBase * 0.92f;
@@ -748,7 +748,7 @@ public sealed class FisheyeVisualStyleRenderer : IKineticStyleRenderer
             // Subtle optical RGB chromatic dispersion fringe on active beat hits / word snap (never blurs glyphs)
             if (isActive && !packet.ReducedMotion && !packet.IsCompactCard)
             {
-                var splitPx = Math.Clamp((packet.EffectiveAudioMetrics.BeatPulse * 3.8f) + ((1f - Ease.Highlight(_highlightFade)) * 3.2f), 0f, 5.2f);
+                var splitPx = LayoutMath.Clamp((packet.EffectiveAudioMetrics.BeatPulse * 3.8f) + ((1f - Ease.Highlight(_highlightFade)) * 3.2f), 0f, 5.2f);
                 if (splitPx > 0.65f)
                 {
                     context.Legibility.DrawLegibleText(

@@ -44,7 +44,7 @@ public static class OverlayFrameAdapter
             DiagnosticHeadline: null);
 
         var heroScale = heroScaleOverride is { } explicitScale && float.IsFinite(explicitScale) && explicitScale > 0f
-            ? Math.Clamp(explicitScale, 0.25f, 3.0f)
+            ? LayoutMath.Clamp(explicitScale, 0.25f, 3.0f)
             : ComputeRecommendedHeroScale(surfaceMode, settings, safeW, safeH);
 
         var effectiveBackdrop = ResolveBackdropMode(surfaceMode, settings, stageBackdropOverride);
@@ -57,7 +57,7 @@ public static class OverlayFrameAdapter
             : snapshot.ActivePalette;
         var effectiveOpacity = surfaceMode is StageRenderSurfaceMode.StageCanvas or StageRenderSurfaceMode.GalleryCard
             ? 1.0f
-            : (float)Math.Clamp(settings.OverlayOpacity, AppSettings.MinOverlayOpacity, AppSettings.MaxOverlayOpacity);
+            : (float)LayoutMath.Clamp(settings.OverlayOpacity, AppSettings.MinOverlayOpacity, AppSettings.MaxOverlayOpacity);
 
         return new FrameRenderPacket(
             ActiveStyle: settings.ActiveStyle,
@@ -101,11 +101,11 @@ public static class OverlayFrameAdapter
 
         return surfaceMode switch
         {
-            StageRenderSurfaceMode.StageCanvas => Math.Clamp(
+            StageRenderSurfaceMode.StageCanvas => LayoutMath.Clamp(
                 settings.FullscreenStageScale,
                 AppSettings.MinFullscreenStageScale,
                 AppSettings.MaxFullscreenStageScale),
-            StageRenderSurfaceMode.GalleryCard => Math.Clamp(
+            StageRenderSurfaceMode.GalleryCard => LayoutMath.Clamp(
                 Math.Min(viewportWidthDip / 520f, viewportHeightDip / 260f),
                 0.36f,
                 0.76f),

@@ -59,7 +59,7 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
             return false;
         }
 
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
         var fontSize = ResolveMonoFontSize(packet);
         var linePitch = fontSize * 1.38f;
 
@@ -98,7 +98,7 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
         var isPlaying = packet.PlaybackSnapshot?.IsPlaying ?? (packet.SceneSnapshot.PlaybackState == MediaPlaybackState.Playing);
         var (anchorX, anchorY) = StyleLayoutHelper.ComputeAnchorPoint(packet, 0.50f, 0.52f);
         var words = slice.CurrentLine.Words;
-        var activeIdx = words.IsEmpty ? 0 : Math.Clamp(slice.ActiveWordIndex, 0, words.Length - 1);
+        var activeIdx = words.IsEmpty ? 0 : LayoutMath.Clamp(slice.ActiveWordIndex, 0, words.Length - 1);
         var wordFrac = words.IsEmpty || words.Length <= 1 ? 0.5f : (activeIdx / (float)(words.Length - 1));
         var approxDotX = anchorX + ((wordFrac - 0.5f) * Math.Min(packet.ViewportWidthDip * 0.45f, 420f));
         var approxDotY = anchorY;
@@ -144,7 +144,7 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
         var scaledFontSize = fontSize * fitScale;
         var scaledLinePitch = linePitch * fitScale;
         var minBlockW = packet.IsCompactCard ? 160f : 300f;
-        var blockWidth = Math.Clamp((maxContentMeasure * fitScale) + 56f, minBlockW, maxBlockWidth);
+        var blockWidth = LayoutMath.Clamp((maxContentMeasure * fitScale) + 56f, minBlockW, maxBlockWidth);
 
         // Fixed 3-row vertical budget keeps active line anchored stably when ghost next line fades in
         var padX = packet.IsCompactCard ? 12f : 20f;
@@ -153,8 +153,8 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
 
         var (anchorX, anchorY) = StyleLayoutHelper.ComputeAnchorPoint(packet, stageAnchorX: 0.50f, stageAnchorY: 0.52f);
         var margin = packet.IsCompactCard ? 8f : 16f;
-        var left = Math.Clamp(anchorX - (blockWidth * 0.5f), margin, Math.Max(margin, packet.ViewportWidthDip - blockWidth - margin));
-        var top = Math.Clamp(anchorY - (blockHeight * 0.5f), margin, Math.Max(margin, packet.ViewportHeightDip - blockHeight - margin));
+        var left = LayoutMath.Clamp(anchorX - (blockWidth * 0.5f), margin, Math.Max(margin, packet.ViewportWidthDip - blockWidth - margin));
+        var top = LayoutMath.Clamp(anchorY - (blockHeight * 0.5f), margin, Math.Max(margin, packet.ViewportHeightDip - blockHeight - margin));
         var cardRect = new SKRect(left, top, left + blockWidth, top + blockHeight);
 
         DrawCodeCardBackdrop(context.Canvas, cardRect, packet);
@@ -276,7 +276,7 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
                 return;
             }
 
-            _cardBgPaint.Color = new SKColor(0x0B, 0x0C, 0x16, (byte)Math.Clamp(MathF.Round(alpha * 255f), 0f, 255f));
+            _cardBgPaint.Color = new SKColor(0x0B, 0x0C, 0x16, (byte)LayoutMath.Clamp(MathF.Round(alpha * 255f), 0f, 255f));
         }
 
         canvas.DrawRoundRect(rect, 14f, 14f, _cardBgPaint);
@@ -347,12 +347,12 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
                 }
                 else
                 {
-                    var normalizedTyping = Math.Clamp(slice.WordProgress / TypingRevealFraction, 0.0, 1.0);
+                    var normalizedTyping = LayoutMath.Clamp(slice.WordProgress / TypingRevealFraction, 0.0, 1.0);
                     isTypingActively = normalizedTyping < 0.999 &&
                                        (packet.PlaybackSnapshot?.IsPlaying ?? true);
 
                     var graphemeCount = StyleLayoutHelper.CountGraphemes(word.Text);
-                    var revealedElements = Math.Clamp((int)Math.Ceiling(normalizedTyping * graphemeCount), 1, Math.Max(1, graphemeCount));
+                    var revealedElements = LayoutMath.Clamp((int)Math.Ceiling(normalizedTyping * graphemeCount), 1, Math.Max(1, graphemeCount));
                     revealedText = revealedElements >= graphemeCount
                         ? word.Text
                         : StyleLayoutHelper.SliceByGraphemes(word.Text, revealedElements);
@@ -376,7 +376,7 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
         }
 
         DrawCursor(context.Canvas, currentX + 3f, baselineY, monoFont.Size * scale, isTypingActively, reducedMotion, lineAlpha);
-        _aesthetics.DrawFollowingDot(context.Canvas, packet, currentX + 5f, baselineY - (monoFont.Size * scale * 0.96f), Math.Clamp(monoFont.Size * scale * 0.11f, 2.5f, 5.5f), lineAlpha);
+        _aesthetics.DrawFollowingDot(context.Canvas, packet, currentX + 5f, baselineY - (monoFont.Size * scale * 0.96f), LayoutMath.Clamp(monoFont.Size * scale * 0.11f, 2.5f, 5.5f), lineAlpha);
     }
 
     private void DrawCursor(
@@ -399,7 +399,7 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
         var caretTop = baselineY - (scaledFontSize * 0.86f);
         var rect = new SKRect(x, caretTop, x + caretW, caretTop + caretH);
 
-        _cursorGlowPaint.Color = CursorRed.WithAlpha((byte)Math.Clamp(MathF.Round(140f * opacity), 0f, 255f));
+        _cursorGlowPaint.Color = CursorRed.WithAlpha((byte)LayoutMath.Clamp(MathF.Round(140f * opacity), 0f, 255f));
         _cursorGlowPaint.ImageFilter = _cursorBlur;
         try
         {
@@ -410,7 +410,7 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
             _cursorGlowPaint.ImageFilter = null;
         }
 
-        _cursorPaint.Color = CursorRed.WithAlpha((byte)Math.Clamp(MathF.Round(255f * opacity), 0f, 255f));
+        _cursorPaint.Color = CursorRed.WithAlpha((byte)LayoutMath.Clamp(MathF.Round(255f * opacity), 0f, 255f));
         canvas.DrawRoundRect(rect, 1.5f, 1.5f, _cursorPaint);
     }
 
@@ -514,8 +514,8 @@ public sealed class CodestyleStyleRenderer : IKineticStyleRenderer
 
     private static float ResolveMonoFontSize(FrameRenderPacket packet) =>
         packet.IsCompactCard
-            ? Math.Clamp(packet.EffectiveHeroFontSizeDip * 0.62f, 10f, 26f)
-            : Math.Clamp(packet.EffectiveHeroFontSizeDip * 0.62f, 18f, 68f);
+            ? LayoutMath.Clamp(packet.EffectiveHeroFontSizeDip * 0.62f, 10f, 26f)
+            : LayoutMath.Clamp(packet.EffectiveHeroFontSizeDip * 0.62f, 18f, 68f);
 
     private static string FormatLineNumber(int oneBasedIndex) =>
         Math.Max(1, oneBasedIndex).ToString("00", CultureInfo.InvariantCulture);

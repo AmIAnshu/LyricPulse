@@ -65,19 +65,19 @@ public sealed class SpidersWebStyleRenderer : IKineticStyleRenderer
             return false;
         }
 
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
         var audio = packet.EffectiveAudioMetrics;
-        _smoothedBass = (_smoothedBass * 0.72f) + (Math.Clamp(audio.BassEnergy, 0f, 1.5f) * 0.28f);
-        _smoothedBeat = (_smoothedBeat * 0.65f) + (Math.Clamp(audio.BeatPulse, 0f, 1.5f) * 0.35f);
+        _smoothedBass = (_smoothedBass * 0.72f) + (LayoutMath.Clamp(audio.BassEnergy, 0f, 1.5f) * 0.28f);
+        _smoothedBeat = (_smoothedBeat * 0.65f) + (LayoutMath.Clamp(audio.BeatPulse, 0f, 1.5f) * 0.35f);
 
         var words = slice.CurrentLine.Words;
         var wordCount = words.IsEmpty ? 1 : words.Length;
-        var activeIdx = Math.Clamp(slice.ActiveWordIndex, 0, wordCount - 1);
+        var activeIdx = LayoutMath.Clamp(slice.ActiveWordIndex, 0, wordCount - 1);
 
         if (!words.IsEmpty)
         {
             var word = words[activeIdx];
-            _lastWordDurationSec = Math.Clamp((float)(word.EndTime - word.StartTime).TotalSeconds, 0.08f, 2.5f);
+            _lastWordDurationSec = LayoutMath.Clamp((float)(word.EndTime - word.StartTime).TotalSeconds, 0.08f, 2.5f);
         }
 
         var restScale = packet.IsCompactCard ? 1.06f : 1.15f;
@@ -184,7 +184,7 @@ public sealed class SpidersWebStyleRenderer : IKineticStyleRenderer
             return;
         }
 
-        var activeIdx = Math.Clamp(slice.ActiveWordIndex, 0, wordCount - 1);
+        var activeIdx = LayoutMath.Clamp(slice.ActiveWordIndex, 0, wordCount - 1);
         var spokeCount = Math.Max(wordCount, 8);
         var seed = StyleLayoutHelper.DeterministicHash(slice.CurrentLine.Index, slice.CurrentLine.RawText);
 
@@ -203,7 +203,7 @@ public sealed class SpidersWebStyleRenderer : IKineticStyleRenderer
         DrawCatenaryWeb(context.Canvas, cx, cy, radius, angles, angles[activeIdx], twangAmp, packet, isFullStage);
 
         // 2. Spokes (blur-free 3-layer luminous silk glow on active strand)
-        var spinFraction = packet.ReducedMotion ? 1.0f : (float)Math.Clamp(slice.WordProgress / 0.45, 0.25, 1.0);
+        var spinFraction = packet.ReducedMotion ? 1.0f : (float)LayoutMath.Clamp(slice.WordProgress / 0.45, 0.25, 1.0);
         for (var i = 0; i < spokeCount; i++)
         {
             var isWordSpoke = i < wordCount;
@@ -315,8 +315,8 @@ public sealed class SpidersWebStyleRenderer : IKineticStyleRenderer
             var labelScale = isActive ? (packet.ReducedMotion ? 1.0f : _wordScale.Value) : 0.88f;
 
             var measuredW = TextShaperService.MeasureWidth(text, font, context.Fonts) * labelScale;
-            var clampedX = Math.Clamp(nx, (measuredW * 0.5f) + 12f, Math.Max((measuredW * 0.5f) + 12f, packet.ViewportWidthDip - (measuredW * 0.5f) - 12f));
-            var clampedY = Math.Clamp(ny - (font.Size * 0.48f), font.Size + 8f, Math.Max(font.Size + 8f, packet.ViewportHeightDip - 14f));
+            var clampedX = LayoutMath.Clamp(nx, (measuredW * 0.5f) + 12f, Math.Max((measuredW * 0.5f) + 12f, packet.ViewportWidthDip - (measuredW * 0.5f) - 12f));
+            var clampedY = LayoutMath.Clamp(ny - (font.Size * 0.48f), font.Size + 8f, Math.Max(font.Size + 8f, packet.ViewportHeightDip - 14f));
 
             if (isActive && packet.ShowColorSweepLayer)
             {
@@ -327,9 +327,9 @@ public sealed class SpidersWebStyleRenderer : IKineticStyleRenderer
             if (isActive && wordVisual is { } matchedVisual)
             {
                 var dirSign = clampedX > cx ? 1f : -1f;
-                var badgeX = Math.Clamp(clampedX + (dirSign * ((measuredW * 0.5f) + (font.Size * 0.52f))), 32f, packet.ViewportWidthDip - 32f);
-                var badgeY = Math.Clamp(clampedY - (font.Size * 0.25f), 32f, packet.ViewportHeightDip - 32f);
-                var badgeSize = Math.Clamp(font.Size * (packet.IsCompactCard ? 0.56f : 0.70f), 18f, 36f);
+                var badgeX = LayoutMath.Clamp(clampedX + (dirSign * ((measuredW * 0.5f) + (font.Size * 0.52f))), 32f, Math.Max(32f, packet.ViewportWidthDip - 32f));
+                var badgeY = LayoutMath.Clamp(clampedY - (font.Size * 0.25f), 32f, Math.Max(32f, packet.ViewportHeightDip - 32f));
+                var badgeSize = LayoutMath.Clamp(font.Size * (packet.IsCompactCard ? 0.56f : 0.70f), 18f, 36f);
                 _aesthetics.DrawReactiveVisual(context.Canvas, in context, matchedVisual, badgeX, badgeY, badgeSize, labelOpacity, isActive: true);
             }
 
@@ -357,7 +357,7 @@ public sealed class SpidersWebStyleRenderer : IKineticStyleRenderer
             }
         }
 
-        _aesthetics.DrawFollowingDot(context.Canvas, packet, targetDewX, targetDewY, Math.Clamp(fontSize * 0.14f, 3.0f, 6.2f));
+        _aesthetics.DrawFollowingDot(context.Canvas, packet, targetDewX, targetDewY, LayoutMath.Clamp(fontSize * 0.14f, 3.0f, 6.2f));
 
         StyleLayoutHelper.DrawSecondarySubline(
             in context,
@@ -509,7 +509,7 @@ public sealed class SpidersWebStyleRenderer : IKineticStyleRenderer
                 {
                     var a = angles[s];
                     var glint = 0.5f + (0.5f * MathF.Sin(shimmerPhase + s + ringIdx));
-                    _dewPaint.Color = SKColors.White.WithAlpha((byte)Math.Clamp(42f + (95f * glint), 25f, 155f));
+                    _dewPaint.Color = SKColors.White.WithAlpha((byte)LayoutMath.Clamp(42f + (95f * glint), 25f, 155f));
                     canvas.DrawCircle(cx + (MathF.Cos(a) * r), cy + (MathF.Sin(a) * r), 1.35f + (0.6f * glint), _dewPaint);
                 }
             }

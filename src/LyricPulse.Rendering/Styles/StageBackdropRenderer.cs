@@ -93,7 +93,7 @@ public sealed class StageBackdropRenderer : IDisposable
             return false;
         }
 
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
         _meshTimeSec = (_meshTimeSec + dt) % 3600f;
 
         var slice = StyleLayoutHelper.ResolveSlice(packet);
@@ -145,8 +145,8 @@ public sealed class StageBackdropRenderer : IDisposable
         }
 
         var audio = packet.EffectiveAudioMetrics;
-        var bass = Math.Clamp(audio.BassEnergy + (audio.BeatPulse * 0.45f), 0f, 1f);
-        var totalEnergy = Math.Clamp(packet.SafePartyEnergy + _beatPulse + (bass * 0.28f), 0.5f, 2.0f);
+        var bass = LayoutMath.Clamp(audio.BassEnergy + (audio.BeatPulse * 0.45f), 0f, 1f);
+        var totalEnergy = LayoutMath.Clamp(packet.SafePartyEnergy + _beatPulse + (bass * 0.28f), 0.5f, 2.0f);
 
         var allowCpuShaders = context.AllowCpuShaders || AllowCpuShadersForTesting;
         var renderedShader = context.Shaders.DrawAmbientPartyMesh(
@@ -240,7 +240,7 @@ public sealed class StageBackdropRenderer : IDisposable
         var isPlaying = packet.PlaybackSnapshot?.IsPlaying ?? true;
         var t = packet.ReducedMotion || !isPlaying ? 0f : _meshTimeSec;
         var audio = packet.EffectiveAudioMetrics;
-        var bass = Math.Clamp(audio.BassEnergy, 0f, 1.5f);
+        var bass = LayoutMath.Clamp(audio.BassEnergy, 0f, 1.5f);
 
         var deepTone = StyleLayoutHelper.BlendSrgb(new RgbColor(12, 10, 16), palette.AccentColor1, 0.38f);
         var warmTone = StyleLayoutHelper.BlendSrgb(new RgbColor(10, 9, 14), palette.AccentColor2, 0.34f);
@@ -270,7 +270,7 @@ public sealed class StageBackdropRenderer : IDisposable
                 ((w + drawW) * 0.5f) + driftX,
                 ((h + drawH) * 0.5f) + driftY);
 
-            var alpha = (byte)Math.Clamp(MathF.Round((0.82f + (bass * 0.10f)) * 255f), 0f, 246f);
+            var alpha = (byte)LayoutMath.Clamp(MathF.Round((0.82f + (bass * 0.10f)) * 255f), 0f, 246f);
             _imagePaint.Color = SKColors.White.WithAlpha(alpha);
             _imagePaint.ImageFilter = _backdropLightBlur;
             try
@@ -340,7 +340,7 @@ public sealed class StageBackdropRenderer : IDisposable
         _fillPaint.Color = ObsidianMeshBase;
         canvas.DrawRect(rect, _fillPaint);
 
-        var boost = Math.Clamp(0.28f + (0.14f * partyEnergy), 0.24f, 0.50f);
+        var boost = LayoutMath.Clamp(0.28f + (0.14f * partyEnergy), 0.24f, 0.50f);
         DrawSoftOrb(canvas, rect, new SKPoint(rect.Width * 0.22f, rect.Height * 0.30f), rect.Width * 0.65f, palette.AccentColor1, boost);
         DrawSoftOrb(canvas, rect, new SKPoint(rect.Width * 0.78f, rect.Height * 0.66f), rect.Width * 0.65f, palette.AccentColor2, boost * 0.94f);
         DrawSoftOrb(canvas, rect, new SKPoint(rect.Width * 0.52f, rect.Height * 0.45f), rect.Width * 0.52f, palette.AccentColor3, boost * 0.58f);

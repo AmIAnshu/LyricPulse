@@ -370,13 +370,13 @@ public sealed class ShaderLibrary : IDisposable
 
             _partyMeshUniforms["iResolution"] = (ReadOnlySpan<float>)resSpan;
             _partyMeshUniforms["iTime"] = float.IsFinite(timeSeconds) ? timeSeconds : 0f;
-            _partyMeshUniforms["iEnergy"] = float.IsFinite(energyLevel) ? Math.Clamp(energyLevel, 0.5f, 1.85f) : 1.0f;
+            _partyMeshUniforms["iEnergy"] = float.IsFinite(energyLevel) ? LayoutMath.Clamp(energyLevel, 0.5f, 1.85f) : 1.0f;
             _partyMeshUniforms["iColor1"] = (ReadOnlySpan<float>)c1;
             _partyMeshUniforms["iColor2"] = (ReadOnlySpan<float>)c2;
             _partyMeshUniforms["iColor3"] = (ReadOnlySpan<float>)c3;
             if (_partyMeshUniforms.Contains("iBass"))
             {
-                _partyMeshUniforms["iBass"] = float.IsFinite(bassEnergy) ? Math.Clamp(bassEnergy, 0f, 1f) : 0f;
+                _partyMeshUniforms["iBass"] = float.IsFinite(bassEnergy) ? LayoutMath.Clamp(bassEnergy, 0f, 1f) : 0f;
             }
 
             if (_partyMeshUniforms.Contains("iBottomFade"))

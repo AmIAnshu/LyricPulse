@@ -37,7 +37,7 @@ public sealed class AudioVisualizerRenderer : IDisposable
             return;
         }
 
-        var intensity = Math.Clamp(
+        var intensity = LayoutMath.Clamp(
             settings?.AudioVisualizerIntensity ?? AppSettings.DefaultVisualizerIntensity,
             AppSettings.MinVisualizerIntensity,
             AppSettings.MaxVisualizerIntensity);
@@ -108,7 +108,7 @@ public sealed class AudioVisualizerRenderer : IDisposable
 
         for (var i = 0; i < count; i++)
         {
-            var mag = Math.Clamp(bands[i], 0.03f, 1.0f);
+            var mag = LayoutMath.Clamp(bands[i], 0.03f, 1.0f);
             var barH = Math.Max(3f, mag * maxBarH);
             var x = startX + (i * step) + ((step - barW) * 0.5f);
             var t = i / (float)Math.Max(1, count - 1);
@@ -205,7 +205,7 @@ public sealed class AudioVisualizerRenderer : IDisposable
             return bands[0];
         }
 
-        var scaled = Math.Clamp(u, 0f, 1f) * (bands.Length - 1);
+        var scaled = LayoutMath.Clamp(u, 0f, 1f) * (bands.Length - 1);
         var idx0 = (int)MathF.Floor(scaled);
         var idx1 = Math.Min(bands.Length - 1, idx0 + 1);
         var frac = scaled - idx0;
@@ -347,7 +347,7 @@ public sealed class AudioVisualizerRenderer : IDisposable
             };
 
             _fillPaint.Shader = null;
-            _fillPaint.Color = color.ToSkColorWithAlpha(Math.Clamp(0.28f * intensity * fade * (0.7f + audio.TrebleEnergy), 0f, 0.78f));
+            _fillPaint.Color = color.ToSkColorWithAlpha(LayoutMath.Clamp(0.28f * intensity * fade * (0.7f + audio.TrebleEnergy), 0f, 0.78f));
             canvas.DrawCircle(x, y, radius, _fillPaint);
         }
     }
@@ -362,11 +362,11 @@ public sealed class AudioVisualizerRenderer : IDisposable
         var w = packet.ViewportWidthDip;
         var h = packet.ViewportHeightDip;
         var horizonY = h * 0.76f;
-        var energy = Math.Clamp((audio.BassEnergy * 0.65f) + (audio.BeatPulse * 0.55f), 0.12f, 1.4f) * intensity;
+        var energy = LayoutMath.Clamp((audio.BassEnergy * 0.65f) + (audio.BeatPulse * 0.55f), 0.12f, 1.4f) * intensity;
 
         // Horizontal concert stage beam
         _gradColors[0] = palette.AccentColor1.ToSkColorWithAlpha(0f);
-        _gradColors[1] = palette.AccentColor1.ToSkColorWithAlpha(Math.Clamp(0.32f * energy, 0f, 0.72f));
+        _gradColors[1] = palette.AccentColor1.ToSkColorWithAlpha(LayoutMath.Clamp(0.32f * energy, 0f, 0.72f));
         _gradColors[2] = palette.AccentColor2.ToSkColorWithAlpha(0f);
 
         using (var horizonShader = SKShader.CreateLinearGradient(
@@ -400,7 +400,7 @@ public sealed class AudioVisualizerRenderer : IDisposable
             var x = u * w;
             var color = (i % 2 == 0) ? palette.AccentColor1 : palette.AccentColor2;
 
-            _gradColors[0] = color.ToSkColorWithAlpha(Math.Clamp(0.22f * intensity * (0.4f + band), 0f, 0.55f));
+            _gradColors[0] = color.ToSkColorWithAlpha(LayoutMath.Clamp(0.22f * intensity * (0.4f + band), 0f, 0.55f));
             _gradColors[1] = color.ToSkColorWithAlpha(0.08f * intensity);
             _gradColors[2] = color.ToSkColorWithAlpha(0f);
 

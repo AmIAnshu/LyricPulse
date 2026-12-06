@@ -20,10 +20,10 @@ public static class MotionBlurMath
     public const float MaxBulgePower = 2.35f;
 
     public static float ClampBulgeStrength(float strength) =>
-        float.IsFinite(strength) ? Math.Clamp(MathF.Abs(strength), 0.0f, MaxBulgeStrength) : 0.0f;
+        float.IsFinite(strength) ? LayoutMath.Clamp(MathF.Abs(strength), 0.0f, MaxBulgeStrength) : 0.0f;
 
     public static float ClampBulgePower(float power) =>
-        float.IsFinite(power) ? Math.Clamp(power, MinBulgePower, MaxBulgePower) : DefaultBulgePower;
+        float.IsFinite(power) ? LayoutMath.Clamp(power, MinBulgePower, MaxBulgePower) : DefaultBulgePower;
 
     /// <summary>
     /// Computes the physical-pixel shutter travel vector for DirectionalMotionBlur13.sksl.

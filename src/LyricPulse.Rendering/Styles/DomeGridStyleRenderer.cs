@@ -105,7 +105,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         var layout = EnsureLayout(packet, _measureFonts);
         var slice = StyleLayoutHelper.ResolveSlice(packet);
         var (target, zoom, tilt) = ResolveCameraTarget(packet, slice, layout);
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, 0.1f);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, 0.1f);
 
         if (packet.ReducedMotion || !_cameraInitialized)
         {
@@ -144,7 +144,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         var palette = ResolvePalette(packet);
         var w = packet.ViewportWidthDip;
         var h = packet.ViewportHeightDip;
-        var beat = packet.ReducedMotion ? 0f : Math.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
+        var beat = packet.ReducedMotion ? 0f : LayoutMath.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
 
         var core = ToSk(palette.SpotlightCore);
         _spotColors[0] = beat > 0.01f ? Lighten(core, 0.10f * beat) : core;
@@ -253,7 +253,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             palette,
             drawGrid: true,
             drawWords: lifecycle.ShouldRenderLyrics,
-            wordOpacity: Math.Clamp(lifecycle.ContentOpacity, 0f, 1f),
+            wordOpacity: LayoutMath.Clamp(lifecycle.ContentOpacity, 0f, 1f),
             desktopHalo: false);
         DrawVignette(in context, palette);
         if (lifecycle.ShouldRenderLyrics)
@@ -303,7 +303,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         _focusLineIndex = phrase.LineIndex;
         var lineHash = StyleLayoutHelper.DeterministicHash(phrase.LineIndex, "dome-camera");
         var overviewTilt = ((((lineHash >> 4) & 0xFF) / 255f) - 0.5f) * 5f;
-        var overviewZoom = Math.Clamp(
+        var overviewZoom = LayoutMath.Clamp(
             MathF.Min((w * 0.78f) / MathF.Max(phrase.Bounds.Width, 1f), (h * 0.66f) / MathF.Max(phrase.Bounds.Height, 1f)),
             0.35f,
             2.4f);
@@ -314,7 +314,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             return overview;
         }
 
-        var wordIndex = Math.Clamp(slice.WordIndex, 0, phrase.Words.Length - 1);
+        var wordIndex = LayoutMath.Clamp(slice.WordIndex, 0, phrase.Words.Length - 1);
         var isLast = wordIndex >= phrase.Words.Length - 1;
         if (isLast && (slice.WordProgress >= OverviewHoldProgress || slice.LineProgress >= 0.999))
         {
@@ -322,7 +322,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         }
 
         var word = phrase.Words[wordIndex];
-        var closeZoom = Math.Clamp(
+        var closeZoom = LayoutMath.Clamp(
             MathF.Min((w * 0.56f) / MathF.Max(word.Width, 1f), (h * 0.30f) / MathF.Max(word.Height, 1f)),
             overviewZoom * 1.15f,
             DomeGridCamera.MaxZoom);
@@ -400,8 +400,8 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
 
         var dpi = packet.RenderScaling;
         var effectiveDpi = MathF.Max(0.25f, MathF.Min(dpi, OffscreenSurfacePool.MaxSurfaceDimensionPx / MathF.Max(MathF.Max(w, h), 1f)));
-        var physW = Math.Clamp((int)MathF.Ceiling(w * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
-        var physH = Math.Clamp((int)MathF.Ceiling(h * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+        var physW = LayoutMath.Clamp((int)MathF.Ceiling(w * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+        var physH = LayoutMath.Clamp((int)MathF.Ceiling(h * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
         var destRect = new SKRect(0f, 0f, w, h);
 
         var sceneSurface = context.SurfacePool.RentSurface(OffscreenSurfaceSlot.Bulge, context.GrContext, physW, physH);
@@ -571,7 +571,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
 
         var active = line.Words[slice.WordIndex];
         var activeDuration = Math.Max(0.0, (active.EndTime - active.StartTime).TotalSeconds);
-        var activeAge = Math.Clamp(slice.WordProgress, 0.0, 1.0) * Math.Max(activeDuration, 0.08);
+        var activeAge = LayoutMath.Clamp(slice.WordProgress, 0.0, 1.0) * Math.Max(activeDuration, 0.08);
         var lead = (active.StartTime - line.Words[wordIndex].StartTime).TotalSeconds;
         return (float)(activeAge + Math.Max(0.0, lead));
     }
@@ -599,7 +599,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         var (sin, cos) = MathF.SinCos(wd * age);
         var response = 1f - (MathF.Exp(-zw * age) * (cos + ((zw / wd) * sin)));
         var pop = PopStartScale + ((1f - PopStartScale) * response);
-        var alpha = Math.Clamp(age / 0.07f, 0f, 1f);
+        var alpha = LayoutMath.Clamp(age / 0.07f, 0f, 1f);
         return (MathF.Max(pop, PopStartScale), alpha);
     }
 
@@ -649,7 +649,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
                 // Tight drop shadow (reference: short, soft, slightly below-right).
                 using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, MathF.Max(0.6f, font.Size * 0.028f));
                 _shadowPaint.MaskFilter = blur;
-                _shadowPaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)Math.Clamp(alpha * 120f, 0f, 255f));
+                _shadowPaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)LayoutMath.Clamp(alpha * 120f, 0f, 255f));
                 try
                 {
                     DrawPlainCentered(canvas, word.DisplayText, font, font.Size * 0.035f, baseline + (font.Size * 0.05f), _shadowPaint);
@@ -727,7 +727,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         }
 
         var time = reduced ? 0f : (float)packet.RenderTimeSeconds;
-        var beat = reduced ? 0f : Math.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
+        var beat = reduced ? 0f : LayoutMath.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
         var seed = (decoration.WordIndex * 1.618f) + decoration.Center.X * 0.013f;
 
         var tilt = decoration.TiltDegrees;
@@ -762,7 +762,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             }
 
             // Draw-on progress: eased, deterministic from the word's own age (seek-safe).
-            var progress = reduced || float.IsPositiveInfinity(age) ? 1f : Math.Clamp(age / InkDrawOnSeconds, 0f, 1f);
+            var progress = reduced || float.IsPositiveInfinity(age) ? 1f : LayoutMath.Clamp(age / InkDrawOnSeconds, 0f, 1f);
             progress = 1f - MathF.Pow(1f - progress, 3f);
             if (progress <= 0.001f)
             {
@@ -805,7 +805,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         using (var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, MathF.Max(0.6f, radius * 0.09f)))
         {
             _shadowPaint.MaskFilter = blur;
-            _shadowPaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)Math.Clamp(alpha * 110f, 0f, 255f));
+            _shadowPaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)LayoutMath.Clamp(alpha * 110f, 0f, 255f));
             try
             {
                 canvas.DrawCircle(radius * 0.06f, radius * 0.10f, radius, _shadowPaint);
@@ -818,9 +818,9 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
 
         // White die-cut edge around a deep ink disc so the luminous accent icon always pops.
         _fillPaint.Shader = null;
-        _fillPaint.Color = new SKColor(0xFF, 0xFF, 0xFF, (byte)Math.Clamp(alpha * 250f, 0f, 255f));
+        _fillPaint.Color = new SKColor(0xFF, 0xFF, 0xFF, (byte)LayoutMath.Clamp(alpha * 250f, 0f, 255f));
         canvas.DrawCircle(0f, 0f, radius, _fillPaint);
-        _fillPaint.Color = StickerDiscColor.WithAlpha((byte)Math.Clamp(alpha * 255f, 0f, 255f));
+        _fillPaint.Color = StickerDiscColor.WithAlpha((byte)LayoutMath.Clamp(alpha * 255f, 0f, 255f));
         canvas.DrawCircle(0f, 0f, radius * 0.84f, _fillPaint);
 
         var isFresh = !float.IsPositiveInfinity(age) && age < 0.6f;
@@ -833,12 +833,12 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         {
             // Dark halo under light desktop ink keeps graphics legible over any wallpaper.
             _inkStrokePaint.StrokeWidth = width * 1.9f;
-            _inkStrokePaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)Math.Clamp(alpha * 150f, 0f, 255f));
+            _inkStrokePaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)LayoutMath.Clamp(alpha * 150f, 0f, 255f));
             canvas.DrawPath(path, _inkStrokePaint);
         }
 
         _inkStrokePaint.StrokeWidth = width;
-        _inkStrokePaint.Color = ink.WithAlpha((byte)Math.Clamp(alpha * 255f, 0f, 255f));
+        _inkStrokePaint.Color = ink.WithAlpha((byte)LayoutMath.Clamp(alpha * 255f, 0f, 255f));
         canvas.DrawPath(path, _inkStrokePaint);
     }
 
@@ -892,7 +892,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         for (var i = 0; i < stars.Length; i++)
         {
             var twinkle = time == 0f ? 1f : 0.72f + (0.28f * MathF.Sin((time * 3.1f) + (i * 2.1f)));
-            var appear = Math.Clamp((progress * 1.6f) - (i * 0.3f), 0f, 1f);
+            var appear = LayoutMath.Clamp((progress * 1.6f) - (i * 0.3f), 0f, 1f);
             var r = d.Size * 0.5f * stars[i].S * twinkle * appear;
             if (r <= 0.05f)
             {
@@ -905,12 +905,12 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         if (desktopHalo)
         {
             _inkStrokePaint.StrokeWidth = d.Size * 0.12f;
-            _inkStrokePaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)Math.Clamp(alpha * 150f, 0f, 255f));
+            _inkStrokePaint.Color = new SKColor(0x0B, 0x06, 0x1A, (byte)LayoutMath.Clamp(alpha * 150f, 0f, 255f));
             canvas.DrawPath(_fxPath, _inkStrokePaint);
         }
 
         _fillPaint.Shader = null;
-        _fillPaint.Color = ink.WithAlpha((byte)Math.Clamp(alpha * 255f, 0f, 255f));
+        _fillPaint.Color = ink.WithAlpha((byte)LayoutMath.Clamp(alpha * 255f, 0f, 255f));
         canvas.DrawPath(_fxPath, _fillPaint);
     }
 
@@ -1001,10 +1001,10 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             spacing *= 2f;
         }
 
-        var beat = packet.ReducedMotion ? 0f : Math.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
+        var beat = packet.ReducedMotion ? 0f : LayoutMath.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
         var gridColor = ToSk(palette.GridLine);
-        _gridPaint.Color = gridColor.WithAlpha((byte)Math.Clamp(200f + (55f * beat), 0f, 255f));
-        _gridPaint.StrokeWidth = Math.Clamp(1.25f * MathF.Pow(MathF.Max(zoom, 0.1f), 0.3f), 0.8f, 2.2f) * (packet.IsCompactCard ? 0.8f : 1f);
+        _gridPaint.Color = gridColor.WithAlpha((byte)LayoutMath.Clamp(200f + (55f * beat), 0f, 255f));
+        _gridPaint.StrokeWidth = LayoutMath.Clamp(1.25f * MathF.Pow(MathF.Max(zoom, 0.1f), 0.3f), 0.8f, 2.2f) * (packet.IsCompactCard ? 0.8f : 1f);
 
         _gridPath.Reset();
         var startX = MathF.Floor(minX / spacing) * spacing;
@@ -1163,7 +1163,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         (byte)(a.Blue + ((b.Blue - a.Blue) * t)),
         (byte)(a.Alpha + ((b.Alpha - a.Alpha) * t)));
 
-    private static SKColor Lighten(SKColor c, float amount) => Mix(c, SKColors.White, Math.Clamp(amount, 0f, 1f));
+    private static SKColor Lighten(SKColor c, float amount) => Mix(c, SKColors.White, LayoutMath.Clamp(amount, 0f, 1f));
 
     /// <summary>Flattened view of the parts of <see cref="Core.Runtime.ActiveLyricSlice"/> the camera director needs.</summary>
     private readonly record struct ActiveLyricSliceView(

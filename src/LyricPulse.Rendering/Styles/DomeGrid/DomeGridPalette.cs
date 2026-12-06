@@ -75,7 +75,7 @@ public sealed record DomeGridPalette(
         }
 
         var hue = lead.H;
-        var chroma = Math.Clamp(lead.C * 0.85, 0.07, 0.13);
+        var chroma = LayoutMath.Clamp(lead.C * 0.85, 0.07, 0.13);
 
         RgbColor Spot(double l, double cScale) =>
             OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(l, chroma * cScale, hue));

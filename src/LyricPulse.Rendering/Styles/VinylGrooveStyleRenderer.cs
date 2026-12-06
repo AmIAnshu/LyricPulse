@@ -109,24 +109,24 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         if (surfaceMode == StageRenderSurfaceMode.DesktopOverlay)
         {
             var cfg = boundsConfig ?? OverlayBoundsConfig.FromAnchorZone(AnchorZone.BottomThird, AppSettings.Default.SafeMarginPx);
-            var safeMargin = Math.Clamp(cfg.SafeMarginPx / Math.Max(renderScaling, 0.5f), 16f, 120f);
+            var safeMargin = LayoutMath.Clamp(cfg.SafeMarginPx / Math.Max(renderScaling, 0.5f), 16f, 120f);
             var minX = Math.Min(safeMargin + 40f, w * 0.45f);
             var maxX = Math.Max(minX, w - minX);
             var minY = Math.Min(safeMargin + 40f, h * 0.45f);
             var maxY = Math.Max(minY, h - minY);
-            var anchorX = Math.Clamp((float)(w * cfg.AnchorX), minX, maxX);
-            var anchorY = Math.Clamp((float)(h * cfg.AnchorY), minY, maxY);
+            var anchorX = LayoutMath.Clamp((float)(w * cfg.AnchorX), minX, maxX);
+            var anchorY = LayoutMath.Clamp((float)(h * cfg.AnchorY), minY, maxY);
 
-            var side = Math.Clamp(MathF.Min(w * 0.14f, h * 0.24f), 58f, 136f);
-            var cx = Math.Clamp(anchorX - (side * 1.55f), side * 0.5f + 24f, w * 0.40f);
-            var cy = Math.Clamp(anchorY, side * 0.5f + 24f, h - (side * 0.5f) - 24f);
+            var side = LayoutMath.Clamp(MathF.Min(w * 0.14f, h * 0.24f), 58f, 136f);
+            var cx = LayoutMath.Clamp(anchorX - (side * 1.55f), side * 0.5f + 24f, w * 0.40f);
+            var cy = LayoutMath.Clamp(anchorY, side * 0.5f + 24f, h - (side * 0.5f) - 24f);
             return new SKRect(cx - (side * 0.5f), cy - (side * 0.5f), cx + (side * 0.5f), cy + (side * 0.5f));
         }
 
         var isCompact = surfaceMode == StageRenderSurfaceMode.GalleryCard;
         var cardSide = isCompact
-            ? Math.Clamp(MathF.Min(w * 0.27f, h * 0.48f), 52f, 118f)
-            : Math.Clamp(MathF.Min(w * 0.275f, h * 0.48f), 112f, 256f);
+            ? LayoutMath.Clamp(MathF.Min(w * 0.27f, h * 0.48f), 52f, 118f)
+            : LayoutMath.Clamp(MathF.Min(w * 0.275f, h * 0.48f), 112f, 256f);
         var centerX = w * 0.26f;
         var centerY = isCompact ? h * 0.46f : h * 0.43f;
         return new SKRect(
@@ -155,13 +155,13 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
     public bool Advance(in FrameRenderPacket packet, in LifecycleFrameState lifecycle)
     {
         var slice = StyleLayoutHelper.ResolveSlice(packet);
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
         var audio = packet.EffectiveAudioMetrics;
         var isPlaying = packet.PlaybackSnapshot?.IsPlaying ?? true;
 
-        _smoothedBass = (_smoothedBass * 0.72f) + (Math.Clamp(audio.BassEnergy, 0f, 1.5f) * 0.28f);
-        _smoothedBeat = (_smoothedBeat * 0.65f) + (Math.Clamp(audio.BeatPulse, 0f, 1.5f) * 0.35f);
-        _smoothedMid = (_smoothedMid * 0.72f) + (Math.Clamp(audio.MidEnergy, 0f, 1.5f) * 0.28f);
+        _smoothedBass = (_smoothedBass * 0.72f) + (LayoutMath.Clamp(audio.BassEnergy, 0f, 1.5f) * 0.28f);
+        _smoothedBeat = (_smoothedBeat * 0.65f) + (LayoutMath.Clamp(audio.BeatPulse, 0f, 1.5f) * 0.35f);
+        _smoothedMid = (_smoothedMid * 0.72f) + (LayoutMath.Clamp(audio.MidEnergy, 0f, 1.5f) * 0.28f);
 
         if (slice.CurrentLine is null)
         {
@@ -174,7 +174,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             _lastLineKey = slice.ActiveLineIndex;
             if (!packet.ReducedMotion && prevLine >= 0)
             {
-                var stepAmt = Math.Clamp(ResolveGlassStageFontSize(packet) * 1.15f, 14f, 44f);
+                var stepAmt = LayoutMath.Clamp(ResolveGlassStageFontSize(packet) * 1.15f, 14f, 44f);
                 _lineScrollOffsetY = new SpringState(stepAmt, 0f, 0f);
             }
             else
@@ -185,16 +185,16 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
 
         var words = slice.CurrentLine.Words;
         var wordCount = words.IsEmpty ? 1 : words.Length;
-        var activeIdx = Math.Clamp(slice.ActiveWordIndex, 0, wordCount - 1);
+        var activeIdx = LayoutMath.Clamp(slice.ActiveWordIndex, 0, wordCount - 1);
 
         if (!words.IsEmpty)
         {
             var word = words[activeIdx];
-            _lastWordDurationSec = Math.Clamp((float)(word.EndTime - word.StartTime).TotalSeconds, 0.08f, 2.5f);
+            _lastWordDurationSec = LayoutMath.Clamp((float)(word.EndTime - word.StartTime).TotalSeconds, 0.08f, 2.5f);
         }
 
         var wordFrac = wordCount <= 1 ? 0.5f : (activeIdx / (float)(wordCount - 1));
-        var targetYaw = ((wordFrac - 0.5f) * 2f) * MaxYawDegrees * Math.Clamp(packet.SafePartyEnergy, 0.7f, 1.3f);
+        var targetYaw = ((wordFrac - 0.5f) * 2f) * MaxYawDegrees * LayoutMath.Clamp(packet.SafePartyEnergy, 0.7f, 1.3f);
         var activeRestScale = packet.IsCompactCard ? 1.07f : 1.14f;
 
         var key = (slice.ActiveLineIndex, activeIdx);
@@ -211,7 +211,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             else
             {
                 _wordSlamScale = new SpringState(activeRestScale + 0.19f + (_smoothedBeat * 0.09f), 0f, activeRestScale);
-                _wordLiftY = new SpringState(-Math.Clamp(ResolveGlassStageFontSize(packet) * 0.16f, 3.0f, 7.0f), 0f, 0f);
+                _wordLiftY = new SpringState(-LayoutMath.Clamp(ResolveGlassStageFontSize(packet) * 0.16f, 3.0f, 7.0f), 0f, 0f);
                 _highlightFade = 0f;
             }
         }
@@ -232,7 +232,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             return _highlightFade < 0.999f;
         }
 
-        _cameraYawDeg = _cameraYawDeg.WithTarget(Math.Clamp(targetYaw, -MaxYawDegrees, MaxYawDegrees)).Step(SpringTokens.CameraDrift, dt);
+        _cameraYawDeg = _cameraYawDeg.WithTarget(LayoutMath.Clamp(targetYaw, -MaxYawDegrees, MaxYawDegrees)).Step(SpringTokens.CameraDrift, dt);
         _wordSlamScale = _wordSlamScale.WithTarget(activeRestScale).Step(SpringTokens.WordEnter.WithTempoCompression(_lastWordDurationSec), dt);
         _wordLiftY = _wordLiftY.WithTarget(0f).Step(SpringTokens.WordEnter.WithTempoCompression(_lastWordDurationSec), dt);
         _lineScrollOffsetY = _lineScrollOffsetY.WithTarget(0f).Step(SpringTokens.CameraDrift, dt);
@@ -339,7 +339,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         DrawMediumGlassCoverCard(in themedContext, theme, cardRect);
         DrawLeftScrubberAndTrackMeta(in themedContext, theme, cardRect);
 
-        var lyricAlpha = applyLifecycleToLyricsOnly ? Math.Clamp(lifecycle.ContentOpacity, 0f, 1f) : 1.0f;
+        var lyricAlpha = applyLifecycleToLyricsOnly ? LayoutMath.Clamp(lifecycle.ContentOpacity, 0f, 1f) : 1.0f;
         if (lyricAlpha <= 0.004f)
         {
             return;
@@ -392,7 +392,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                 var subText = StyleLayoutHelper.ResolveSecondaryLineText(slice.CurrentLine, packet.SecondaryLineMode);
                 if (!string.IsNullOrWhiteSpace(subText))
                 {
-                    var subSize = Math.Clamp(fontSize * 0.48f, packet.IsCompactCard ? 9f : 13f, 26f);
+                    var subSize = LayoutMath.Clamp(fontSize * 0.48f, packet.IsCompactCard ? 9f : 13f, 26f);
                     var subFont = context.Fonts.GetOrCreateFont(LyricFontId.Mulish, subSize, enforceMinOverlayFloor: false);
                     var subY = Math.Min(h - 14f, (hasWords ? activeBlockBottomY : lyricsCenterY + (fontSize * 0.8f)) + (fontSize * 0.55f));
                     DrawFittedLeftText(in themedContext, subFont, subText, lyricsLeftX, subY, lyricsColW, theme.Primary, 0.82f);
@@ -509,7 +509,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         else
         {
             anchorHue = OklabColorMath.NormalizeDegrees(anchor.H);
-            anchorChroma = Math.Clamp(Math.Max(anchor.C, scrimLch.C * 2.2), 0.14, 0.27);
+            anchorChroma = LayoutMath.Clamp(Math.Max(anchor.C, scrimLch.C * 2.2), 0.14, 0.27);
         }
 
         var energy = packet.SafePartyEnergy;
@@ -526,17 +526,17 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         var tertiaryHue = OklabColorMath.NormalizeDegrees(anchorHue - 16.0 + (swingA * 12.0));
         var ambientHue = OklabColorMath.NormalizeDegrees(anchorHue + (swingB * 8.0));
 
-        var primaryL = Math.Clamp(0.82 + (_smoothedBeat * 0.04), 0.74, 0.92);
-        var secondaryL = Math.Clamp(0.70 + (_smoothedMid * 0.05), 0.60, 0.82);
+        var primaryL = LayoutMath.Clamp(0.82 + (_smoothedBeat * 0.04), 0.74, 0.92);
+        var secondaryL = LayoutMath.Clamp(0.70 + (_smoothedMid * 0.05), 0.60, 0.82);
         var tertiaryL = 0.80;
-        var deepL = Math.Clamp(0.38 + (_smoothedBass * 0.07), 0.32, 0.48);
-        var washL = Math.Clamp(0.54 + (_smoothedBass * 0.08), 0.46, 0.64);
+        var deepL = LayoutMath.Clamp(0.38 + (_smoothedBass * 0.07), 0.32, 0.48);
+        var washL = LayoutMath.Clamp(0.54 + (_smoothedBass * 0.08), 0.46, 0.64);
 
-        var primary = OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(primaryL, Math.Clamp(anchorChroma * 0.98, 0.11, 0.25), primaryHue));
-        var secondary = OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(secondaryL, Math.Clamp(anchorChroma * 0.92, 0.10, 0.24), secondaryHue));
-        var tertiary = OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(tertiaryL, Math.Clamp(anchorChroma * 0.42, 0.04, 0.11), tertiaryHue));
-        var deepAmbient = OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(deepL, Math.Clamp(anchorChroma * 0.90, 0.09, 0.23), ambientHue));
-        var washGlow = OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(washL, Math.Clamp(anchorChroma * 0.96, 0.11, 0.25), ambientHue));
+        var primary = OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(primaryL, LayoutMath.Clamp(anchorChroma * 0.98, 0.11, 0.25), primaryHue));
+        var secondary = OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(secondaryL, LayoutMath.Clamp(anchorChroma * 0.92, 0.10, 0.24), secondaryHue));
+        var tertiary = OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(tertiaryL, LayoutMath.Clamp(anchorChroma * 0.42, 0.04, 0.11), tertiaryHue));
+        var deepAmbient = OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(deepL, LayoutMath.Clamp(anchorChroma * 0.90, 0.09, 0.23), ambientHue));
+        var washGlow = OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(washL, LayoutMath.Clamp(anchorChroma * 0.96, 0.11, 0.25), ambientHue));
 
         return new AlbumCycleTheme(primary, secondary, tertiary, deepAmbient, washGlow);
     }
@@ -579,7 +579,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                 ((w + drawW) * 0.5f) + driftX,
                 ((h + drawH) * 0.5f) + driftY);
 
-            var coverAlpha = (byte)Math.Clamp(MathF.Round((0.82f + (_smoothedBass * 0.10f)) * 255f), 0f, 246f);
+            var coverAlpha = (byte)LayoutMath.Clamp(MathF.Round((0.82f + (_smoothedBass * 0.10f)) * 255f), 0f, 246f);
             _ambientImagePaint.Color = SKColors.White.WithAlpha(coverAlpha);
             _ambientImagePaint.ImageFilter = _backdropLightBlur;
             try
@@ -690,9 +690,9 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                     continue;
                 }
 
-                var radius = Math.Clamp(mote.Radius * depthScale * (1f + (_smoothedBeat * 0.24f)), 1.2f, 11f);
+                var radius = LayoutMath.Clamp(mote.Radius * depthScale * (1f + (_smoothedBeat * 0.24f)), 1.2f, 11f);
                 var twinkle = 0.55f + (0.45f * MathF.Sin((t * 1.9f) + mote.Phase));
-                var alpha = Math.Clamp((mote.DepthZ < 25f ? 0.22f : 0.14f) * twinkle * (0.85f + (_smoothedBeat * 0.35f)), 0.03f, 0.36f);
+                var alpha = LayoutMath.Clamp((mote.DepthZ < 25f ? 0.22f : 0.14f) * twinkle * (0.85f + (_smoothedBeat * 0.35f)), 0.03f, 0.36f);
                 var col = StyleLayoutHelper.BlendSrgb(theme.Primary, theme.Secondary, mote.TintMix);
 
                 _glowPaint.Color = col.ToSkColorWithAlpha(alpha);
@@ -717,7 +717,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         var canvas = context.Canvas;
         var packet = context.Packet;
         var side = MathF.Min(cardRect.Width, cardRect.Height);
-        var radius = Math.Clamp(side * 0.068f, 6f, 16f);
+        var radius = LayoutMath.Clamp(side * 0.068f, 6f, 16f);
         var isPlaying = packet.PlaybackSnapshot?.IsPlaying ?? true;
         var t = packet.ReducedMotion || !isPlaying ? 0f : (float)packet.RenderTimeSeconds;
         var beatExpand = packet.ReducedMotion ? 0f : (_smoothedBeat * 3.2f);
@@ -795,8 +795,8 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             // 1.5 Extruded 3D Frosted Glass Slab Side-Edge (visible thickness behind tilted cover)
             if (use3DCard)
             {
-                var slabStepX = Math.Clamp(-cardYaw * 0.36f, -3.4f, 3.4f);
-                var slabStepY = Math.Clamp(cardPitch * 0.24f + 1.2f, 0.8f, 3.2f);
+                var slabStepX = LayoutMath.Clamp(-cardYaw * 0.36f, -3.4f, 3.4f);
+                var slabStepY = LayoutMath.Clamp(cardPitch * 0.24f + 1.2f, 0.8f, 3.2f);
                 for (var s = 3; s >= 1; s--)
                 {
                     var slabRect = new SKRect(
@@ -859,7 +859,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                             moodVisual,
                             drawRect.MidX,
                             drawRect.MidY,
-                            Math.Clamp(side * 0.34f, 18f, 64f),
+                            LayoutMath.Clamp(side * 0.34f, 18f, 64f),
                             0.92f,
                             isActive: true);
                     }
@@ -869,7 +869,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                 if (!packet.IsCompactCard)
                 {
                     var sheenShift = packet.ReducedMotion ? 0f : (MathF.Sin(t * 0.72f) * side * 0.24f) + (cardYaw * 3.5f);
-                    _grad4Colors[0] = SKColors.White.WithAlpha((byte)Math.Clamp((int)(42 + (_smoothedBeat * 28)), 30, 76));
+                    _grad4Colors[0] = SKColors.White.WithAlpha((byte)LayoutMath.Clamp((int)(42 + (_smoothedBeat * 28)), 30, 76));
                     _grad4Colors[1] = SKColors.White.WithAlpha(8);
                     _grad4Colors[2] = SKColors.Transparent;
                     _grad4Colors[3] = SKColors.Black.WithAlpha(34);
@@ -891,7 +891,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             }
 
             // 3. Crisp Apple Glass specular rim highlight
-            _grad2Colors[0] = SKColors.White.WithAlpha((byte)Math.Clamp((int)(120 + (_smoothedBeat * 56)), 96, 196));
+            _grad2Colors[0] = SKColors.White.WithAlpha((byte)LayoutMath.Clamp((int)(120 + (_smoothedBeat * 56)), 96, 196));
             _grad2Colors[1] = theme.Primary.ToSkColorWithAlpha(0.36f + (_smoothedBeat * 0.22f));
             using var rimShader = SKShader.CreateLinearGradient(
                 new SKPoint(drawRect.Left, drawRect.Top),
@@ -919,7 +919,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         // 4. Whisper-soft glass floor mirror reflection tucked cleanly above scrubber bar (StageCanvas only)
         if (use3DCard && _cachedCoverArt is not null && packet.ViewportHeightDip > 420f)
         {
-            var reflH = Math.Clamp(side * 0.055f, 6f, 12f);
+            var reflH = LayoutMath.Clamp(side * 0.055f, 6f, 12f);
             var reflRect = new SKRect(drawRect.Left + 6f, drawRect.Bottom + 2f, drawRect.Right - 6f, drawRect.Bottom + 2f + reflH);
             var rSave = canvas.Save();
             try
@@ -972,7 +972,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
 
                 var ringRect = new SKRect(cx - rX, cy - rY, cx + rX, cy + rY);
                 _grad3Colors[0] = (ringIdx == 0 ? theme.Primary : theme.Secondary).ToSkColorWithAlpha(0.32f + (_smoothedBeat * 0.24f));
-                _grad3Colors[1] = SKColors.White.WithAlpha((byte)Math.Clamp((int)(46 + (_smoothedBeat * 40)), 32, 105));
+                _grad3Colors[1] = SKColors.White.WithAlpha((byte)LayoutMath.Clamp((int)(46 + (_smoothedBeat * 40)), 32, 105));
                 _grad3Colors[2] = (ringIdx == 0 ? theme.Secondary : theme.Tertiary).ToSkColorWithAlpha(0.08f);
                 using var ringGrad = SKShader.CreateSweepGradient(new SKPoint(cx, cy), _grad3Colors, _stops3);
 
@@ -1000,7 +1000,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             var projectedBead = mat.MapPoint(bx, by);
             if (float.IsFinite(projectedBead.X) && float.IsFinite(projectedBead.Y))
             {
-                _glowPaint.Color = SKColors.White.WithAlpha((byte)Math.Clamp((int)(145 + (_smoothedBeat * 85)), 120, 240));
+                _glowPaint.Color = SKColors.White.WithAlpha((byte)LayoutMath.Clamp((int)(145 + (_smoothedBeat * 85)), 120, 240));
                 _glowPaint.ImageFilter = _moteBlur;
                 try
                 {
@@ -1030,7 +1030,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         var barY = Math.Min(packet.ViewportHeightDip - (compactHeight ? 58f : 74f), cardRect.Bottom + (compactHeight ? 11f : 16f));
         var posSec = Math.Max(0.0, packet.SceneSnapshot.EffectivePosition.TotalSeconds);
         var durSec = track?.Duration.TotalSeconds > 0.5 ? track.Duration.TotalSeconds : DemoSongProvider.LoopDuration.TotalSeconds;
-        var frac = Math.Clamp((float)(posSec / durSec), 0f, 1f);
+        var frac = LayoutMath.Clamp((float)(posSec / durSec), 0f, 1f);
 
         // 1. Minimalist Apple Music horizontal scrubber bar aligned exactly with cover edges
         var barLeft = cardRect.Left;
@@ -1094,7 +1094,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         }
 
         // 3. Centered Bold Song Title + Subtitle directly underneath scrubber
-        var titleSize = Math.Clamp(packet.ViewportHeightDip * 0.042f, compactHeight ? 14f : 16f, 21f);
+        var titleSize = LayoutMath.Clamp(packet.ViewportHeightDip * 0.042f, compactHeight ? 14f : 16f, 21f);
         var titleFont = context.Fonts.GetOrCreateFont(LyricFontId.Jost, titleSize, enforceMinOverlayFloor: false);
         var titleY = timeY + (compactHeight ? 18f : 22f);
         DrawFittedCenterText(in context, titleFont, track.RawTitle, cardRect.MidX, titleY, barW * 1.15f, new RgbColor(255, 255, 255), 0.96f);
@@ -1104,7 +1104,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             : track.RawArtist;
         if (!string.IsNullOrWhiteSpace(subParts))
         {
-            var subSize = Math.Clamp(titleSize * 0.70f, 10.5f, 14f);
+            var subSize = LayoutMath.Clamp(titleSize * 0.70f, 10.5f, 14f);
             var subFont = context.Fonts.GetOrCreateFont(LyricFontId.Mulish, subSize, enforceMinOverlayFloor: false);
             DrawFittedCenterText(
                 in context, subFont, subParts, cardRect.MidX, titleY + (compactHeight ? 14f : 18f), barW * 1.15f,
@@ -1142,7 +1142,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         var spaceW = Math.Max(fontSize * 0.27f, TextShaperService.MeasureWidth(" ", font, context.Fonts));
 
         var words = line.Words;
-        var activeIdx = Math.Clamp(slice.ActiveWordIndex, 0, words.Length - 1);
+        var activeIdx = LayoutMath.Clamp(slice.ActiveWordIndex, 0, words.Length - 1);
         var t = packet.ReducedMotion ? 0f : (float)packet.RenderTimeSeconds;
         var posSec = packet.SceneSnapshot.EffectivePosition.TotalSeconds;
 
@@ -1198,7 +1198,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                 var isActive = wordIdx == activeIdx;
                 var isPast = wordIdx < activeIdx;
                 var wordProgress = word.EndTime > word.StartTime
-                    ? Math.Clamp((posSec - word.StartTime.TotalSeconds) / (word.EndTime - word.StartTime).TotalSeconds, 0.0, 1.0)
+                    ? LayoutMath.Clamp((posSec - word.StartTime.TotalSeconds) / (word.EndTime - word.StartTime).TotalSeconds, 0.0, 1.0)
                     : 0.5;
 
                 // Active word bursts forward in 3D Z (-74..-108); upcoming waves oscillate smoothly; past stays crisp near-focal
@@ -1232,8 +1232,8 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                 if (packet.SurfaceMode == StageRenderSurfaceMode.DesktopOverlay)
                 {
                     projPt = new SKPoint(
-                        Math.Clamp(projPt.X, 42f, Math.Max(42f, packet.ViewportWidthDip - 42f)),
-                        Math.Clamp(projPt.Y, 36f, Math.Max(36f, packet.ViewportHeightDip - 36f)));
+                        LayoutMath.Clamp(projPt.X, 42f, Math.Max(42f, packet.ViewportWidthDip - 42f)),
+                        LayoutMath.Clamp(projPt.Y, 36f, Math.Max(36f, packet.ViewportHeightDip - 36f)));
                 }
 
                 if (wordIdx < _traceAnchors.Length)
@@ -1279,7 +1279,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
 
         // 1. Architectural Glass Watermark shifted cleanly up-right so it frames the deck without muddying active glyphs
         var wmText = !line.Words.IsEmpty
-            ? line.Words[Math.Clamp(slice.ActiveWordIndex, 0, line.Words.Length - 1)].Text.ToUpperInvariant()
+            ? line.Words[LayoutMath.Clamp(slice.ActiveWordIndex, 0, line.Words.Length - 1)].Text.ToUpperInvariant()
             : line.RawText.ToUpperInvariant();
 
         if (!string.IsNullOrWhiteSpace(wmText))
@@ -1299,7 +1299,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                 var wmMeasured = TextShaperService.MeasureWidth(wmText, font, context.Fonts);
                 var wmFit = TextShaperService.ComputeAutoFitScale(wmMeasured * wmScale, colW * 1.06f, 1.0f);
                 var finalScale = wmScale * wmFit;
-                var wmAlpha = Math.Clamp(0.045f + (_smoothedBeat * 0.045f), 0.038f, 0.115f);
+                var wmAlpha = LayoutMath.Clamp(0.045f + (_smoothedBeat * 0.045f), 0.038f, 0.115f);
 
                 font.GetFontMetrics(out var m);
                 var baseline = -((m.Ascent + m.Descent) * 0.5f);
@@ -1328,7 +1328,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         var totalLines = packet.SceneSnapshot.Document?.Lines.Length ?? 0;
         if (totalLines > 0)
         {
-            var railY = Math.Clamp(cardRect.Top - 22f, 54f, Math.Max(54f, packet.ViewportHeightDip * 0.22f));
+            var railY = LayoutMath.Clamp(cardRect.Top - 22f, 54f, Math.Max(54f, packet.ViewportHeightDip * 0.22f));
             var moodVisual = packet.PlaybackSnapshot?.TrackMoodVisual;
             var capLeft = leftX - 18f;
             var capTop = railY - 12f;
@@ -1365,7 +1365,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             }
 
             var monoFont = context.Fonts.GetOrCreateFont(LyricFontId.SystemMono, 10.5f, enforceMinOverlayFloor: false);
-            var label = string.Create(CultureInfo.InvariantCulture, $"{Math.Clamp(slice.ActiveLineIndex + 1, 1, totalLines):D2}/{totalLines:D2}");
+            var label = string.Create(CultureInfo.InvariantCulture, $"{LayoutMath.Clamp(slice.ActiveLineIndex + 1, 1, totalLines):D2}/{totalLines:D2}");
             context.Legibility.DrawLegibleText(
                 canvas, label, textStartX, railY + 3.5f, SKTextAlign.Left, monoFont, LyricFontId.SystemMono,
                 StyleLayoutHelper.BlendSrgb(theme.Primary, new RgbColor(255, 255, 255), 0.65f),
@@ -1375,7 +1375,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             var barsStartX = textStartX + 42f;
             for (var b = 0; b < 6 && b < bands.Length; b++)
             {
-                var mag = Math.Clamp(bands[(b * 3) % bands.Length], 0.12f, 1.0f);
+                var mag = LayoutMath.Clamp(bands[(b * 3) % bands.Length], 0.12f, 1.0f);
                 var barH = 3.5f + (mag * 9.5f);
                 var bx = barsStartX + (b * 5.2f);
                 _fillPaint.Shader = null;
@@ -1389,7 +1389,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             var railBottom = Math.Min(packet.ViewportHeightDip - 36f, centerY + (packet.ViewportHeightDip * 0.22f));
             if (railBottom - railTop > 40f && railX > cardRect.Right + 14f)
             {
-                var lineFrac = totalLines <= 1 ? 0.5f : Math.Clamp(slice.ActiveLineIndex / (float)(totalLines - 1), 0f, 1f);
+                var lineFrac = totalLines <= 1 ? 0.5f : LayoutMath.Clamp(slice.ActiveLineIndex / (float)(totalLines - 1), 0f, 1f);
                 var beadY = railTop + ((railBottom - railTop) * lineFrac);
 
                 _fillPaint.Shader = null;
@@ -1411,7 +1411,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                 {
                     var tickFrac = tick / 9f;
                     var tickY = railTop + ((railBottom - railTop) * tickFrac);
-                    var bandMag = Math.Clamp(bands[(tick * 3) % bands.Length], 0.08f, 1.0f);
+                    var bandMag = LayoutMath.Clamp(bands[(tick * 3) % bands.Length], 0.08f, 1.0f);
                     var tickLen = 2f + (bandMag * 9f);
                     var tickCol = StyleLayoutHelper.BlendSrgb(theme.Primary, theme.Secondary, tickFrac);
                     _fillPaint.Shader = null;
@@ -1434,7 +1434,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                 canvas.DrawCircle(railX, beadY, 2.5f, _fillPaint);
 
                 // Starburst Prism Node locked to active lyric deck + Horizontal Laser Bridge Beam
-                var activeFocusY = Math.Clamp((activeBlockTopY + activeBlockBottomY) * 0.5f, railTop, railBottom);
+                var activeFocusY = LayoutMath.Clamp((activeBlockTopY + activeBlockBottomY) * 0.5f, railTop, railBottom);
                 var deckEdgeX = Math.Max(railX + 6f, leftX - 12f);
                 _grad2Colors[0] = SKColors.White.WithAlpha(220);
                 _grad2Colors[1] = theme.Primary.ToSkColorWithAlpha(0f);
@@ -1479,7 +1479,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             }
         }
         var lineWordTotal = Math.Max(1, _traceAnchorCount);
-        var lineProg = Math.Clamp((_traceActiveIndex + (float)activeItemProgress) / lineWordTotal, 0.05f, 0.98f);
+        var lineProg = LayoutMath.Clamp((_traceActiveIndex + (float)activeItemProgress) / lineWordTotal, 0.05f, 0.98f);
 
         // 1. True Elliptical Volumetric Spotlight Aura + Open-Ended VisionOS Frosted Glass Focus Deck (StageCanvas only!)
         if (!packet.IsCompactCard && packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas)
@@ -1492,7 +1492,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             var spotCy = (deckTop + deckBottom) * 0.5f;
 
             // True elliptical radial shader with localTransform so gradient smoothly reaches 0 alpha (fixes clipped oval edge!)
-            var rx = Math.Clamp(colW * 0.58f, 90f, 340f);
+            var rx = LayoutMath.Clamp(colW * 0.58f, 90f, 340f);
             var ry = Math.Max(36f, ((activeBlockBottomY - activeBlockTopY) * 0.95f) + 24f);
             _grad3Colors[0] = theme.Primary.ToSkColorWithAlpha(0.16f + (_smoothedBeat * 0.10f));
             _grad3Colors[1] = theme.Secondary.ToSkColorWithAlpha(0.06f + (_smoothedBass * 0.04f));
@@ -1535,9 +1535,9 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
 
             // Sweeping Anamorphic Top Edge Flare gliding along top rim synced to vocal progress
             var flareX = leftX + (colW * 0.85f * lineProg);
-            var flareHalfW = Math.Clamp(colW * 0.16f, 36f, 96f);
+            var flareHalfW = LayoutMath.Clamp(colW * 0.16f, 36f, 96f);
             _grad3Colors[0] = SKColors.Transparent;
-            _grad3Colors[1] = SKColors.White.WithAlpha((byte)Math.Clamp((int)(145 + (_smoothedBeat * 80)), 120, 235));
+            _grad3Colors[1] = SKColors.White.WithAlpha((byte)LayoutMath.Clamp((int)(145 + (_smoothedBeat * 80)), 120, 235));
             _grad3Colors[2] = SKColors.Transparent;
             using (var flareShader = SKShader.CreateLinearGradient(new SKPoint(flareX - flareHalfW, deckTop), new SKPoint(flareX + flareHalfW, deckTop), _grad3Colors, _stops3, SKShaderTileMode.Clamp))
             {
@@ -1580,11 +1580,11 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         {
             var item = _projectedWords[i];
             var activeScale = item.IsActive ? _wordSlamScale.Value : 1.0f;
-            var finalScale = Math.Clamp(item.DepthScale * activeScale, 0.55f, 1.48f);
+            var finalScale = LayoutMath.Clamp(item.DepthScale * activeScale, 0.55f, 1.48f);
             var opacity = item.IsActive ? 1.0f : (item.IsPast ? 0.96f : 0.72f);
             var liftY = item.IsActive && !packet.ReducedMotion ? _wordLiftY.Value : 0f;
             var tiltDeg = item.IsActive && !packet.ReducedMotion
-                ? Math.Clamp((_wordSlamScale.Value - 1.12f) * 16f, -3.2f, 3.2f) * (item.WordIndex % 2 == 0 ? 1f : -1f)
+                ? LayoutMath.Clamp((_wordSlamScale.Value - 1.12f) * 16f, -3.2f, 3.2f) * (item.WordIndex % 2 == 0 ? 1f : -1f)
                 : 0f;
 
             // Prism Vocal Spotlight: Soft volumetric radial aurora bloom (replaces boxy text-input border pill!)
@@ -1618,7 +1618,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             // Chromatic Optical RGB Prism Split on strong beat hits behind extruded word stack
             if (item.IsActive && !packet.ReducedMotion && _smoothedBeat > 0.18f)
             {
-                var rgbShift = Math.Clamp(_smoothedBeat * (packet.IsCompactCard ? 2.0f : 4.2f), 1.2f, 4.4f);
+                var rgbShift = LayoutMath.Clamp(_smoothedBeat * (packet.IsCompactCard ? 2.0f : 4.2f), 1.2f, 4.4f);
                 DrawTranslatedWordPass(in context, font, item.Word.Text, item.ScreenPos.X - rgbShift, item.ScreenPos.Y + liftY, tiltDeg, finalScale, baselineOffset, new RgbColor(0x22, 0xD3, 0xEE), 0.32f);
                 DrawTranslatedWordPass(in context, font, item.Word.Text, item.ScreenPos.X + rgbShift, item.ScreenPos.Y + liftY, tiltDeg, finalScale, baselineOffset, new RgbColor(0xFF, 0x38, 0x78), 0.32f);
             }
@@ -1626,9 +1626,9 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             // 5-Layer Sculpted 3D Isometric Depth Extrusion + Dynamic Parallax Cast Shadow behind active word
             if (item.IsActive && !packet.ReducedMotion)
             {
-                var parallaxSign = 1.0f + Math.Clamp(-_cameraYawDeg.Value * 0.065f, -0.45f, 0.45f);
-                var baseStepX = Math.Clamp((1.35f + (_smoothedBeat * 0.85f)) * parallaxSign, 0.9f, 2.6f);
-                var baseStepY = Math.Clamp(1.15f + (_smoothedBeat * 0.72f), 0.9f, 2.2f);
+                var parallaxSign = 1.0f + LayoutMath.Clamp(-_cameraYawDeg.Value * 0.065f, -0.45f, 0.45f);
+                var baseStepX = LayoutMath.Clamp((1.35f + (_smoothedBeat * 0.85f)) * parallaxSign, 0.9f, 2.6f);
+                var baseStepY = LayoutMath.Clamp(1.15f + (_smoothedBeat * 0.72f), 0.9f, 2.2f);
 
                 DrawTranslatedWordPass(
                     in context,
@@ -1735,7 +1735,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                             var eRadius = 1.1f + ((k % 2) * 0.7f);
                             var eCol = k % 2 == 0 ? SKColors.White : theme.Primary.ToSkColor();
                             _fillPaint.Shader = null;
-                            _fillPaint.Color = eCol.WithAlpha((byte)Math.Clamp(MathF.Round(eAlpha * 255f), 0f, 255f));
+                            _fillPaint.Color = eCol.WithAlpha((byte)LayoutMath.Clamp(MathF.Round(eAlpha * 255f), 0f, 255f));
                             context.Canvas.DrawCircle(ex, ey, eRadius, _fillPaint);
                         }
 
@@ -1747,7 +1747,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                         _fillPaint.Color = theme.Primary.ToSkColorWithAlpha(0.18f);
                         context.Canvas.DrawRoundRect(new SKRect(barL, barY, barL + barW, barY + 2.0f), 1.0f, 1.0f, _fillPaint);
 
-                        var fillW = Math.Max(4f, barW * (float)Math.Clamp(item.WordProgress, 0.10, 1.0));
+                        var fillW = Math.Max(4f, barW * (float)LayoutMath.Clamp(item.WordProgress, 0.10, 1.0));
                         var cursorTipX = barL + fillW;
                         _grad3Colors[0] = theme.Secondary.ToSkColorWithAlpha(0.65f);
                         _grad3Colors[1] = theme.Primary.ToSkColorWithAlpha(0.95f);
@@ -1778,7 +1778,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                             ? 0f
                             : (-MathF.Sin((tSec * 4.4f) + item.WordIndex) * 2.4f) - (_smoothedBeat * 4.2f);
                         var orbY = -(font.Size * 0.94f) + bobOffset;
-                        var orbR = Math.Clamp(font.Size * 0.42f, 12f, 22f);
+                        var orbR = LayoutMath.Clamp(font.Size * 0.42f, 12f, 22f);
 
                         if (!packet.IsCompactCard)
                         {
@@ -1809,7 +1809,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                                 _fillPaint.Shader = null;
                             }
 
-                            _grad2Colors[0] = SKColors.White.WithAlpha((byte)Math.Clamp((int)(140 + (_smoothedBeat * 70)), 110, 225));
+                            _grad2Colors[0] = SKColors.White.WithAlpha((byte)LayoutMath.Clamp((int)(140 + (_smoothedBeat * 70)), 110, 225));
                             _grad2Colors[1] = theme.Primary.ToSkColorWithAlpha(0.45f);
                             using (var orbRim = SKShader.CreateLinearGradient(new SKPoint(-orbR, orbY - orbR), new SKPoint(orbR, orbY + orbR), _grad2Colors, _stops2, SKShaderTileMode.Clamp))
                             {
@@ -1821,13 +1821,13 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                             }
                         }
 
-                        _aesthetics.DrawReactiveVisual(context.Canvas, in context, visual, 0f, orbY, Math.Clamp(font.Size * 0.50f, 14f, 26f), 0.98f, isActive: true);
+                        _aesthetics.DrawReactiveVisual(context.Canvas, in context, visual, 0f, orbY, LayoutMath.Clamp(font.Size * 0.50f, 14f, 26f), 0.98f, isActive: true);
                     }
                     else if (item.IsPast && !packet.IsCompactCard)
                     {
                         // Persistent Jewel Mini-Charm so previously sung matched words stay visibly crowned!
                         var charmY = -(font.Size * 0.80f);
-                        var charmR = Math.Clamp(font.Size * 0.28f, 8.5f, 14.5f);
+                        var charmR = LayoutMath.Clamp(font.Size * 0.28f, 8.5f, 14.5f);
                         _fillPaint.Shader = null;
                         _fillPaint.Color = theme.DeepAmbient.ToSkColorWithAlpha(0.68f);
                         context.Canvas.DrawCircle(0f, charmY, charmR, _fillPaint);
@@ -1837,7 +1837,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
                         _strokePaint.Color = SKColors.White.WithAlpha(118);
                         context.Canvas.DrawCircle(0f, charmY, charmR, _strokePaint);
 
-                        _aesthetics.DrawReactiveVisual(context.Canvas, in context, visual, 0f, charmY, Math.Clamp(font.Size * 0.34f, 10f, 17f), 0.82f, isActive: false);
+                        _aesthetics.DrawReactiveVisual(context.Canvas, in context, visual, 0f, charmY, LayoutMath.Clamp(font.Size * 0.34f, 10f, 17f), 0.82f, isActive: false);
                     }
                 }
             }
@@ -1854,7 +1854,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
 
         if (activeDotPt is { } dot)
         {
-            _aesthetics.DrawFollowingDot(context.Canvas, packet, dot.X, dot.Y, Math.Clamp(fontSize * 0.11f, 2.8f, 5.8f));
+            _aesthetics.DrawFollowingDot(context.Canvas, packet, dot.X, dot.Y, LayoutMath.Clamp(fontSize * 0.11f, 2.8f, 5.8f));
         }
     }
 
@@ -2225,8 +2225,8 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
         if (packet.SurfaceMode == StageRenderSurfaceMode.DesktopOverlay)
         {
             var (anchorX, anchorY) = StyleLayoutHelper.ComputeAnchorPoint(packet, 0.50f, 0.50f);
-            var colW = Math.Clamp(w * 0.44f, 180f, 640f);
-            var leftX = Math.Clamp(anchorX - (colW * 0.25f), w * 0.36f, w - colW - 24f);
+            var colW = LayoutMath.Clamp(w * 0.44f, 180f, 640f);
+            var leftX = LayoutMath.Clamp(anchorX - (colW * 0.25f), w * 0.36f, w - colW - 24f);
             return (leftX, colW, anchorY);
         }
 
@@ -2243,7 +2243,7 @@ public sealed class VinylGrooveStyleRenderer : IKineticStyleRenderer, IStageComp
             return baseScaled;
         }
 
-        var viewportCap = Math.Clamp(packet.ViewportHeightDip * 0.078f, 20f, 44f);
+        var viewportCap = LayoutMath.Clamp(packet.ViewportHeightDip * 0.078f, 20f, 44f);
         return Math.Min(baseScaled, viewportCap);
     }
 

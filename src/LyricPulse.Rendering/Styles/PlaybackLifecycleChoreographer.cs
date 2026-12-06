@@ -83,7 +83,7 @@ public sealed class PlaybackLifecycleChoreographer : IDisposable
 
     public LifecycleFrameState Advance(in FrameRenderPacket packet)
     {
-        var dt = Math.Clamp(float.IsFinite(packet.DeltaSeconds) ? packet.DeltaSeconds : 0f, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(float.IsFinite(packet.DeltaSeconds) ? packet.DeltaSeconds : 0f, 0f, SpringState.MaxDeltaSeconds);
         var snapshot = packet.PlaybackSnapshot;
         if (snapshot is null)
         {
@@ -225,9 +225,9 @@ public sealed class PlaybackLifecycleChoreographer : IDisposable
                           (showInstrumentalDots && !packet.ReducedMotion);
 
         return new LifecycleFrameState(
-            ContentOpacity: Math.Clamp(_contentOpacity, 0f, 1f),
+            ContentOpacity: LayoutMath.Clamp(_contentOpacity, 0f, 1f),
             ShowInstrumentalIndicator: _instrumentalOpacity > 0.004f,
-            InstrumentalOpacity: Math.Clamp(_instrumentalOpacity, 0f, 1f),
+            InstrumentalOpacity: LayoutMath.Clamp(_instrumentalOpacity, 0f, 1f),
             InstrumentalPulsePhase: pulsePhase,
             OffsetToastText: toastText,
             OffsetToastOpacity: toastOpacity,
@@ -295,7 +295,7 @@ public sealed class PlaybackLifecycleChoreographer : IDisposable
         var packet = context.Packet;
         var canvas = context.Canvas;
         var (anchorX, anchorY) = StyleLayoutHelper.ComputeAnchorPoint(packet);
-        var noteSize = Math.Clamp(packet.BaseFontSizeDip * 1.5f, 34f, 92f);
+        var noteSize = LayoutMath.Clamp(packet.BaseFontSizeDip * 1.5f, 34f, 92f);
         var baseOpacity = lifecycle.InstrumentalOpacity * packet.GlobalOpacity;
         if (baseOpacity <= 0.004f)
         {
@@ -335,7 +335,7 @@ public sealed class PlaybackLifecycleChoreographer : IDisposable
         var breathe = reduced
             ? 1f
             : 1f + (0.05f * MathF.Max(0f, MathF.Sin(phase))) + (packet.EffectiveAudioMetrics.BeatPulse * 0.12f);
-        DrawNote(canvas, MusicNoteGlyphs.BeamedPair, anchorX, anchorY + bob, noteSize * breathe, sway, noteColor.WithAlpha((byte)Math.Clamp(MathF.Round(255f * baseOpacity), 0f, 255f)));
+        DrawNote(canvas, MusicNoteGlyphs.BeamedPair, anchorX, anchorY + bob, noteSize * breathe, sway, noteColor.WithAlpha((byte)LayoutMath.Clamp(MathF.Round(255f * baseOpacity), 0f, 255f)));
 
         if (reduced)
         {
@@ -356,7 +356,7 @@ public sealed class PlaybackLifecycleChoreographer : IDisposable
                 continue;
             }
 
-            DrawNote(canvas, MusicNoteGlyphs.Eighth, x, y, noteSize * (0.50f + (0.10f * q)), side * (10f + (22f * q)), noteColor.WithAlpha((byte)Math.Clamp(MathF.Round(255f * alpha), 0f, 255f)));
+            DrawNote(canvas, MusicNoteGlyphs.Eighth, x, y, noteSize * (0.50f + (0.10f * q)), side * (10f + (22f * q)), noteColor.WithAlpha((byte)LayoutMath.Clamp(MathF.Round(255f * alpha), 0f, 255f)));
         }
     }
 
@@ -404,8 +404,8 @@ public sealed class PlaybackLifecycleChoreographer : IDisposable
             preferredY = Math.Max(28f + (pillH * 0.5f), anchorY - (packet.BaseFontSizeDip * 2.25f));
         }
 
-        var left = Math.Clamp(anchorX - (pillW * 0.5f), 16f, Math.Max(16f, packet.ViewportWidthDip - pillW - 16f));
-        var top = Math.Clamp(preferredY - (pillH * 0.5f), 16f, Math.Max(16f, packet.ViewportHeightDip - pillH - 16f));
+        var left = LayoutMath.Clamp(anchorX - (pillW * 0.5f), 16f, Math.Max(16f, packet.ViewportWidthDip - pillW - 16f));
+        var top = LayoutMath.Clamp(preferredY - (pillH * 0.5f), 16f, Math.Max(16f, packet.ViewportHeightDip - pillH - 16f));
         var rect = new SKRect(left, top, left + pillW, top + pillH);
         var alpha = lifecycle.OffsetToastOpacity;
 
@@ -417,7 +417,7 @@ public sealed class PlaybackLifecycleChoreographer : IDisposable
         _toastAccentBarPaint.Color = packet.Palette.AccentColor1.ToSkColorWithAlpha(alpha);
         canvas.DrawRoundRect(barRect, 2f, 2f, _toastAccentBarPaint);
 
-        _toastBorderPaint.Color = new SKColor(0xFF, 0xFF, 0xFF, (byte)Math.Clamp(MathF.Round(46f * alpha), 0f, 255f));
+        _toastBorderPaint.Color = new SKColor(0xFF, 0xFF, 0xFF, (byte)LayoutMath.Clamp(MathF.Round(46f * alpha), 0f, 255f));
         canvas.DrawRoundRect(rect, 10f, 10f, _toastBorderPaint);
 
         var baselineY = rect.MidY + (toastFont.Size * 0.34f);
@@ -481,7 +481,7 @@ public sealed class PlaybackLifecycleChoreographer : IDisposable
         }
 
         var fadeOut = 1.0f - Ease.Exit((float)((elapsedSec - OffsetToastHoldSeconds) / OffsetToastFadeOutSeconds));
-        return (text, Math.Clamp(fadeOut, 0f, 1f), true);
+        return (text, LayoutMath.Clamp(fadeOut, 0f, 1f), true);
     }
 
     private static float MoveToward(float current, float target, float maxDelta)

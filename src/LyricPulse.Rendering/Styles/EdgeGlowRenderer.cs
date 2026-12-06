@@ -84,14 +84,14 @@ public sealed class EdgeGlowRenderer : IDisposable
             return;
         }
 
-        var intensity = Math.Clamp(settings.EdgeGlowIntensity, 0f, AppSettings.MaxGlowIntensity);
+        var intensity = LayoutMath.Clamp(settings.EdgeGlowIntensity, 0f, AppSettings.MaxGlowIntensity);
         if (intensity <= 0.01f)
         {
             return;
         }
 
-        var thicknessMult = Math.Clamp(settings.EdgeGlowThickness, AppSettings.MinEdgeGlowThickness, AppSettings.MaxEdgeGlowThickness);
-        var spillMult = Math.Clamp(settings.EdgeGlowSpill, AppSettings.MinEdgeGlowSpill, AppSettings.MaxEdgeGlowSpill);
+        var thicknessMult = LayoutMath.Clamp(settings.EdgeGlowThickness, AppSettings.MinEdgeGlowThickness, AppSettings.MaxEdgeGlowThickness);
+        var spillMult = LayoutMath.Clamp(settings.EdgeGlowSpill, AppSettings.MinEdgeGlowSpill, AppSettings.MaxEdgeGlowSpill);
         var animMode = packet.ReducedMotion ? EdgeGlowAnimationMode.Still : settings.EdgeGlowAnimation;
 
         var dt = UpdateReactiveAudioState(packet, settings, animMode);
@@ -112,12 +112,12 @@ public sealed class EdgeGlowRenderer : IDisposable
         float beatImpact;
         if (animMode == EdgeGlowAnimationMode.MusicSync && isPlaying)
         {
-            beatImpact = Math.Clamp((_beatEnvelope * 0.82f) + (_dropSurge * 0.65f), 0f, 1.55f);
-            autoIntensity = Math.Clamp(
+            beatImpact = LayoutMath.Clamp((_beatEnvelope * 0.82f) + (_dropSurge * 0.65f), 0f, 1.55f);
+            autoIntensity = LayoutMath.Clamp(
                 0.56f + (_smoothedBass * 0.48f) + (_smoothedMid * 0.16f) + (_beatEnvelope * 0.66f) + (_dropSurge * 0.44f),
                 0.44f,
                 1.95f);
-            autoReach = Math.Clamp(
+            autoReach = LayoutMath.Clamp(
                 0.80f + (_smoothedBass * 0.36f) + (_beatEnvelope * 0.42f) + (_dropSurge * 0.32f),
                 0.76f,
                 1.62f);
@@ -140,10 +140,10 @@ public sealed class EdgeGlowRenderer : IDisposable
         var minSide = MathF.Min(w, h);
         var isDesktop = packet.SurfaceMode == StageRenderSurfaceMode.DesktopOverlay;
         var cornerRadius = isDesktop
-            ? Math.Clamp(minSide * 0.016f, 10f, 22f)
+            ? LayoutMath.Clamp(minSide * 0.016f, 10f, 22f)
             : packet.IsCompactCard
-                ? Math.Clamp(minSide * 0.045f, 10f, 18f)
-                : Math.Clamp(minSide * 0.028f, 14f, 32f);
+                ? LayoutMath.Clamp(minSide * 0.045f, 10f, 18f)
+                : LayoutMath.Clamp(minSide * 0.028f, 14f, 32f);
 
         var canvas = context.Canvas;
         var save = packet.BottomFadeToBlack ? canvas.SaveLayer() : canvas.Save();
@@ -182,7 +182,7 @@ public sealed class EdgeGlowRenderer : IDisposable
                 case EdgeGlowMode.BeatPulse:
                     var pulseWave = animMode == EdgeGlowAnimationMode.Still
                         ? 0.62f
-                        : Math.Clamp(0.28f + (_smoothedBass * 0.68f) + (_beatEnvelope * 0.96f) + (_dropSurge * 0.58f), 0.24f, 1.95f);
+                        : LayoutMath.Clamp(0.28f + (_smoothedBass * 0.68f) + (_beatEnvelope * 0.96f) + (_dropSurge * 0.58f), 0.24f, 1.95f);
                     DrawVolumetricPlasmaEdge(
                         canvas, w, h, cornerRadius, primaryColor, secondaryColor, tertiaryColor,
                         settings.EdgeGlowTwoColorGradient,
@@ -191,8 +191,8 @@ public sealed class EdgeGlowRenderer : IDisposable
                         velvetStrength: intensity * 0.76f * pulseWave * scale,
                         orbStrength: intensity * 0.58f * pulseWave * scale,
                         thicknessMult, spillMult,
-                        autoIntensity: Math.Clamp(0.75f + (pulseWave * 0.55f), 0.55f, 1.95f),
-                        autoReach: Math.Clamp(0.78f + (pulseWave * 0.48f), 0.75f, 1.65f),
+                        autoIntensity: LayoutMath.Clamp(0.75f + (pulseWave * 0.55f), 0.55f, 1.95f),
+                        autoReach: LayoutMath.Clamp(0.78f + (pulseWave * 0.48f), 0.75f, 1.65f),
                         beatImpact,
                         isRevolvingRush: false,
                         drawCornerBlooms: true,
@@ -230,7 +230,7 @@ public sealed class EdgeGlowRenderer : IDisposable
 
             if (packet.BottomFadeToBlack)
             {
-                var fadeStartY = Math.Max(0f, h - Math.Clamp(h * 0.15f, 30f, 68f));
+                var fadeStartY = Math.Max(0f, h - LayoutMath.Clamp(h * 0.15f, 30f, 68f));
                 using var fadeShader = SKShader.CreateLinearGradient(
                     new SKPoint(0f, fadeStartY),
                     new SKPoint(0f, h - 2f),
@@ -284,8 +284,8 @@ public sealed class EdgeGlowRenderer : IDisposable
     {
         var nowSec = packet.RenderTimeSeconds;
         var dt = _lastRenderTimeSec >= 0.0
-            ? Math.Clamp((float)(nowSec - _lastRenderTimeSec), 0f, 0.05f)
-            : Math.Clamp(packet.DeltaSeconds, 0f, 0.05f);
+            ? LayoutMath.Clamp((float)(nowSec - _lastRenderTimeSec), 0f, 0.05f)
+            : LayoutMath.Clamp(packet.DeltaSeconds, 0f, 0.05f);
         _lastRenderTimeSec = nowSec;
 
         if (animMode != EdgeGlowAnimationMode.MusicSync || settings.ReducedMotion)
@@ -301,12 +301,12 @@ public sealed class EdgeGlowRenderer : IDisposable
 
         var audio = packet.EffectiveAudioMetrics;
         var isPlaying = packet.PlaybackSnapshot?.IsPlaying ?? true;
-        var bassRaw = isPlaying ? Math.Clamp(audio.BassEnergy, 0f, 1.5f) : 0.14f;
-        var midRaw = isPlaying ? Math.Clamp(audio.MidEnergy, 0f, 1.5f) : 0.10f;
-        var trebleRaw = isPlaying ? Math.Clamp(audio.TrebleEnergy, 0f, 1.5f) : 0.08f;
-        var beatRaw = isPlaying ? Math.Clamp(audio.BeatPulse, 0f, 1.5f) : 0.04f;
-        var dropRaw = isPlaying ? Math.Clamp(audio.DropTrigger, 0f, 1.5f) : 0f;
-        var climaxRaw = isPlaying ? Math.Clamp(audio.ClimaxIntensity + (audio.IsClimaxActive ? 0.35f : 0f), 0f, 1.4f) : 0f;
+        var bassRaw = isPlaying ? LayoutMath.Clamp(audio.BassEnergy, 0f, 1.5f) : 0.14f;
+        var midRaw = isPlaying ? LayoutMath.Clamp(audio.MidEnergy, 0f, 1.5f) : 0.10f;
+        var trebleRaw = isPlaying ? LayoutMath.Clamp(audio.TrebleEnergy, 0f, 1.5f) : 0.08f;
+        var beatRaw = isPlaying ? LayoutMath.Clamp(audio.BeatPulse, 0f, 1.5f) : 0.04f;
+        var dropRaw = isPlaying ? LayoutMath.Clamp(audio.DropTrigger, 0f, 1.5f) : 0f;
+        var climaxRaw = isPlaying ? LayoutMath.Clamp(audio.ClimaxIntensity + (audio.IsClimaxActive ? 0.35f : 0f), 0f, 1.4f) : 0f;
         var instantEnergy = (bassRaw * 0.50f) + (midRaw * 0.30f) + (trebleRaw * 0.20f);
 
         if (!_hasAudioSample)
@@ -317,9 +317,9 @@ public sealed class EdgeGlowRenderer : IDisposable
             _smoothedBass = bassRaw;
             _smoothedMid = midRaw;
             _smoothedTreble = trebleRaw;
-            _beatEnvelope = Math.Clamp(beatRaw, 0f, 1.4f);
-            _rollingEnergy = Math.Clamp(instantEnergy * 0.85f, 0.08f, 0.90f);
-            _dropSurge = Math.Clamp(MathF.Max(dropRaw, climaxRaw * 0.72f), 0f, 1.35f);
+            _beatEnvelope = LayoutMath.Clamp(beatRaw, 0f, 1.4f);
+            _rollingEnergy = LayoutMath.Clamp(instantEnergy * 0.85f, 0.08f, 0.90f);
+            _dropSurge = LayoutMath.Clamp(MathF.Max(dropRaw, climaxRaw * 0.72f), 0f, 1.35f);
             return dt;
         }
 
@@ -329,7 +329,7 @@ public sealed class EdgeGlowRenderer : IDisposable
         _prevRawBass = bassRaw;
         _prevRawMid = midRaw;
 
-        var kickTarget = Math.Clamp(MathF.Max(beatRaw, (bassFlux * 3.1f) + (midFlux * 1.45f)), 0f, 1.45f);
+        var kickTarget = LayoutMath.Clamp(MathF.Max(beatRaw, (bassFlux * 3.1f) + (midFlux * 1.45f)), 0f, 1.45f);
 
         // Asymmetric envelopes: snappy instant attack on beat hits, smooth musical decay
         var bassCoeff = bassRaw > _smoothedBass ? (1f - MathF.Exp(-dt * 24f)) : (1f - MathF.Exp(-dt * 5.2f));
@@ -344,8 +344,8 @@ public sealed class EdgeGlowRenderer : IDisposable
 
         // Adaptive rolling energy floor (~2.2s window) automatically senses verse -> chorus/drop surges
         _rollingEnergy += (instantEnergy - _rollingEnergy) * (1f - MathF.Exp(-dt * 0.45f));
-        var energyContrast = Math.Clamp((instantEnergy - _rollingEnergy) * 2.6f, 0f, 1.0f);
-        var surgeTarget = Math.Clamp(MathF.Max(dropRaw, (climaxRaw * 0.78f) + (energyContrast * 0.72f)), 0f, 1.35f);
+        var energyContrast = LayoutMath.Clamp((instantEnergy - _rollingEnergy) * 2.6f, 0f, 1.0f);
+        var surgeTarget = LayoutMath.Clamp(MathF.Max(dropRaw, (climaxRaw * 0.78f) + (energyContrast * 0.72f)), 0f, 1.35f);
         var surgeCoeff = surgeTarget > _dropSurge ? (1f - MathF.Exp(-dt * 26f)) : (1f - MathF.Exp(-dt * 2.8f));
         _dropSurge += (surgeTarget - _dropSurge) * surgeCoeff;
 
@@ -359,7 +359,7 @@ public sealed class EdgeGlowRenderer : IDisposable
             return;
         }
 
-        var speedSetting = Math.Clamp(settings.EdgeGlowSpeed, AppSettings.MinEdgeGlowSpeed, AppSettings.MaxEdgeGlowSpeed);
+        var speedSetting = LayoutMath.Clamp(settings.EdgeGlowSpeed, AppSettings.MinEdgeGlowSpeed, AppSettings.MaxEdgeGlowSpeed);
         var primaryReactivity = animMode == EdgeGlowAnimationMode.MusicSync
             ? 0.58f + (_smoothedBass * 1.10f) + (_beatEnvelope * 1.38f) + (_dropSurge * 0.78f)
             : 0.62f;
@@ -430,19 +430,19 @@ public sealed class EdgeGlowRenderer : IDisposable
     private static RgbColor BoostGlowVividness(RgbColor color, float beatImpact)
     {
         var lch = OklabColorMath.OklabToOklch(OklabColorMath.SrgbToOklab(color));
-        var punch = Math.Clamp(beatImpact, 0f, 1.4f);
+        var punch = LayoutMath.Clamp(beatImpact, 0f, 1.4f);
         if (lch.C < 0.025)
         {
             var lift = 36f + (punch * 20f);
             return new RgbColor(
-                (byte)Math.Clamp((int)MathF.Round(color.R * 0.85f + lift), 0, 255),
-                (byte)Math.Clamp((int)MathF.Round(color.G * 0.85f + lift), 0, 255),
-                (byte)Math.Clamp((int)MathF.Round(color.B * 0.85f + lift + 4f), 0, 255));
+                (byte)LayoutMath.Clamp((int)MathF.Round(color.R * 0.85f + lift), 0, 255),
+                (byte)LayoutMath.Clamp((int)MathF.Round(color.G * 0.85f + lift), 0, 255),
+                (byte)LayoutMath.Clamp((int)MathF.Round(color.B * 0.85f + lift + 4f), 0, 255));
         }
 
         // Preserve exact palette hue angle while surging chroma cleanly on beats (avoid milky white washout)
-        var targetL = Math.Clamp((lch.L < 0.56 ? 0.64 : Math.Min(lch.L, 0.72)) + (punch * 0.045), 0.58, 0.78);
-        var targetC = Math.Clamp(lch.C * (1.28 + (punch * 0.20)), 0.17, 0.33);
+        var targetL = LayoutMath.Clamp((lch.L < 0.56 ? 0.64 : Math.Min(lch.L, 0.72)) + (punch * 0.045), 0.58, 0.78);
+        var targetC = LayoutMath.Clamp(lch.C * (1.28 + (punch * 0.20)), 0.17, 0.33);
         return OklabColorMath.OklchToSrgbGamutMapped(new OklchColor(targetL, targetC, lch.H));
     }
 
@@ -477,7 +477,7 @@ public sealed class EdgeGlowRenderer : IDisposable
         var rotCounter = SKMatrix.CreateRotationDegrees(counterAngleDeg, cx, cy);
 
         var midBlend = StyleLayoutHelper.BlendSrgb(primaryColor, secondaryColor, twoColorGradient ? 0.48f : 0.14f);
-        var shimmerLift = Math.Clamp(0.06f + (beatImpact * 0.07f) + (_smoothedTreble * 0.05f), 0.05f, 0.18f);
+        var shimmerLift = LayoutMath.Clamp(0.06f + (beatImpact * 0.07f) + (_smoothedTreble * 0.05f), 0.05f, 0.18f);
         var radiantPrimary = StyleLayoutHelper.BlendSrgb(primaryColor, new RgbColor(255, 255, 255), shimmerLift);
         var radiantSecondary = StyleLayoutHelper.BlendSrgb(secondaryColor, new RgbColor(255, 255, 255), shimmerLift * 0.90f);
 
@@ -486,12 +486,12 @@ public sealed class EdgeGlowRenderer : IDisposable
         var maxDipBlurSigma = 64f / Math.Max(renderScaling, 1f);
 
         // Pass 1: Wide Off-Bezel Atmospheric Aurora Spill (pushed outside the viewport so ONLY smooth inward falloff enters)
-        var spillAlpha = Math.Clamp(0.54f * spillStrength * autoIntensity, 0f, 0.90f);
-        var spillStrokeWidth = Math.Clamp(minSide * 0.086f * spillMult * thicknessReach * autoReach, 16f, minSide * 0.23f);
+        var spillAlpha = LayoutMath.Clamp(0.54f * spillStrength * autoIntensity, 0f, 0.90f);
+        var spillStrokeWidth = LayoutMath.Clamp(minSide * 0.086f * spillMult * thicknessReach * autoReach, MathF.Min(16f, minSide * 0.23f), minSide * 0.23f);
         if (spillAlpha > 0.01f)
         {
             var spillOutset = spillStrokeWidth * 0.34f;
-            var spillSigma = Math.Min(Math.Clamp(spillStrokeWidth * 0.56f, 9f, minSide * 0.112f), maxDipBlurSigma);
+            var spillSigma = Math.Min(LayoutMath.Clamp(spillStrokeWidth * 0.56f, MathF.Min(9f, minSide * 0.112f), minSide * 0.112f), maxDipBlurSigma);
 
             _spillPath.Reset();
             _spillPath.AddRoundRect(
@@ -519,12 +519,12 @@ public sealed class EdgeGlowRenderer : IDisposable
         }
 
         // Pass 2: Counter-Orbiting Harmonic Plasma Stream (opposing phase creates living liquid interference swells)
-        var counterAlpha = Math.Clamp(0.42f * counterStrength * autoIntensity, 0f, 0.78f);
+        var counterAlpha = LayoutMath.Clamp(0.42f * counterStrength * autoIntensity, 0f, 0.78f);
         if (counterAlpha > 0.01f)
         {
-            var counterWidth = Math.Clamp(spillStrokeWidth * 0.68f, 12f, minSide * 0.165f);
+            var counterWidth = LayoutMath.Clamp(spillStrokeWidth * 0.68f, MathF.Min(12f, minSide * 0.165f), minSide * 0.165f);
             var counterOutset = counterWidth * 0.40f;
-            var counterSigma = Math.Min(Math.Clamp(counterWidth * 0.60f, 7.5f, minSide * 0.088f), maxDipBlurSigma);
+            var counterSigma = Math.Min(LayoutMath.Clamp(counterWidth * 0.60f, MathF.Min(7.5f, minSide * 0.088f), minSide * 0.088f), maxDipBlurSigma);
 
             _counterPath.Reset();
             _counterPath.AddRoundRect(
@@ -552,15 +552,15 @@ public sealed class EdgeGlowRenderer : IDisposable
         }
 
         // Pass 3: Strip-Free Velvet Rim Radiance (replaces hard neon strip — pushed behind bezel with soft Gaussian feather)
-        var velvetAlpha = Math.Clamp(0.78f * velvetStrength * Math.Clamp(autoIntensity, 0.64f, 1.55f), 0f, 0.96f);
+        var velvetAlpha = LayoutMath.Clamp(0.78f * velvetStrength * LayoutMath.Clamp(autoIntensity, 0.64f, 1.55f), 0f, 0.96f);
         if (velvetAlpha > 0.01f)
         {
-            var velvetWidth = Math.Clamp(
+            var velvetWidth = LayoutMath.Clamp(
                 MathF.Max(11f, minSide * 0.028f) * thicknessReach * (0.88f + (beatImpact * 0.24f)),
                 8f,
                 minSide * 0.084f);
             var velvetOutset = velvetWidth * 0.40f;
-            var velvetSigma = Math.Min(Math.Clamp(velvetWidth * 0.66f, 6.0f, minSide * 0.048f), maxDipBlurSigma);
+            var velvetSigma = Math.Min(LayoutMath.Clamp(velvetWidth * 0.66f, MathF.Min(6.0f, minSide * 0.048f), minSide * 0.048f), maxDipBlurSigma);
 
             _velvetPath.Reset();
             _velvetPath.AddRoundRect(
@@ -588,11 +588,11 @@ public sealed class EdgeGlowRenderer : IDisposable
         }
 
         // Pass 4: Travelling Off-Bezel Plasma Orbs & Beat-Surge Corner Light Pools (zero hard edge, pure volumetric depth)
-        var orbAlpha = Math.Clamp(0.38f * orbStrength * Math.Clamp(autoIntensity, 0.65f, 1.65f), 0f, 0.72f);
+        var orbAlpha = LayoutMath.Clamp(0.38f * orbStrength * LayoutMath.Clamp(autoIntensity, 0.65f, 1.65f), 0f, 0.72f);
         if (orbAlpha > 0.015f)
         {
-            var orbRadius = Math.Clamp(
-                minSide * (0.145f + (0.055f * spillMult)) * thicknessReach * Math.Clamp(autoReach, 0.80f, 1.48f),
+            var orbRadius = LayoutMath.Clamp(
+                minSide * (0.145f + (0.055f * spillMult)) * thicknessReach * LayoutMath.Clamp(autoReach, 0.80f, 1.48f),
                 26f,
                 minSide * 0.34f);
 
@@ -606,15 +606,15 @@ public sealed class EdgeGlowRenderer : IDisposable
                 if (beatImpact > 0.22f)
                 {
                     var harmonicAngle = (float)(_counterPhase * Math.PI * 2.0);
-                    var harmonicAlpha = Math.Clamp(orbAlpha * 0.56f * MathF.Min(1.2f, beatImpact), 0f, 0.52f);
+                    var harmonicAlpha = LayoutMath.Clamp(orbAlpha * 0.56f * MathF.Min(1.2f, beatImpact), 0f, 0.52f);
                     DrawPerimeterPlasmaOrb(canvas, w, h, harmonicAngle, orbRadius * 0.86f, tertiaryColor, secondaryColor, harmonicAlpha);
                 }
             }
 
             if (drawCornerBlooms)
             {
-                var cornerAlpha = Math.Clamp(orbAlpha * (isRevolvingRush ? 0.36f : 0.62f) * (0.55f + (beatImpact * 0.55f)), 0f, 0.54f);
-                var cornerRad = Math.Clamp(orbRadius * 0.88f, 24f, minSide * 0.30f);
+                var cornerAlpha = LayoutMath.Clamp(orbAlpha * (isRevolvingRush ? 0.36f : 0.62f) * (0.55f + (beatImpact * 0.55f)), 0f, 0.54f);
+                var cornerRad = LayoutMath.Clamp(orbRadius * 0.88f, MathF.Min(24f, minSide * 0.30f), minSide * 0.30f);
                 if (cornerAlpha > 0.015f)
                 {
                     var cornerOffset = cornerRad * 0.26f;
@@ -743,7 +743,7 @@ public sealed class EdgeGlowRenderer : IDisposable
         float minAmbientFraction)
     {
         var dim = alpha * minAmbientFraction;
-        var mid = alpha * Math.Clamp(minAmbientFraction + 0.34f, 0f, 0.90f);
+        var mid = alpha * LayoutMath.Clamp(minAmbientFraction + 0.34f, 0f, 0.90f);
         var bright = Math.Min(1f, alpha * 0.92f);
         var hotspot = Math.Min(1f, alpha * 1.00f);
 

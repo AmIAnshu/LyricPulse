@@ -52,7 +52,7 @@ public static class LegibilityStyleSpec
         }
 
         var alpha = GetScrimAlpha(intensity, highContrastScrim: false);
-        var alphaByte = (byte)Math.Clamp(MathF.Round(alpha * 255f), 0f, 255f);
+        var alphaByte = (byte)LayoutMath.Clamp(MathF.Round(alpha * 255f), 0f, 255f);
         return new SKColor(albumScrimTint.R, albumScrimTint.G, albumScrimTint.B, alphaByte);
     }
 
@@ -76,7 +76,7 @@ public static class LegibilityStyleSpec
         }
 
         var safeFont = float.IsFinite(fontSizeDip) && fontSizeDip > 0f ? fontSizeDip : 48f;
-        return Math.Clamp(safeFont * metrics.StrokeHaloRatio, MinHaloStrokeWidthDip, MaxHaloStrokeWidthDip);
+        return LayoutMath.Clamp(safeFont * metrics.StrokeHaloRatio, MinHaloStrokeWidthDip, MaxHaloStrokeWidthDip);
     }
 
     public static bool ShouldInvertHaloForDarkFill(RgbColor fillColor) =>
@@ -90,8 +90,8 @@ public static class LegibilityStyleSpec
 
     public static SKColor ScaleAlpha(SKColor color, float factor)
     {
-        var clamped = Math.Clamp(float.IsFinite(factor) ? factor : 1f, 0f, 1f);
-        var alpha = (byte)Math.Clamp(MathF.Round(color.Alpha * clamped), 0f, 255f);
+        var clamped = LayoutMath.Clamp(float.IsFinite(factor) ? factor : 1f, 0f, 1f);
+        var alpha = (byte)LayoutMath.Clamp(MathF.Round(color.Alpha * clamped), 0f, 255f);
         return color.WithAlpha(alpha);
     }
 }

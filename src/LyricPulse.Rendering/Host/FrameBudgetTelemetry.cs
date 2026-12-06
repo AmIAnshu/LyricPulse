@@ -113,7 +113,7 @@ public sealed class FrameBudgetTelemetry
         }
 
         scratch.Sort();
-        var p95Index = Math.Clamp((int)Math.Ceiling(count * 0.95) - 1, 0, count - 1);
+        var p95Index = LayoutMath.Clamp((int)Math.Ceiling(count * 0.95) - 1, 0, count - 1);
         var p95 = scratch[p95Index];
 
         return new FrameTelemetrySnapshot(

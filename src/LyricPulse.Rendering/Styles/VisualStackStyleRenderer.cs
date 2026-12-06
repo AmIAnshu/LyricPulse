@@ -76,14 +76,14 @@ public sealed class VisualStackStyleRenderer : IKineticStyleRenderer
         var activeRow = _advanceRows[activeRowIdx];
         var rowKey = (slice.ActiveLineIndex, activeRow.StartWordIndex);
 
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
         var fontSize = ResolveFontSize(packet);
         var rowPitch = fontSize * RowPitchRatio;
 
         if (!slice.CurrentLine.Words.IsEmpty && slice.ActiveWordIndex >= 0 && slice.ActiveWordIndex < slice.CurrentLine.Words.Length)
         {
             var activeWord = slice.CurrentLine.Words[slice.ActiveWordIndex];
-            _lastWordDurationSec = Math.Clamp((float)(activeWord.EndTime - activeWord.StartTime).TotalSeconds, 0.08f, 2.5f);
+            _lastWordDurationSec = LayoutMath.Clamp((float)(activeWord.EndTime - activeWord.StartTime).TotalSeconds, 0.08f, 2.5f);
         }
 
         if (rowKey != _lastActiveRowKey)
@@ -187,8 +187,8 @@ public sealed class VisualStackStyleRenderer : IKineticStyleRenderer
         var (_, blurPadYPx) = blurDeadZone ? (0, 0) : MotionBlurMath.ComputeDirectionalPaddingPx(clampedVel);
         var blurPadYDip = blurPadYPx / Math.Max(dpi, 0.5f);
 
-        var layerWidthDip = Math.Clamp(packet.ViewportWidthDip * (packet.IsCompactCard ? 0.94f : 0.80f), packet.IsCompactCard ? 140f : 320f, packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas ? 1600f : 1100f);
-        var layerHeightDip = Math.Clamp((rowPitch * 5.0f) + (blurPadYDip * 2f), packet.IsCompactCard ? 110f : 240f, packet.ViewportHeightDip);
+        var layerWidthDip = LayoutMath.Clamp(packet.ViewportWidthDip * (packet.IsCompactCard ? 0.94f : 0.80f), packet.IsCompactCard ? 140f : 320f, packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas ? 1600f : 1100f);
+        var layerHeightDip = LayoutMath.Clamp((rowPitch * 5.0f) + (blurPadYDip * 2f), packet.IsCompactCard ? 110f : 240f, packet.ViewportHeightDip);
 
         var destRect = StyleLayoutHelper.ClampLayerRectToViewport(
             anchorX,
@@ -232,8 +232,8 @@ public sealed class VisualStackStyleRenderer : IKineticStyleRenderer
             var effectiveDpi = MathF.Max(
                 0.25f,
                 MathF.Min(dpi, OffscreenSurfacePool.MaxSurfaceDimensionPx / MathF.Max(MathF.Max(destRect.Width, destRect.Height), 1f)));
-            var physW = Math.Clamp((int)MathF.Ceiling(destRect.Width * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
-            var physH = Math.Clamp((int)MathF.Ceiling(destRect.Height * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+            var physW = LayoutMath.Clamp((int)MathF.Ceiling(destRect.Width * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
+            var physH = LayoutMath.Clamp((int)MathF.Ceiling(destRect.Height * effectiveDpi), 64, OffscreenSurfacePool.MaxSurfaceDimensionPx);
 
             var scratchSurface = context.SurfacePool.RentSurface(OffscreenSurfaceSlot.Scratch, context.GrContext, physW, physH);
             scratchSurface.Canvas.Clear(SKColors.Transparent);
@@ -277,7 +277,7 @@ public sealed class VisualStackStyleRenderer : IKineticStyleRenderer
             packet,
             destRect.MidX,
             destRect.MidY + (fontSize * 0.65f),
-            Math.Clamp(fontSize * 0.09f, 3.0f, 7.5f));
+            LayoutMath.Clamp(fontSize * 0.09f, 3.0f, 7.5f));
 
         StyleLayoutHelper.DrawSecondarySubline(
             in context,

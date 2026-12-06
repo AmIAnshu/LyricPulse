@@ -63,19 +63,19 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
             return false;
         }
 
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
         var audio = packet.EffectiveAudioMetrics;
-        _smoothedBass = (_smoothedBass * 0.72f) + (Math.Clamp(audio.BassEnergy, 0f, 1.5f) * 0.28f);
-        _smoothedBeat = (_smoothedBeat * 0.65f) + (Math.Clamp(audio.BeatPulse, 0f, 1.5f) * 0.35f);
+        _smoothedBass = (_smoothedBass * 0.72f) + (LayoutMath.Clamp(audio.BassEnergy, 0f, 1.5f) * 0.28f);
+        _smoothedBeat = (_smoothedBeat * 0.65f) + (LayoutMath.Clamp(audio.BeatPulse, 0f, 1.5f) * 0.35f);
 
         var words = slice.CurrentLine.Words;
         var wordCount = words.IsEmpty ? 1 : words.Length;
-        var activeIdx = Math.Clamp(slice.ActiveWordIndex, 0, wordCount - 1);
+        var activeIdx = LayoutMath.Clamp(slice.ActiveWordIndex, 0, wordCount - 1);
 
         if (!words.IsEmpty)
         {
             var word = words[activeIdx];
-            _lastWordDurationSec = Math.Clamp((float)(word.EndTime - word.StartTime).TotalSeconds, 0.08f, 2.5f);
+            _lastWordDurationSec = LayoutMath.Clamp((float)(word.EndTime - word.StartTime).TotalSeconds, 0.08f, 2.5f);
         }
 
         var activeRestScale = packet.IsCompactCard ? 1.06f : 1.15f;
@@ -135,7 +135,7 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
         }
 
         var (anchorX, anchorY) = StyleLayoutHelper.ComputeAnchorPoint(packet, 0.50f, 0.52f);
-        var spanW = Math.Clamp(packet.ViewportWidthDip * (packet.IsCompactCard ? 0.84f : 0.78f), 140f, packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas ? 1520f : 1180f);
+        var spanW = LayoutMath.Clamp(packet.ViewportWidthDip * (packet.IsCompactCard ? 0.84f : 0.78f), 140f, packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas ? 1520f : 1180f);
         var tFrac = wordCount <= 1 ? 0.5f : (activeIdx / (float)(wordCount - 1));
         var approxDotX = anchorX - (spanW * 0.5f) + (tFrac * spanW) + _cameraPanX.Value;
         var approxDotY = anchorY;
@@ -167,8 +167,8 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
 
         var (anchorX, anchorY) = StyleLayoutHelper.ComputeAnchorPoint(packet, 0.50f, 0.52f);
         var isFullStage = packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas && !packet.IsCompactCard;
-        var spanW = Math.Clamp(packet.ViewportWidthDip * (packet.IsCompactCard ? 0.84f : 0.78f), 140f, packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas ? 1520f : 1180f);
-        var waveAmp = packet.IsCompactCard ? 11f : Math.Clamp(fontSize * 0.54f, 15f, 34f);
+        var spanW = LayoutMath.Clamp(packet.ViewportWidthDip * (packet.IsCompactCard ? 0.84f : 0.78f), 140f, packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas ? 1520f : 1180f);
+        var waveAmp = packet.IsCompactCard ? 11f : LayoutMath.Clamp(fontSize * 0.54f, 15f, 34f);
 
         BuildBranchNodes(slice.CurrentLine, anchorX, anchorY, spanW, waveAmp, font, context.Fonts, packet.ReducedMotion, (float)packet.RenderTimeSeconds, _smoothedBass, _nodes);
         if (_nodes.Count == 0)
@@ -176,7 +176,7 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
             return;
         }
 
-        var activeIdx = Math.Clamp(slice.ActiveWordIndex, 0, _nodes.Count - 1);
+        var activeIdx = LayoutMath.Clamp(slice.ActiveWordIndex, 0, _nodes.Count - 1);
         var panX = packet.ReducedMotion ? 0f : _cameraPanX.Value;
 
         var scrimHalfW = spanW * (isFullStage ? 0.54f : 0.42f);
@@ -221,7 +221,7 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
             context.Canvas.DrawPath(_splinePath, _guidePathPaint);
 
             // 3. 3-Pass blur-free glowing active energy vine traced smoothly to active progress tip
-            var segProgress = packet.ReducedMotion ? 1.0f : (float)Math.Clamp(slice.WordProgress, 0.0, 1.0);
+            var segProgress = packet.ReducedMotion ? 1.0f : (float)LayoutMath.Clamp(slice.WordProgress, 0.0, 1.0);
             var cometPos = BuildSmoothCubicPath(_nodes, activeIdx, segProgress, _activePath);
 
             _progressPaint.StrokeWidth = (packet.IsCompactCard ? 7.5f : 12.0f) + (_smoothedBeat * 5.0f);
@@ -285,9 +285,9 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
                 if (isActive && node.Visual is { } matchedVisual)
                 {
                     var badgeOffsetY = node.IsUpperBranch ? -font.Size * 1.48f : font.Size * 1.62f;
-                    var badgeSize = Math.Clamp(font.Size * (packet.IsCompactCard ? 0.58f : 0.72f), 18f, 38f);
-                    var badgeX = Math.Clamp(node.TipX, 34f, packet.ViewportWidthDip - 34f);
-                    var badgeY = Math.Clamp(node.TipY + badgeOffsetY, 34f, packet.ViewportHeightDip - 34f);
+                    var badgeSize = LayoutMath.Clamp(font.Size * (packet.IsCompactCard ? 0.58f : 0.72f), 18f, 38f);
+                    var badgeX = LayoutMath.Clamp(node.TipX, 34f, Math.Max(34f, packet.ViewportWidthDip - 34f));
+                    var badgeY = LayoutMath.Clamp(node.TipY + badgeOffsetY, 34f, Math.Max(34f, packet.ViewportHeightDip - 34f));
                     _aesthetics.DrawReactiveVisual(context.Canvas, in context, matchedVisual, badgeX, badgeY, badgeSize, labelOpacity, isActive: true);
                 }
 
@@ -315,7 +315,7 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
                 }
             }
 
-            _aesthetics.DrawFollowingDot(context.Canvas, packet, _nodes[activeIdx].X, _nodes[activeIdx].Y, Math.Clamp(fontSize * 0.14f, 3.0f, 6.8f));
+            _aesthetics.DrawFollowingDot(context.Canvas, packet, _nodes[activeIdx].X, _nodes[activeIdx].Y, LayoutMath.Clamp(fontSize * 0.14f, 3.0f, 6.8f));
         }
         finally
         {
@@ -541,7 +541,7 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
             var phase = (p * 1.37f) + (time * (0.38f + (p * 0.05f)));
             var px = centerX + (MathF.Sin(phase * 0.73f) * halfSpan * 0.88f);
             var py = centerY + (MathF.Cos(phase * 1.15f) * waveAmp * 1.75f);
-            var alpha = Math.Clamp(0.14f + (0.18f * (0.5f + (0.5f * MathF.Sin(phase * 2.1f)))) + trebleLift, 0.08f, 0.55f);
+            var alpha = LayoutMath.Clamp(0.14f + (0.18f * (0.5f + (0.5f * MathF.Sin(phase * 2.1f)))) + trebleLift, 0.08f, 0.55f);
             var color = (p % 2 == 0) ? packet.Palette.AccentColor1 : packet.Palette.AccentColor2;
 
             _nodeFillPaint.Color = color.ToSkColorWithAlpha(alpha * 0.35f);
@@ -586,7 +586,7 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
         for (var i = 0; i < count; i++)
         {
             var text = words[i].Text;
-            weights[i] = Math.Clamp(text.Length, 2, 12) + 3f;
+            weights[i] = LayoutMath.Clamp(text.Length, 2, 12) + 3f;
             totalWeight += weights[i];
         }
 
@@ -602,7 +602,7 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
             var centerWeight = cursorWeight + (weights[i] * 0.5f);
             cursorWeight += weights[i];
 
-            var t = Math.Clamp(centerWeight / Math.Max(totalWeight, 1f), 0.04f, 0.96f);
+            var t = LayoutMath.Clamp(centerWeight / Math.Max(totalWeight, 1f), 0.04f, 0.96f);
             var x = left + (t * effectiveSpan);
             var harmonicOffset = reducedMotion ? 0f : MathF.Sin((timeSec * 1.4f) + (i * 0.85f)) * (2.5f + (smoothedBass * 4.5f));
             var spineY = baseY + (MathF.Sin((t * MathF.Tau) + (line.Index * 0.9f)) * waveAmp * 0.45f) + (harmonicOffset * 0.35f);
@@ -652,7 +652,7 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
         }
 
         path.MoveTo(nodes[0].X, nodes[0].Y);
-        var maxIdx = Math.Clamp(upToIndex, 0, nodes.Count - 1);
+        var maxIdx = LayoutMath.Clamp(upToIndex, 0, nodes.Count - 1);
         var lastPoint = new SKPoint(nodes[0].X, nodes[0].Y);
 
         for (var i = 0; i < maxIdx; i++)
@@ -673,7 +673,7 @@ public sealed class NodeLineStyleRenderer : IKineticStyleRenderer
             var p2 = new SKPoint((a.X + b.X) * 0.5f, b.Y);
             var p3 = new SKPoint(b.X, b.Y);
 
-            var t = Math.Clamp(segProgress, 0f, 1f);
+            var t = LayoutMath.Clamp(segProgress, 0f, 1f);
             var q0 = Lerp(p0, p1, t);
             var q1 = Lerp(p1, p2, t);
             var q2 = Lerp(p2, p3, t);

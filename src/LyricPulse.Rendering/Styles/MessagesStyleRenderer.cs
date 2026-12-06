@@ -68,7 +68,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             return false;
         }
 
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
         if (slice.ActiveLineIndex != _lastLineIndex)
         {
             var wasInitialized = _lastLineIndex >= 0;
@@ -120,7 +120,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         var isCompact = packet.IsCompactCard;
         var isFloatingDesktop = packet.SurfaceMode == StageRenderSurfaceMode.DesktopOverlay;
         var heroMult = packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas
-            ? Math.Clamp(packet.SafeHeroScale * 0.78f, 1.0f, 1.75f)
+            ? LayoutMath.Clamp(packet.SafeHeroScale * 0.78f, 1.0f, 1.75f)
             : 1.0f;
 
         var compactMaxW = Math.Max(120f, Math.Min(packet.ViewportWidthDip - 12f, 280f));
@@ -129,11 +129,11 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         var stageMaxH = Math.Max(150f, Math.Min(packet.ViewportHeightDip - 32f, 640f));
 
         var threadW = isCompact
-            ? Math.Clamp(packet.ViewportWidthDip * 0.86f, Math.Min(150f, compactMaxW), compactMaxW)
-            : Math.Clamp(packet.ViewportWidthDip * 0.28f * heroMult, Math.Min(340f, stageMaxW), stageMaxW);
+            ? LayoutMath.Clamp(packet.ViewportWidthDip * 0.86f, Math.Min(150f, compactMaxW), compactMaxW)
+            : LayoutMath.Clamp(packet.ViewportWidthDip * 0.28f * heroMult, Math.Min(340f, stageMaxW), stageMaxW);
         var threadH = isCompact
-            ? Math.Clamp(packet.ViewportHeightDip * 0.86f, Math.Min(110f, compactMaxH), compactMaxH)
-            : Math.Clamp(packet.ViewportHeightDip * 0.48f * heroMult, Math.Min(300f, stageMaxH), stageMaxH);
+            ? LayoutMath.Clamp(packet.ViewportHeightDip * 0.86f, Math.Min(110f, compactMaxH), compactMaxH)
+            : LayoutMath.Clamp(packet.ViewportHeightDip * 0.48f * heroMult, Math.Min(300f, stageMaxH), stageMaxH);
 
         var (anchorX, anchorY) = isFloatingDesktop
             ? (packet.ViewportWidthDip - (threadW * 0.5f) - Math.Max(24f, packet.ViewportWidthDip * 0.04f),
@@ -166,8 +166,8 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         }
 
         var headerH = isFloatingDesktop ? 42f : 0f;
-        var bodyFontSize = isCompact ? 11.5f : Math.Clamp(16f * heroMult, 14f, 25f);
-        var metaFontSize = isCompact ? 8.5f : Math.Clamp(11.5f * heroMult, 10f, 15f);
+        var bodyFontSize = isCompact ? 11.5f : LayoutMath.Clamp(16f * heroMult, 14f, 25f);
+        var metaFontSize = isCompact ? 8.5f : LayoutMath.Clamp(11.5f * heroMult, 10f, 15f);
         var bodyFont = context.Fonts.GetOrCreateFont(LyricFontId.SystemUi, bodyFontSize, enforceMinOverlayFloor: false);
         var metaFont = context.Fonts.GetOrCreateFont(LyricFontId.SystemUi, metaFontSize, enforceMinOverlayFloor: false);
 
@@ -378,7 +378,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             widest = Math.Max(widest, Math.Min(maxTextW, TextShaperService.MeasureWidth(subText, metaFont, context.Fonts)));
         }
 
-        var bubbleW = Math.Clamp(widest + (bPadX * 2f), isCompact ? 42f : 64f, maxBubbleW);
+        var bubbleW = LayoutMath.Clamp(widest + (bPadX * 2f), isCompact ? 42f : 64f, maxBubbleW);
         var bubbleH = (_wrappedLinesScratch.Count * lineH) + (bPadY * 2f) + (hasSub ? (metaFont.Size * 1.3f) : 0f);
 
         var left = outgoing ? (cardRect.Right - padX - bubbleW) : (cardRect.Left + padX);
@@ -387,7 +387,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         if (replacesTyping && scale < 1f)
         {
             var typingScale = Math.Min(1f, (isCompact ? 18f : 28f) / bubbleH);
-            var entrance = Math.Clamp((scale - ReplyStartScale) / (1f - ReplyStartScale), 0f, 1f);
+            var entrance = LayoutMath.Clamp((scale - ReplyStartScale) / (1f - ReplyStartScale), 0f, 1f);
             scale = typingScale + (1f - typingScale) * entrance;
         }
 
@@ -420,7 +420,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
                     OutgoingGradientStops,
                     SKShaderTileMode.Clamp);
                 _bubbleFillPaint.Shader = grad;
-                _bubbleFillPaint.Color = SKColors.White.WithAlpha((byte)Math.Clamp(MathF.Round(255f * opacity), 0f, 255f));
+                _bubbleFillPaint.Color = SKColors.White.WithAlpha((byte)LayoutMath.Clamp(MathF.Round(255f * opacity), 0f, 255f));
                 try
                 {
                     context.Canvas.DrawRoundRect(_bubbleRoundRect, _bubbleFillPaint);
@@ -432,16 +432,16 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
             }
             else
             {
-                _bubbleFillPaint.Color = IncomingBgColor.WithAlpha((byte)Math.Clamp(MathF.Round(IncomingBgColor.Alpha * opacity), 0f, 255f));
+                _bubbleFillPaint.Color = IncomingBgColor.WithAlpha((byte)LayoutMath.Clamp(MathF.Round(IncomingBgColor.Alpha * opacity), 0f, 255f));
                 context.Canvas.DrawRoundRect(_bubbleRoundRect, _bubbleFillPaint);
 
-                _bubbleBorderPaint.Color = IncomingBorderColor.WithAlpha((byte)Math.Clamp(MathF.Round(IncomingBorderColor.Alpha * opacity), 0f, 255f));
+                _bubbleBorderPaint.Color = IncomingBorderColor.WithAlpha((byte)LayoutMath.Clamp(MathF.Round(IncomingBorderColor.Alpha * opacity), 0f, 255f));
                 context.Canvas.DrawRoundRect(_bubbleRoundRect, _bubbleBorderPaint);
             }
 
             var textY = rect.Top + bPadY + (bodyFont.Size * 0.92f);
             var textAlpha = isNewest
-                ? (0.76f + (0.24f * (float)Math.Clamp(slice.LineProgress, 0.0, 1.0))) * opacity
+                ? (0.76f + (0.24f * (float)LayoutMath.Clamp(slice.LineProgress, 0.0, 1.0))) * opacity
                 : opacity;
             var textRgb = outgoing
                 ? new RgbColor(255, 255, 255)
@@ -499,7 +499,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         _bubbleFillPaint.Color = (outgoing ? OutgoingBottomColor : IncomingBgColor).WithAlpha((byte)(230f * opacity));
         canvas.DrawRoundRect(rect, r, r, _bubbleFillPaint);
 
-        var dotR = Math.Clamp(rect.Height * 0.14f, 2.0f, 3.6f);
+        var dotR = LayoutMath.Clamp(rect.Height * 0.14f, 2.0f, 3.6f);
         var spacing = rect.Width * 0.24f;
         for (var i = 0; i < 3; i++)
         {

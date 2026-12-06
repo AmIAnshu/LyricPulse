@@ -16,7 +16,7 @@ public static class Ease
     public static float Highlight(float t) => EvaluateCubicBezier(t, 0.22f, 1.00f, 0.36f, 1.00f);
 
     /// <summary>Continuous playback-synced linear progress clamped to [0, 1].</summary>
-    public static float LinearProgress(float t) => float.IsFinite(t) ? Math.Clamp(t, 0f, 1f) : 0f;
+    public static float LinearProgress(float t) => float.IsFinite(t) ? LayoutMath.Clamp(t, 0f, 1f) : 0f;
 
     /// <summary>cubic-bezier(0.25, 0.10, 0.25, 1.00) — OKLab track-change palette morph.</summary>
     public static float ColorMorph(float t) => EvaluateCubicBezier(t, 0.25f, 0.10f, 0.25f, 1.00f);
@@ -43,10 +43,10 @@ public static class Ease
                 break;
             }
 
-            u = Math.Clamp(u - (x / dx), 0.0, 1.0);
+            u = LayoutMath.Clamp(u - (x / dx), 0.0, 1.0);
         }
 
-        return (float)Math.Clamp(EvaluateAxis(u, y1, y2), 0.0, 1.0);
+        return (float)LayoutMath.Clamp(EvaluateAxis(u, y1, y2), 0.0, 1.0);
     }
 
     private static double EvaluateAxis(double u, double p1, double p2)

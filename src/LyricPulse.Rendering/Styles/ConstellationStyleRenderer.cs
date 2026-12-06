@@ -97,15 +97,15 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
             return false;
         }
 
-        var dt = Math.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
+        var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, SpringState.MaxDeltaSeconds);
         var activeWordIdx = slice.CurrentLine.Words.IsEmpty
             ? 0
-            : Math.Clamp(slice.ActiveWordIndex, 0, slice.CurrentLine.Words.Length - 1);
+            : LayoutMath.Clamp(slice.ActiveWordIndex, 0, slice.CurrentLine.Words.Length - 1);
 
         if (!slice.CurrentLine.Words.IsEmpty)
         {
             var word = slice.CurrentLine.Words[activeWordIdx];
-            _lastWordDurationSec = Math.Clamp((float)(word.EndTime - word.StartTime).TotalSeconds, 0.08f, 2.5f);
+            _lastWordDurationSec = LayoutMath.Clamp((float)(word.EndTime - word.StartTime).TotalSeconds, 0.08f, 2.5f);
         }
 
         var key = (slice.ActiveLineIndex, activeWordIdx);
@@ -186,8 +186,8 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
         }
 
         var parallaxFactor = packet.IsCompactCard ? 0.04f : 0.095f;
-        var targetCamX = Math.Clamp((region.MidX - targetX) * parallaxFactor, -MaxCameraParallaxDip, MaxCameraParallaxDip);
-        var targetCamY = Math.Clamp((region.MidY - targetY) * parallaxFactor, -MaxCameraParallaxDip, MaxCameraParallaxDip);
+        var targetCamX = LayoutMath.Clamp((region.MidX - targetX) * parallaxFactor, -MaxCameraParallaxDip, MaxCameraParallaxDip);
+        var targetCamY = LayoutMath.Clamp((region.MidY - targetY) * parallaxFactor, -MaxCameraParallaxDip, MaxCameraParallaxDip);
         _camX = _camX.WithTarget(targetCamX).Step(SpringTokens.LineShift, dt);
         _camY = _camY.WithTarget(targetCamY).Step(SpringTokens.LineShift, dt);
 
@@ -243,7 +243,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
             _renderedTargets.Add(new SKPoint(_nodes[i].X, _nodes[i].Y));
         }
 
-        var activeIdx = Math.Clamp(slice.ActiveWordIndex, 0, _nodes.Count - 1);
+        var activeIdx = LayoutMath.Clamp(slice.ActiveWordIndex, 0, _nodes.Count - 1);
         var camX = packet.ReducedMotion ? 0f : _camX.Value;
         var camY = packet.ReducedMotion ? 0f : _camY.Value;
 
@@ -293,7 +293,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
             DrawTriangulationGuides(context.Canvas, packet);
 
             // Curved gossamer connecting threads + comet spark head & ember trail
-            var rawProgress = packet.ReducedMotion ? 1.0f : (float)Math.Clamp(slice.WordProgress / 0.52, 0.0, 1.0);
+            var rawProgress = packet.ReducedMotion ? 1.0f : (float)LayoutMath.Clamp(slice.WordProgress / 0.52, 0.0, 1.0);
             var traceProgress = packet.ReducedMotion ? 1.0f : Ease.Enter(rawProgress);
             var lineSeed = StyleLayoutHelper.DeterministicHash(slice.CurrentLine.Index, slice.CurrentLine.RawText);
             DrawConstellationThreads(context.Canvas, packet, lineSeed, activeIdx, traceProgress);
@@ -321,7 +321,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
                     packet,
                     activeNode.X,
                     activeNode.Y,
-                    Math.Clamp(fontSize * 0.13f, 2.8f, 6.0f));
+                    LayoutMath.Clamp(fontSize * 0.13f, 2.8f, 6.0f));
             }
         }
         finally
@@ -370,8 +370,8 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
         if (packet.SurfaceMode == StageRenderSurfaceMode.DesktopOverlay)
         {
             var (anchorX, anchorY) = StyleLayoutHelper.ComputeAnchorPoint(packet, 0.50f, 0.48f);
-            var rw = Math.Clamp(w * 0.78f, 140f, Math.Max(140f, w - 32f));
-            var rh = Math.Clamp(h * 0.56f, 96f, Math.Max(96f, h - 32f));
+            var rw = LayoutMath.Clamp(w * 0.78f, 140f, Math.Max(140f, w - 32f));
+            var rh = LayoutMath.Clamp(h * 0.56f, 96f, Math.Max(96f, h - 32f));
             return StyleLayoutHelper.ClampLayerRectToViewport(anchorX, anchorY, rw, rh, w, h);
         }
 
@@ -409,8 +409,8 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
         var flipX = ((seed >> 3) & 1u) != 0;
         var flipY = ((seed >> 4) & 1u) != 0;
 
-        var padX = Math.Clamp(region.Width * 0.07f, 14f, 52f);
-        var padY = Math.Clamp(region.Height * 0.10f, 12f, 44f);
+        var padX = LayoutMath.Clamp(region.Width * 0.07f, 14f, 52f);
+        var padY = LayoutMath.Clamp(region.Height * 0.10f, 12f, 44f);
         var usableW = Math.Max(48f, region.Width - (padX * 2f));
         var usableH = Math.Max(40f, region.Height - (padY * 2f));
         var minStarDist = Math.Max(font.Size * 2.35f * spreadScale, 44f);
@@ -428,8 +428,8 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
             var minY = region.Top + padY;
             var maxY = Math.Max(minY, region.Bottom - padY);
 
-            var x = Math.Clamp(region.MidX + (nx * usableW * spreadScale), minX, maxX);
-            var y = Math.Clamp(region.MidY + (ny * usableH * spreadScale), minY, maxY);
+            var x = LayoutMath.Clamp(region.MidX + (nx * usableW * spreadScale), minX, maxX);
+            var y = LayoutMath.Clamp(region.MidY + (ny * usableH * spreadScale), minY, maxY);
             destination.Add(new StarNode(text, x, y, measured, visual, LabelAbove: false));
         }
 
@@ -475,13 +475,13 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
 
                         destination[i] = a with
                         {
-                            X = Math.Clamp(a.X - shiftX, aMinX, aMaxX),
-                            Y = Math.Clamp(a.Y - shiftY, minY, maxY)
+                            X = LayoutMath.Clamp(a.X - shiftX, aMinX, aMaxX),
+                            Y = LayoutMath.Clamp(a.Y - shiftY, minY, maxY)
                         };
                         destination[j] = b with
                         {
-                            X = Math.Clamp(b.X + shiftX, bMinX, bMaxX),
-                            Y = Math.Clamp(b.Y + shiftY, minY, maxY)
+                            X = LayoutMath.Clamp(b.X + shiftX, bMinX, bMaxX),
+                            Y = LayoutMath.Clamp(b.Y + shiftY, minY, maxY)
                         };
                     }
                 }
@@ -619,10 +619,10 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
                 : 0.42f + (0.46f * (0.5f + (0.5f * MathF.Sin((time * twinkleSpeed) + twinklePhase)))) + (treble * 0.24f);
 
             var edgeFade = packet.BottomFadeToBlack && sy > h * 0.66f
-                ? Math.Clamp(1f - ((sy - (h * 0.66f)) / (h * 0.20f)), 0f, 1f)
+                ? LayoutMath.Clamp(1f - ((sy - (h * 0.66f)) / (h * 0.20f)), 0f, 1f)
                 : 1f;
 
-            var alpha = Math.Clamp((tier == 2 ? 0.72f : tier == 1 ? 0.48f : 0.30f) * twinkle * edgeFade, 0f, 0.94f);
+            var alpha = LayoutMath.Clamp((tier == 2 ? 0.72f : tier == 1 ? 0.48f : 0.30f) * twinkle * edgeFade, 0f, 0.94f);
             if (alpha <= 0.01f)
             {
                 continue;
@@ -685,7 +685,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
         var tailY = startY + (travelY * tailLag);
 
         var envelope = MathF.Sin(progress * MathF.PI);
-        var alpha = Math.Clamp(envelope * 0.88f, 0f, 1f);
+        var alpha = LayoutMath.Clamp(envelope * 0.88f, 0f, 1f);
         if (alpha <= 0.01f)
         {
             return;
@@ -723,7 +723,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
             return;
         }
 
-        var lineT = packet.ReducedMotion ? 1f : Math.Clamp(_lineElapsedSec / LineFadeDurationSec, 0f, 1f);
+        var lineT = packet.ReducedMotion ? 1f : LayoutMath.Clamp(_lineElapsedSec / LineFadeDurationSec, 0f, 1f);
         var fadeFactor = 1.0f - (0.44f * Ease.Enter(lineT));
         var drift = packet.ReducedMotion ? 0f : -12f * Ease.Enter(lineT);
 
@@ -828,7 +828,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
                     packet.Palette.AccentColor1,
                     packet.Palette.AccentColor2,
                     0.96f,
-                    2.0f * Math.Clamp(energy, 0.85f, 1.32f));
+                    2.0f * LayoutMath.Clamp(energy, 0.85f, 1.32f));
 
                 if (traceProgress is > 0.04f and < 0.98f)
                 {
@@ -869,7 +869,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
         float alpha,
         float strokeW)
     {
-        var clampedT = Math.Clamp(tMax, 0f, 1f);
+        var clampedT = LayoutMath.Clamp(tMax, 0f, 1f);
         if (clampedT <= 0.005f)
         {
             return;
@@ -914,7 +914,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
         int lineIndex,
         int wordIndex)
     {
-        var t = Math.Clamp(_ignitionElapsedSec / IgnitionDurationSec, 0f, 1f);
+        var t = LayoutMath.Clamp(_ignitionElapsedSec / IgnitionDurationSec, 0f, 1f);
         var eased = 1f - MathF.Pow(1f - t, 3f);
         var fade = (1f - t) * (1f - t);
         if (fade <= 0.01f)
@@ -926,7 +926,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
         var scale = packet.IsCompactCard ? 0.55f : 1.0f;
 
         // 1. Dual supernova shockwave rings
-        var ringR = (9f + (48f * eased * Math.Clamp(energy, 0.8f, 1.4f))) * scale;
+        var ringR = (9f + (48f * eased * LayoutMath.Clamp(energy, 0.8f, 1.4f))) * scale;
         _ringPaint.StrokeWidth = Math.Max(0.75f, (2.4f * (1f - t)) * scale);
         _ringPaint.Color = packet.Palette.AccentColor2.ToSkColorWithAlpha(fade * 0.64f);
         canvas.DrawCircle(star.X, star.Y, ringR, _ringPaint);
@@ -946,13 +946,13 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
         {
             var angleJitter = ((((sparkSeed >> ((i * 3) % 20)) & 0xFu) / 15f) - 0.5f) * 0.45f;
             var angle = ((i / (float)sparkCount) * MathF.Tau) + angleJitter;
-            var reach = (14f + (((sparkSeed >> ((i * 5) % 20)) & 0x1Fu) * 1.25f)) * scale * eased * Math.Clamp(energy, 0.85f, 1.35f);
+            var reach = (14f + (((sparkSeed >> ((i * 5) % 20)) & 0x1Fu) * 1.25f)) * scale * eased * LayoutMath.Clamp(energy, 0.85f, 1.35f);
             var sx = star.X + (MathF.Cos(angle) * reach);
             var sy = star.Y + (MathF.Sin(angle) * reach);
             var sparkSize = (2.8f - (1.4f * t)) * scale;
 
             var color = (i & 1) == 0 ? SKColors.White : packet.Palette.AccentColor1.ToSkColor();
-            _starPaint.Color = color.WithAlpha((byte)Math.Clamp(fade * 240f, 0f, 255f));
+            _starPaint.Color = color.WithAlpha((byte)LayoutMath.Clamp(fade * 240f, 0f, 255f));
             canvas.DrawCircle(sx, sy, Math.Max(0.7f, sparkSize), _starPaint);
         }
     }
@@ -1007,7 +1007,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
             // Layer B: Sleek horizontal anamorphic optical streak (StageCanvas only so DesktopOverlay edges remain clean)
             if (packet.SurfaceMode != StageRenderSurfaceMode.DesktopOverlay && !packet.IsCompactCard)
             {
-                var streakHalfW = Math.Clamp((starRadius * 3.4f) + (audio.BeatPulse * 24f), 28f, 95f);
+                var streakHalfW = LayoutMath.Clamp((starRadius * 3.4f) + (audio.BeatPulse * 24f), 28f, 95f);
                 var streakHalfH = 2.0f;
                 var streakRect = new SKRect(node.X - streakHalfW, node.Y - streakHalfH, node.X + streakHalfW, node.Y + streakHalfH);
                 _streakColors[0] = SKColors.Transparent;
@@ -1088,8 +1088,8 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
         var labelOffset = (font.Size * (node.LabelAbove ? -0.94f : 1.18f)) + (node.LabelAbove ? -liftY : liftY);
         var labelY = node.Y + labelOffset;
         var halfW = node.MeasuredWidth * 0.5f;
-        var clampedX = Math.Clamp(node.X, halfW + 14f - camX, Math.Max(halfW + 14f - camX, packet.ViewportWidthDip - halfW - 14f - camX));
-        var clampedY = Math.Clamp(labelY, font.Size + 10f - camY, Math.Max(font.Size + 10f - camY, packet.ViewportHeightDip - 14f - camY));
+        var clampedX = LayoutMath.Clamp(node.X, halfW + 14f - camX, Math.Max(halfW + 14f - camX, packet.ViewportWidthDip - halfW - 14f - camX));
+        var clampedY = LayoutMath.Clamp(labelY, font.Size + 10f - camY, Math.Max(font.Size + 10f - camY, packet.ViewportHeightDip - 14f - camY));
 
         var opacity = isActive
             ? (packet.ReducedMotion ? (0.90f + (0.10f * highlightEased)) : 1.0f)
@@ -1131,7 +1131,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
         // Semantic custom vector illustration companion beside active matched star-word
         if (isActive && node.Visual is { } vis && !packet.IsCompactCard)
         {
-            var iconSize = Math.Clamp(font.Size * 0.95f, 18f, 44f);
+            var iconSize = LayoutMath.Clamp(font.Size * 0.95f, 18f, 44f);
             var iconX = clampedX + (halfW * scale) + (iconSize * 0.65f);
             if (iconX + (iconSize * 0.5f) > packet.ViewportWidthDip - 12f - camX)
             {
@@ -1197,8 +1197,8 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
         var flipX = ((seed >> 3) & 1u) != 0;
         var flipY = ((seed >> 4) & 1u) != 0;
         var (nx, ny) = GenerateArchetypeNormalizedPoint(archetype, idx, count, seed, flipX, flipY);
-        var x = Math.Clamp(region.MidX + (nx * region.Width * 0.86f), region.Left + 20f, region.Right - 20f);
-        var y = Math.Clamp(region.MidY + (ny * region.Height * 0.82f), region.Top + 20f, region.Bottom - 20f);
+        var x = LayoutMath.Clamp(region.MidX + (nx * region.Width * 0.86f), region.Left + 20f, region.Right - 20f);
+        var y = LayoutMath.Clamp(region.MidY + (ny * region.Height * 0.82f), region.Top + 20f, region.Bottom - 20f);
         return (x, y);
     }
 
@@ -1290,7 +1290,7 @@ public sealed class ConstellationStyleRenderer : IKineticStyleRenderer
             ny = -ny;
         }
 
-        return (Math.Clamp(nx, -0.48f, 0.48f), Math.Clamp(ny, -0.46f, 0.46f));
+        return (LayoutMath.Clamp(nx, -0.48f, 0.48f), LayoutMath.Clamp(ny, -0.46f, 0.46f));
     }
 
     private static float WrapPositive(float value, float period)

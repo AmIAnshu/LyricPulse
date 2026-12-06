@@ -46,9 +46,9 @@ public sealed class OffscreenSurfacePool : IDisposable
 
     public static int ComputeBucketSizePx(int requiredPx)
     {
-        var clamped = Math.Clamp(requiredPx, 1, MaxSurfaceDimensionPx);
+        var clamped = LayoutMath.Clamp(requiredPx, 1, MaxSurfaceDimensionPx);
         var rounded = ((clamped + BucketStepPx - 1) / BucketStepPx) * BucketStepPx;
-        return Math.Clamp(rounded, MinSurfaceDimensionPx, MaxSurfaceDimensionPx);
+        return LayoutMath.Clamp(rounded, MinSurfaceDimensionPx, MaxSurfaceDimensionPx);
     }
 
     /// <summary>

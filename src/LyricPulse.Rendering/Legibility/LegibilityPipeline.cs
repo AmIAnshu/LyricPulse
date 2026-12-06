@@ -57,13 +57,13 @@ public sealed class LegibilityPipeline : IDisposable
         ArgumentNullException.ThrowIfNull(canvas);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var clamped = Math.Clamp(float.IsFinite(globalOpacity) ? globalOpacity : 1f, 0f, 1f);
+        var clamped = LayoutMath.Clamp(float.IsFinite(globalOpacity) ? globalOpacity : 1f, 0f, 1f);
         if (clamped >= 0.999f)
         {
             return canvas.Save();
         }
 
-        var alphaByte = (byte)Math.Clamp(MathF.Round(clamped * 255f), 0f, 255f);
+        var alphaByte = (byte)LayoutMath.Clamp(MathF.Round(clamped * 255f), 0f, 255f);
         _layerOpacityPaint.Color = SKColors.White.WithAlpha(alphaByte);
         return canvas.SaveLayer(_layerOpacityPaint);
     }
@@ -91,7 +91,7 @@ public sealed class LegibilityPipeline : IDisposable
         ArgumentNullException.ThrowIfNull(canvas);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var alpha = LegibilityStyleSpec.GetScrimAlpha(intensity, highContrastScrim) * Math.Clamp(opacity, 0f, 1f);
+        var alpha = LegibilityStyleSpec.GetScrimAlpha(intensity, highContrastScrim) * LayoutMath.Clamp(opacity, 0f, 1f);
         if (alpha <= 0.001f || clusterBounds.Width <= 0f || clusterBounds.Height <= 0f)
         {
             return;
@@ -102,7 +102,7 @@ public sealed class LegibilityPipeline : IDisposable
             var padX = Math.Max(fontSizeDip * 0.55f, 18f);
             var padY = Math.Max(fontSizeDip * 0.35f, 12f);
             var pillRect = SKRect.Inflate(clusterBounds, padX, padY);
-            var cornerRadius = Math.Clamp(fontSizeDip * 0.35f, 10f, 24f);
+            var cornerRadius = LayoutMath.Clamp(fontSizeDip * 0.35f, 10f, 24f);
 
             _scrimPaint.Shader = null;
             _scrimPaint.Color = LegibilityStyleSpec.ScaleAlpha(LegibilityStyleSpec.HighContrastScrimColor, opacity);
@@ -176,7 +176,7 @@ public sealed class LegibilityPipeline : IDisposable
         ArgumentNullException.ThrowIfNull(font);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var clampedOpacity = Math.Clamp(float.IsFinite(opacity) ? opacity : 1f, 0f, 1f);
+        var clampedOpacity = LayoutMath.Clamp(float.IsFinite(opacity) ? opacity : 1f, 0f, 1f);
         if (string.IsNullOrEmpty(text) || clampedOpacity <= 0.002f)
         {
             return;
@@ -249,7 +249,7 @@ public sealed class LegibilityPipeline : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var clamped = Math.Clamp(float.IsFinite(sigmaDip) ? sigmaDip : 8.0f, 0.5f, 32.0f);
+        var clamped = LayoutMath.Clamp(float.IsFinite(sigmaDip) ? sigmaDip : 8.0f, 0.5f, 32.0f);
         var key = (int)MathF.Round(clamped * 10f);
 
         if (_blurCache.TryGetValue(key, out var existing))
@@ -354,8 +354,8 @@ public sealed class LegibilityPipeline : IDisposable
 
     private ShadowFilterPair GetOrCreateShadowFilters(float fontSizeDip, float opacity)
     {
-        var fontSizeBucket = Math.Clamp((int)MathF.Round(fontSizeDip / 8f) * 8, 16, 160);
-        var opacityBucket = Math.Clamp((int)MathF.Round(opacity * 20f), 1, 20);
+        var fontSizeBucket = LayoutMath.Clamp((int)MathF.Round(fontSizeDip / 8f) * 8, 16, 160);
+        var opacityBucket = LayoutMath.Clamp((int)MathF.Round(opacity * 20f), 1, 20);
         var key = new ShadowBucketKey(fontSizeBucket, opacityBucket);
 
         if (_shadowCache.TryGetValue(key, out var existing))
@@ -369,7 +369,7 @@ public sealed class LegibilityPipeline : IDisposable
         }
 
         var bucketOpacity = opacityBucket / 20f;
-        var sizeScale = Math.Clamp(fontSizeBucket / 48f, 0.70f, 1.45f);
+        var sizeScale = LayoutMath.Clamp(fontSizeBucket / 48f, 0.70f, 1.45f);
 
         var contactColor = LegibilityStyleSpec.ScaleAlpha(LegibilityStyleSpec.ContactShadowBaseColor, bucketOpacity);
         var ambientColor = LegibilityStyleSpec.ScaleAlpha(LegibilityStyleSpec.AmbientShadowBaseColor, bucketOpacity);

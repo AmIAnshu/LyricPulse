@@ -26,9 +26,9 @@ public static class TextShaperService
             return 1.0f;
         }
 
-        var clampedRatio = Math.Clamp(maxLineWidthRatio, 0.25f, 0.95f);
+        var clampedRatio = LayoutMath.Clamp(maxLineWidthRatio, 0.25f, 0.95f);
         var maxAllowedWidth = viewportWidthDip * clampedRatio;
-        return Math.Clamp(maxAllowedWidth / Math.Max(measuredWidthDip, 1f), MinAutoFitScale, 1.0f);
+        return LayoutMath.Clamp(maxAllowedWidth / Math.Max(measuredWidthDip, 1f), MinAutoFitScale, 1.0f);
     }
 
     /// <summary>

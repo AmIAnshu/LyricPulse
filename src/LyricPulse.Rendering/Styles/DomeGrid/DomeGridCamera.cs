@@ -72,7 +72,7 @@ public sealed class DomeGridCamera
     public void SnapTo(SKPoint position, float zoom, float tiltDegrees)
     {
         _targetPosition = position;
-        _targetZoom = Math.Clamp(Sanitize(zoom, 1f), MinZoom, MaxZoom);
+        _targetZoom = LayoutMath.Clamp(Sanitize(zoom, 1f), MinZoom, MaxZoom);
         _targetTilt = Sanitize(tiltDegrees, 0f);
         Position = position;
         Velocity = SKPoint.Empty;
@@ -89,13 +89,13 @@ public sealed class DomeGridCamera
             _targetPosition = position;
         }
 
-        _targetZoom = Math.Clamp(Sanitize(zoom, _targetZoom), MinZoom, MaxZoom);
+        _targetZoom = LayoutMath.Clamp(Sanitize(zoom, _targetZoom), MinZoom, MaxZoom);
         _targetTilt = Sanitize(tiltDegrees, _targetTilt);
     }
 
     public void Step(float deltaSeconds)
     {
-        var remaining = Math.Clamp(float.IsFinite(deltaSeconds) ? deltaSeconds : 0f, 0f, MaxFrameSeconds);
+        var remaining = LayoutMath.Clamp(float.IsFinite(deltaSeconds) ? deltaSeconds : 0f, 0f, MaxFrameSeconds);
         while (remaining > 1e-6f)
         {
             var h = MathF.Min(SubstepSeconds, remaining);
@@ -107,7 +107,7 @@ public sealed class DomeGridCamera
             Position = new SKPoint(Position.X + (Velocity.X * h), Position.Y + (Velocity.Y * h));
 
             ZoomVelocity += SpringAccel(Zoom, ZoomVelocity, _targetZoom, ZoomOmega, ZoomZeta) * h;
-            Zoom = Math.Clamp(Zoom + (ZoomVelocity * h), MinZoom, MaxZoom);
+            Zoom = LayoutMath.Clamp(Zoom + (ZoomVelocity * h), MinZoom, MaxZoom);
 
             TiltVelocity += SpringAccel(TiltDegrees, TiltVelocity, _targetTilt, TiltOmega, TiltZeta) * h;
             TiltDegrees += TiltVelocity * h;

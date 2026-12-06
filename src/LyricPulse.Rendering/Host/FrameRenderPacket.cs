@@ -89,16 +89,16 @@ public sealed record FrameRenderPacket(
 
     public float SafeHeroScale =>
         float.IsFinite(HeroScaleMultiplier) && HeroScaleMultiplier > 0f
-            ? Math.Clamp(HeroScaleMultiplier, 0.25f, 3.0f)
+            ? LayoutMath.Clamp(HeroScaleMultiplier, 0.25f, 3.0f)
             : 1.0f;
 
     public float SafePartyEnergy =>
         float.IsFinite(PartyEnergyLevel)
-            ? Math.Clamp(PartyEnergyLevel, AppSettings.MinPartyEnergyLevel, AppSettings.MaxPartyEnergyLevel)
+            ? LayoutMath.Clamp(PartyEnergyLevel, AppSettings.MinPartyEnergyLevel, AppSettings.MaxPartyEnergyLevel)
             : AppSettings.DefaultPartyEnergyLevel;
 
     public float EffectiveHeroFontSizeDip =>
-        Math.Clamp(BaseFontSizeDip * SafeHeroScale, 10f, 220f);
+        LayoutMath.Clamp(BaseFontSizeDip * SafeHeroScale, 10f, 220f);
 
     public static FrameRenderPacket CreateDefault(
         float viewportWidthDip,

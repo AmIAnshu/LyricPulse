@@ -25,7 +25,7 @@ public readonly struct DomeLens
         _center = new SKPoint(w * 0.5f, h * 0.5f);
         var radius = 0.5f * MathF.Sqrt((w * w) + (h * h));
         _invRadiusSq = 1f / (radius * radius);
-        _k = Math.Clamp(float.IsFinite(strength) ? strength : DefaultStrength, 0f, 0.45f);
+        _k = LayoutMath.Clamp(float.IsFinite(strength) ? strength : DefaultStrength, 0f, 0.45f);
     }
 
     public SKPoint Center => _center;

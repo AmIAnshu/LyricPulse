@@ -222,7 +222,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
 
             if (compositeStageMode && resolvedStyle is IStageCompositeStyle compositeForeground)
             {
-                var opacitySave = context.Legibility.BeginGlobalOpacityLayer(canvas, Math.Clamp(packet.GlobalOpacity, 0f, 1f));
+                var opacitySave = context.Legibility.BeginGlobalOpacityLayer(canvas, LayoutMath.Clamp(packet.GlobalOpacity, 0f, 1f));
                 try
                 {
                     compositeForeground.RenderStageForeground(in context, in lifecycle);
@@ -234,7 +234,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             }
             else if (lifecycle.ShouldRenderLyrics)
             {
-                var effectiveOpacity = Math.Clamp(packet.GlobalOpacity * lifecycle.ContentOpacity, 0f, 1f);
+                var effectiveOpacity = LayoutMath.Clamp(packet.GlobalOpacity * lifecycle.ContentOpacity, 0f, 1f);
                 if (effectiveOpacity > 0.004f)
                 {
                     var opacitySave = context.Legibility.BeginGlobalOpacityLayer(canvas, effectiveOpacity);

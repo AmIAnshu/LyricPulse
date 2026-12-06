@@ -39,7 +39,7 @@ public readonly record struct SpringState(float Value, float Velocity, float Tar
             return SnapToTarget();
         }
 
-        var dt = (double)Math.Clamp(rawDeltaSeconds, 0f, MaxDeltaSeconds);
+        var dt = (double)LayoutMath.Clamp(rawDeltaSeconds, 0f, MaxDeltaSeconds);
         double k = parameters.SafeStiffness;
         double c = parameters.SafeDamping;
         double m = parameters.SafeMass;

@@ -275,7 +275,7 @@ public sealed class FontAssetRegistry : IDisposable
         var metrics = GetOpticalMetrics(id);
         var rawSize = float.IsFinite(sizeDip) ? sizeDip : 48f;
         var flooredSize = enforceMinOverlayFloor ? Math.Max(rawSize, metrics.MinOverlaySizeDip) : rawSize;
-        var clampedSize = Math.Clamp(flooredSize, 8f, 256f);
+        var clampedSize = LayoutMath.Clamp(flooredSize, 8f, 256f);
 
         var quantizedHalfDip = (int)MathF.Round(clampedSize * 2f);
         var key = new FontCacheKey(id, quantizedHalfDip);
@@ -312,7 +312,7 @@ public sealed class FontAssetRegistry : IDisposable
         ArgumentNullException.ThrowIfNull(fallbackTypeface);
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var clampedSize = Math.Clamp(float.IsFinite(sizeDip) ? sizeDip : 48f, 8f, 256f);
+        var clampedSize = LayoutMath.Clamp(float.IsFinite(sizeDip) ? sizeDip : 48f, 8f, 256f);
         var quantizedHalfDip = (int)MathF.Round(clampedSize * 2f);
         var key = new FallbackFontCacheKey(fallbackTypeface.Handle, quantizedHalfDip);
 
@@ -415,7 +415,7 @@ public sealed class FontAssetRegistry : IDisposable
             safeSize = Math.Max(safeSize, metrics.MinOverlaySizeDip);
         }
 
-        return CreateConfiguredFont(GetTypeface(id), Math.Clamp(safeSize, 6f, 256f));
+        return CreateConfiguredFont(GetTypeface(id), LayoutMath.Clamp(safeSize, 6f, 256f));
     }
 
     /// <summary>

@@ -388,7 +388,7 @@ public sealed class LyricCanvasControl : Control, IDisposable
     internal bool AdvanceAnimationFrame(TimeSpan frameTime, float widthDip, float heightDip, float scaling)
     {
         var dt = _hasLastFrameTime
-            ? Math.Clamp((float)(frameTime - _lastFrameTime).TotalSeconds, 0f, Motion.SpringState.MaxDeltaSeconds)
+            ? LayoutMath.Clamp((float)(frameTime - _lastFrameTime).TotalSeconds, 0f, Motion.SpringState.MaxDeltaSeconds)
             : 1f / 60f;
 
         _lastFrameTime = frameTime;
