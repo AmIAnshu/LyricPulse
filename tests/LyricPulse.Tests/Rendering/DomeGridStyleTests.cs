@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using AwesomeAssertions;
 using LyricPulse.App.Tray;
 using LyricPulse.Core.Audio;
@@ -6,6 +6,7 @@ using LyricPulse.Core.Color;
 using LyricPulse.Core.Lyrics;
 using LyricPulse.Core.Models;
 using LyricPulse.Core.Runtime;
+using LyricPulse.Rendering.Color;
 using LyricPulse.Rendering.Fonts;
 using LyricPulse.Rendering.Host;
 using LyricPulse.Rendering.Legibility;
@@ -298,6 +299,29 @@ public sealed class DomeGridStyleTests
         CountLitPixels(bmp).Should().BeGreaterThan(60);
     }
 
+    [Theory]
+    [InlineData(3.0)]   // long intro, camera already parked on the upcoming phrase
+    [InlineData(7.7)]   // inside the 450 ms pre-wake window just before the first line
+    [InlineData(7.95)]
+    public void Router_StageCanvas_DoesNotRevealUpcomingLineBeforeItIsSung(double seconds)
+    {
+        using var harness = new RenderHarness { Document = CreateIntroGapDocument(), Width = 960f, Height = 540f };
+        var settings = AppSettings.Default with { ActiveStyle = OverlayStyleId.DomeGrid, AudioVisualizerMode = AudioVisualizerMode.None };
+
+        using var early = harness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, seconds, frames: 60);
+        CountInkPixels(early).Should().Be(0, "no lyric word may appear before the singer reaches it");
+    }
+
+    [Fact]
+    public void Router_StageCanvas_RevealsFirstWordOnceSung()
+    {
+        using var harness = new RenderHarness { Document = CreateIntroGapDocument(), Width = 960f, Height = 540f };
+        var settings = AppSettings.Default with { ActiveStyle = OverlayStyleId.DomeGrid, AudioVisualizerMode = AudioVisualizerMode.None };
+
+        using var sung = harness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 8.6, frames: 60);
+        CountInkPixels(sung).Should().BeGreaterThan(200);
+    }
+
     [Fact]
     public void Router_StageCanvas_PaintsSpotlightCoreAndDarkVignette()
     {
@@ -408,6 +432,37 @@ public sealed class DomeGridStyleTests
 
     private static int Luma(SKColor c) => (c.Red * 3 + c.Green * 6 + c.Blue) / 10;
 
+    /// <summary>Plain LRC with an 8 s intro and an instrumental gap (synthesized word timings, like LRCLIB).</summary>
+    private static LyricsDocument CreateIntroGapDocument()
+    {
+        const string lrc = "[00:08.00]Yeah, ah\n[00:11.00]I keep on walking down this road tonight\n[00:14.00]Nothing gonna stop me now\n[00:26.00]Back again we ride\n";
+        var track = new TitleNormalizer().CreateIdentity("Gap Song", "Tester", "Album", TimeSpan.FromSeconds(40));
+        return new LyricsParser().ParseLrc(track, lrc, LyricsSourceKind.Demo, "Test", isFromCache: false);
+    }
+
+    /// <summary>Pixels painted in the reference maroon or teal word inks (grid lines and vignette use neither).</summary>
+    private static int CountInkPixels(SKBitmap bitmap)
+    {
+        var count = 0;
+        foreach (var ink in new[] { DomeGridPalette.Reference.Ink0.ToSkColorWithAlpha(1f), DomeGridPalette.Reference.Ink2.ToSkColorWithAlpha(1f) })
+        {
+            for (var y = 0; y < bitmap.Height; y += 2)
+            {
+                for (var x = 0; x < bitmap.Width; x += 2)
+                {
+                    var p = bitmap.GetPixel(x, y);
+                    var d = Math.Abs(p.Red - ink.Red) + Math.Abs(p.Green - ink.Green) + Math.Abs(p.Blue - ink.Blue);
+                    if (d < 24)
+                    {
+                        count++;
+                    }
+                }
+            }
+        }
+
+        return count;
+    }
+
     private static SKColor SampleBrightest(SKBitmap bmp)
     {
         var best = SKColors.Black;
@@ -433,7 +488,14 @@ public sealed class DomeGridStyleTests
         private readonly OffscreenSurfacePool _pool = new();
         private readonly LegibilityPipeline _legibility = new();
         private readonly LyricStyleRouter _router = new();
-        private readonly LyricsDocument _doc = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
+        private LyricsDocument _doc = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
+
+        /// <summary>Overrides the demo document (e.g. a plain LRC with an intro and an instrumental gap).</summary>
+        public LyricsDocument Document
+        {
+            get => _doc;
+            init => _doc = value;
+        }
 
         /// <summary>Runs the offscreen DirectionalMotionBlur13 + EllipticalBulge pipeline on the CPU backend.</summary>
         public bool UseShaderPipeline { get; init; }

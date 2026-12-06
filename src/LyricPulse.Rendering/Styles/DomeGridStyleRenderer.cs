@@ -394,8 +394,18 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
 
         var slice = ActiveLyricSliceView.From(StyleLayoutHelper.ResolveSlice(packet));
         var document = _layoutDocument;
-        var currentLine = slice.LineIndex >= 0 ? slice.LineIndex : _focusLineIndex;
-        if (currentLine < 0 || document is null)
+        if (document is null)
+        {
+            return;
+        }
+
+        // With no active line (intro, between lines, outro) only lines that were already sung may show:
+        // everything before the upcoming line. The camera may already be parked on the upcoming phrase,
+        // but its words stay hidden until their own timestamps pop them in.
+        var currentLine = slice.LineIndex >= 0
+            ? slice.LineIndex
+            : (slice.NextLineIndex >= 0 ? slice.NextLineIndex - 1 : document.Lines.Length - 1);
+        if (currentLine < 0)
         {
             return;
         }
@@ -409,7 +419,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             }
 
             var line = document.Lines[lineIndex];
-            var isPastLine = lineIndex < currentLine || (lineIndex == currentLine && slice.LineIndex < 0);
+            var isPastLine = lineIndex < currentLine || slice.LineIndex < 0;
             foreach (var word in phrase.Words)
             {
                 if (word.WordIndex >= line.Words.Length)
@@ -767,7 +777,8 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         LyricLine? Line,
         double WordProgress,
         double LineProgress,
-        bool IsInGap)
+        bool IsInGap,
+        int NextLineIndex)
     {
         public static ActiveLyricSliceView From(Core.Runtime.ActiveLyricSlice slice) => new(
             slice.CurrentLine is null ? -1 : slice.ActiveLineIndex,
@@ -775,6 +786,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             slice.CurrentLine,
             slice.WordProgress,
             slice.LineProgress,
-            slice.IsInInstrumentalGap);
+            slice.IsInInstrumentalGap,
+            slice.NextLine?.Index ?? -1);
     }
 }

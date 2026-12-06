@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using LyricPulse.Core.Models;
 using LyricPulse.Core.Runtime;
 using LyricPulse.Rendering.Color;
@@ -278,7 +278,7 @@ public sealed class PlaybackLifecycleChoreographer : IDisposable
         var atLimit = Math.Abs(seconds) >= TimingOffsetState.MaxOffset.TotalSeconds - 0.01;
         var absStr = Math.Abs(seconds).ToString("0.0", CultureInfo.InvariantCulture);
         var direction = seconds < 0 ? "Earlier" : "Later";
-        var limitTag = atLimit ? " · Limit" : string.Empty;
+        var limitTag = atLimit ? " Â· Limit" : string.Empty;
         return seconds < 0
             ? $"Offset: \u2212{absStr}s ({direction}{limitTag})"
             : $"Offset: +{absStr}s ({direction}{limitTag})";
@@ -292,27 +292,88 @@ public sealed class PlaybackLifecycleChoreographer : IDisposable
             return;
         }
 
-        var (anchorX, anchorY) = StyleLayoutHelper.ComputeAnchorPoint(context.Packet);
-        var radius = Math.Clamp(context.Packet.BaseFontSizeDip * 0.11f, 3.8f, 7.0f);
-        var spacing = radius * 3.5f;
-        var baseOpacity = lifecycle.InstrumentalOpacity * context.Packet.GlobalOpacity;
-
-        // Subtle dark obsidian pill halo guarantees >= 7:1 dot contrast over pure #FFFFFF web pages
-        var pillW = (spacing * 2f) + (radius * 4.4f);
-        var pillH = radius * 3.8f;
-        var haloRect = new SKRect(anchorX - (pillW * 0.5f), anchorY - (pillH * 0.5f), anchorX + (pillW * 0.5f), anchorY + (pillH * 0.5f));
-        _dotHaloPaint.Color = LegibilityStyleSpec.ScaleAlpha(DotHaloBase, baseOpacity);
-        context.Canvas.DrawRoundRect(haloRect, pillH * 0.5f, pillH * 0.5f, _dotHaloPaint);
-
-        for (var i = -1; i <= 1; i++)
+        var packet = context.Packet;
+        var canvas = context.Canvas;
+        var (anchorX, anchorY) = StyleLayoutHelper.ComputeAnchorPoint(packet);
+        var noteSize = Math.Clamp(packet.BaseFontSizeDip * 1.5f, 34f, 92f);
+        var baseOpacity = lifecycle.InstrumentalOpacity * packet.GlobalOpacity;
+        if (baseOpacity <= 0.004f)
         {
-            var wave = context.Packet.ReducedMotion
-                ? 0.80f
-                : 0.55f + (0.45f * (0.5f + (0.5f * MathF.Sin((lifecycle.InstrumentalPulsePhase * MathF.Tau) - ((i + 1) * 0.9f)))));
+            return;
+        }
 
-            var dotX = anchorX + (i * spacing);
-            _dotPaint.Color = context.Packet.Palette.AccentColor1.ToSkColorWithAlpha(baseOpacity * wave);
-            context.Canvas.DrawCircle(dotX, anchorY, radius, _dotPaint);
+        // Soft round obsidian halo (no hard pill edge) keeps >= 7:1 note contrast over pure #FFFFFF pages.
+        var haloRadius = noteSize * 1.05f;
+        using (var haloShader = SKShader.CreateRadialGradient(
+                   new SKPoint(anchorX, anchorY),
+                   haloRadius,
+                   [
+                       LegibilityStyleSpec.ScaleAlpha(DotHaloBase, baseOpacity * 0.85f),
+                       LegibilityStyleSpec.ScaleAlpha(DotHaloBase, baseOpacity * 0.55f),
+                       SKColors.Transparent
+                   ],
+                   [0f, 0.55f, 1f],
+                   SKShaderTileMode.Clamp))
+        {
+            _dotHaloPaint.Shader = haloShader;
+            canvas.DrawCircle(anchorX, anchorY, haloRadius, _dotHaloPaint);
+            _dotHaloPaint.Shader = null;
+        }
+
+        var accent = packet.Palette.AccentColor1.ToSkColorWithAlpha(1f);
+        var noteColor = new SKColor(
+            (byte)(accent.Red + ((255 - accent.Red) * 0.22f)),
+            (byte)(accent.Green + ((255 - accent.Green) * 0.22f)),
+            (byte)(accent.Blue + ((255 - accent.Blue) * 0.22f)));
+
+        var phase = lifecycle.InstrumentalPulsePhase * MathF.Tau;
+        var reduced = packet.ReducedMotion;
+
+        // Hero beamed note (â™«): floats, sways and breathes with the beat. Affine transforms only.
+        var bob = reduced ? 0f : -MathF.Sin(phase) * noteSize * 0.07f;
+        var sway = reduced ? 0f : MathF.Sin(phase + 0.6f) * 8f;
+        var breathe = reduced
+            ? 1f
+            : 1f + (0.05f * MathF.Max(0f, MathF.Sin(phase))) + (packet.EffectiveAudioMetrics.BeatPulse * 0.12f);
+        DrawNote(canvas, MusicNoteGlyphs.BeamedPair, anchorX, anchorY + bob, noteSize * breathe, sway, noteColor.WithAlpha((byte)Math.Clamp(MathF.Round(255f * baseOpacity), 0f, 255f)));
+
+        if (reduced)
+        {
+            return;
+        }
+
+        // Two small eighth notes (â™ª) drift up and out of the hero note on staggered cycles, fading as they rise.
+        for (var k = 0; k < 2; k++)
+        {
+            var q = (lifecycle.InstrumentalPulsePhase + (k * 0.5f)) % 1f;
+            var side = k == 0 ? 1f : -1f;
+            var fade = MathF.Sin(q * MathF.PI);
+            var x = anchorX + (side * noteSize * (0.42f + (0.38f * q)));
+            var y = anchorY - (noteSize * (0.30f + (0.85f * q)));
+            var alpha = baseOpacity * fade * 0.85f;
+            if (alpha <= 0.004f)
+            {
+                continue;
+            }
+
+            DrawNote(canvas, MusicNoteGlyphs.Eighth, x, y, noteSize * (0.50f + (0.10f * q)), side * (10f + (22f * q)), noteColor.WithAlpha((byte)Math.Clamp(MathF.Round(255f * alpha), 0f, 255f)));
+        }
+    }
+
+    private void DrawNote(SKCanvas canvas, SKPath unitGlyph, float x, float y, float size, float rotationDegrees, SKColor color)
+    {
+        var save = canvas.Save();
+        try
+        {
+            canvas.Translate(x, y);
+            canvas.RotateDegrees(rotationDegrees);
+            canvas.Scale(size, size);
+            _dotPaint.Color = color;
+            canvas.DrawPath(unitGlyph, _dotPaint);
+        }
+        finally
+        {
+            canvas.RestoreToCount(save);
         }
     }
 

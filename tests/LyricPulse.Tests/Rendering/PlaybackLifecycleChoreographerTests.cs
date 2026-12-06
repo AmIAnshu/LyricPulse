@@ -162,6 +162,69 @@ public sealed class PlaybackLifecycleChoreographerTests
         CountOpaquePixels(bmp).Should().BeGreaterThan(200);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InstrumentalIndicator_DrawsUprightMusicNote_NotAHorizontalDotRow(bool reducedMotion)
+    {
+        using var fonts = new FontAssetRegistry();
+        using var shaders = new ShaderLibrary();
+        using var pool = new OffscreenSurfacePool();
+        using var legibility = new LegibilityPipeline();
+        using var choreographer = new PlaybackLifecycleChoreographer();
+
+        var demoDoc = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
+        var snap = CreateSnapshot(demoDoc, TimeSpan.FromSeconds(1.5), MediaPlaybackState.Playing);
+        snap = snap with { Settings = AppSettings.Default with { ReducedMotion = reducedMotion } };
+        var packet = OverlayFrameAdapter.FromPlaybackSnapshot(snap, 640, 260, 1f, 1.5, 1f / 60f);
+
+        var lifecycle = new LifecycleFrameState(
+            ContentOpacity: 0f,
+            ShowInstrumentalIndicator: true,
+            InstrumentalOpacity: 1f,
+            InstrumentalPulsePhase: 0.10f,
+            OffsetToastText: null,
+            OffsetToastOpacity: 0f,
+            IsAnimating: true);
+
+        using var surface = SKSurface.Create(new SKImageInfo(640, 260, SKColorType.Bgra8888, SKAlphaType.Premul));
+        surface.Canvas.Clear(SKColors.Transparent);
+        var ctx = new StyleRenderContext(surface.Canvas, null, fonts, shaders, pool, legibility, packet, IsGpuBackend: false, ShadersEnabled: false);
+        choreographer.DrawInstrumentalIndicator(in ctx, in lifecycle);
+
+        using var bmp = SKBitmap.FromImage(surface.Snapshot());
+
+        // Bounding box of the bright note ink (the soft halo behind it is dark).
+        int minX = int.MaxValue, minY = int.MaxValue, maxX = -1, maxY = -1;
+        for (var y = 0; y < bmp.Height; y++)
+        {
+            for (var x = 0; x < bmp.Width; x++)
+            {
+                var p = bmp.GetPixel(x, y);
+                if (p.Alpha > 160 && Math.Max(p.Red, Math.Max(p.Green, p.Blue)) > 110)
+                {
+                    minX = Math.Min(minX, x);
+                    maxX = Math.Max(maxX, x);
+                    minY = Math.Min(minY, y);
+                    maxY = Math.Max(maxY, y);
+                }
+            }
+        }
+
+        maxX.Should().BeGreaterThan(0, "the note must paint visible accent pixels");
+        var height = maxY - minY + 1;
+        var width = maxX - minX + 1;
+        height.Should().BeGreaterThan(20, "an upright note glyph, not a thin row of dots");
+        if (reducedMotion)
+        {
+            // No drifting companion notes: the lone beamed note is roughly as tall as it is wide.
+            ((float)height / width).Should().BeGreaterThan(0.7f);
+        }
+
+        // Halo is round and soft: the corners of its bounding square stay transparent.
+        bmp.GetPixel(2, 2).Alpha.Should().Be(0);
+    }
+
     private static OverlayPlaybackSnapshot CreateSnapshot(
         LyricsDocument doc,
         TimeSpan position,
