@@ -497,6 +497,78 @@ public sealed class DomeGridStyleTests
         a.GetPixelSpan().SequenceEqual(b.GetPixelSpan()).Should().BeTrue("no wobble, twinkle or draw-on in Reduced Motion");
     }
 
+    // ---------------------------------------------------------------- blurred album art backdrop (both styles)
+
+    [Theory]
+    [InlineData(OverlayStyleId.DomeGrid)]
+    [InlineData(OverlayStyleId.DomeGridVisual)]
+    public void Stage_AlbumArt_TintsSpotlightWithCoverColours_WithoutShiftingItsLightness(OverlayStyleId style)
+    {
+        var settings = AppSettings.Default with { ActiveStyle = style, AudioVisualizerMode = AudioVisualizerMode.None };
+        using var plainHarness = new RenderHarness { Width = 640f, Height = 360f };
+        using var plain = plainHarness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 1.55);
+        using var artHarness = new RenderHarness { Width = 640f, Height = 360f, AlbumArt = CreateSplitCover() };
+        using var withArt = artHarness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 1.55);
+
+        // Red-left / blue-right cover: the left of the stage turns warmer than the right.
+        var (lr, _, lb) = AverageRgb(withArt, new SKRectI(60, 120, 200, 240));
+        var (rr, _, rb) = AverageRgb(withArt, new SKRectI(440, 120, 580, 240));
+        (lr - lb).Should().BeGreaterThan((rr - rb) + 25, "the cover's colours show through the spotlight");
+
+        // Soft-light keeps the lit text zone's lightness close to the reference, so ink contrast holds.
+        var plainLuma = AverageLuma(plain, new SKRectI(260, 130, 380, 230));
+        var artLuma = AverageLuma(withArt, new SKRectI(260, 130, 380, 230));
+        Math.Abs(artLuma - plainLuma).Should().BeLessThan(32);
+    }
+
+    [Fact]
+    public void DesktopOverlay_WithAlbumArt_StillKeepsCornersTransparent()
+    {
+        using var harness = new RenderHarness { AlbumArt = CreateSplitCover(), UseShaderPipeline = true };
+        var settings = AppSettings.Default with { ActiveStyle = OverlayStyleId.DomeGridVisual };
+        using var bmp = harness.RenderSequence(settings, StageRenderSurfaceMode.DesktopOverlay, 31.85);
+        bmp.GetPixel(0, 0).Alpha.Should().Be(0);
+        bmp.GetPixel(bmp.Width - 1, bmp.Height - 1).Alpha.Should().Be(0);
+    }
+
+    private static AlbumArtPayload CreateSplitCover()
+    {
+        var info = new SKImageInfo(256, 256, SKColorType.Bgra8888, SKAlphaType.Premul);
+        using var surface = SKSurface.Create(info);
+        using var paint = new SKPaint { Color = new SKColor(0xE1, 0x1D, 0x48) };
+        surface.Canvas.DrawRect(new SKRect(0, 0, 128, 256), paint);
+        paint.Color = new SKColor(0x1D, 0x4E, 0xD8);
+        surface.Canvas.DrawRect(new SKRect(128, 0, 256, 256), paint);
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return new AlbumArtPayload("split-cover-test", data.ToArray());
+    }
+
+    private static (float R, float G, float B) AverageRgb(SKBitmap bmp, SKRectI area)
+    {
+        double r = 0, g = 0, b = 0;
+        var n = 0;
+        for (var y = area.Top; y < area.Bottom; y += 2)
+        {
+            for (var x = area.Left; x < area.Right; x += 2)
+            {
+                var p = bmp.GetPixel(x, y);
+                r += p.Red;
+                g += p.Green;
+                b += p.Blue;
+                n++;
+            }
+        }
+
+        return ((float)(r / n), (float)(g / n), (float)(b / n));
+    }
+
+    private static float AverageLuma(SKBitmap bmp, SKRectI area)
+    {
+        var (r, g, b) = AverageRgb(bmp, area);
+        return (0.2126f * r) + (0.7152f * g) + (0.0722f * b);
+    }
+
     /// <summary>Plain LRC annotated by the embedded starter lexicon so "fire" / "moon" carry semantic visuals.</summary>
     private static LyricsDocument CreateVisualDocument()
     {
@@ -651,6 +723,9 @@ public sealed class DomeGridStyleTests
 
         public float Width { get; init; } = 640f;
 
+        /// <summary>Optional album cover delivered with every snapshot (as a live track would).</summary>
+        public AlbumArtPayload? AlbumArt { get; init; }
+
         public float Height { get; init; } = 360f;
 
         public SKBitmap RenderSequence(AppSettings settings, StageRenderSurfaceMode mode, double seconds, int frames = 24, double stepSeconds = Dt)
@@ -698,7 +773,8 @@ public sealed class DomeGridStyleTests
                 IsOsReducedMotion: false,
                 OffsetGeneration: 0,
                 IsStageWindowOpen: true,
-                AudioMetrics: AudioFrameMetrics.Silent);
+                AudioMetrics: AudioFrameMetrics.Silent,
+                AlbumArt: AlbumArt);
 
             return OverlayFrameAdapter.FromPlaybackSnapshot(
                 snap,

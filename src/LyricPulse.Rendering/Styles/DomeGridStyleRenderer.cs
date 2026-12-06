@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using LyricPulse.Core.Models;
+using LyricPulse.Rendering.Color;
 using LyricPulse.Rendering.Fonts;
 using LyricPulse.Rendering.Host;
 using LyricPulse.Rendering.Legibility;
@@ -48,6 +49,10 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
     private readonly ReactiveVisualIconRenderer? _icons;
     private readonly SKPaint _inkStrokePaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
     private readonly SKPath _fxPath = new();
+    private readonly SKPaint _artPaint = new() { IsAntialias = true, BlendMode = SKBlendMode.SoftLight };
+    private SKImage? _artBlur;
+    private string? _artHash;
+    private int _artLength;
     private ImmutableArray<ImmutableArray<DomeDecoration>> _decorations = ImmutableArray<ImmutableArray<DomeDecoration>>.Empty;
     private readonly SKPaint _gridPaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round };
     private readonly SKPaint _fillPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
@@ -162,6 +167,79 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         {
             _fillPaint.Shader = null;
         }
+
+        EnsureAlbumArtCached(packet.PlaybackSnapshot?.AlbumArt);
+        DrawAlbumArtTexture(context.Canvas, packet, w, h);
+    }
+
+    /// <summary>Soft-light strength of the blurred album cover over the spotlight (keeps its lightness structure).</summary>
+    internal const float AlbumArtSoftLightAlpha = 0.85f;
+
+    internal bool HasAlbumArtTexture => _artBlur is not null;
+
+    private void EnsureAlbumArtCached(AlbumArtPayload? art)
+    {
+        if (art is null || art.ImageBytes.IsEmpty)
+        {
+            DisposeAlbumArt();
+            return;
+        }
+
+        if (_artBlur is not null &&
+            string.Equals(_artHash, art.Sha256Hash, StringComparison.Ordinal) &&
+            _artLength == art.ImageBytes.Length)
+        {
+            return;
+        }
+
+        DisposeAlbumArt();
+        _artHash = art.Sha256Hash;
+        _artLength = art.ImageBytes.Length;
+        try
+        {
+            // Small, heavily blurred texture: bilinear upscaling stays smooth and costs almost nothing.
+            var (cover, blurred) = SkiaAlbumColorExtractor.DecodeGlassStageTextures(art.ImageBytes.Span, coverDimension: 96, backdropDimension: 128);
+            cover?.Dispose();
+            _artBlur = blurred;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OutOfMemoryException)
+        {
+            _artBlur = null;
+        }
+    }
+
+    private void DisposeAlbumArt()
+    {
+        _artBlur?.Dispose();
+        _artBlur = null;
+        _artHash = null;
+        _artLength = 0;
+    }
+
+    /// <summary>
+    /// Blurred album cover laid over the spotlight in soft-light blend, slowly drifting: it adds the cover's
+    /// colours and shapes without moving the spotlight's lightness (so ink contrast holds). The demo and tracks
+    /// without art keep the pure reference spotlight.
+    /// </summary>
+    private void DrawAlbumArtTexture(SKCanvas canvas, FrameRenderPacket packet, float w, float h)
+    {
+        if (_artBlur is null || w < 2f || h < 2f)
+        {
+            return;
+        }
+
+        var side = MathF.Max(w, h) * 1.14f;
+        var t = packet.ReducedMotion ? 0f : (float)packet.RenderTimeSeconds;
+        var dx = MathF.Sin(t * 0.07f) * w * 0.025f;
+        var dy = MathF.Cos(t * 0.05f) * h * 0.025f;
+        var dst = new SKRect(
+            ((w - side) * 0.5f) + dx,
+            ((h - side) * 0.5f) + dy,
+            ((w + side) * 0.5f) + dx,
+            ((h + side) * 0.5f) + dy);
+
+        _artPaint.Color = SKColors.White.WithAlpha((byte)MathF.Round(255f * AlbumArtSoftLightAlpha));
+        canvas.DrawImage(_artBlur, dst, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None), _artPaint);
     }
 
     void IStageCompositeStyle.RenderStageForeground(in StyleRenderContext context, in LifecycleFrameState lifecycle)
@@ -199,6 +277,8 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         _inkStrokePaint.Dispose();
         _fxPath.Dispose();
         _icons?.Dispose();
+        _artPaint.Dispose();
+        DisposeAlbumArt();
     }
 
     // ------------------------------------------------------------------ camera direction
