@@ -58,6 +58,7 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
     private readonly Action<bool>? _onObsWindowRequested;
     private readonly Action? _onDisplaysRefreshRequested;
     private readonly ILogger<StageViewModel> _logger;
+    private readonly TimeProvider _clock;
     private readonly ImmutableArray<ColorPresetOption> _studioPresets = StyleCatalog.StudioPresets;
 
     private StageFlyoutKind _activeFlyout = StageFlyoutKind.None;
@@ -83,8 +84,10 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
         Func<HotkeyAction, string, (bool Ok, string? Error)>? hotkeyValidator = null,
         Action<bool>? onObsWindowRequested = null,
         Action? onDisplaysRefreshRequested = null,
-        ILogger<StageViewModel>? logger = null)
+        ILogger<StageViewModel>? logger = null,
+        TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _hotkeyValidator = hotkeyValidator;
         _onObsWindowRequested = onObsWindowRequested;
@@ -499,8 +502,24 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
                 OnPropertyChanged(nameof(IsTopBarInteractive));
                 OnPropertyChanged(nameof(ShowHeroCarouselChrome));
                 OnPropertyChanged(nameof(ShowBottomStyleStrip));
+                OnPropertyChanged(nameof(ShowHolidayDecor));
             }
         }
+    }
+
+    /// <summary>Re-evaluates the seasonal skin (e.g. after midnight on 30 Nov / 6 Jan or a toggle change).</summary>
+    public void RaiseHolidayThemeChanged()
+    {
+        OnPropertyChanged(nameof(FestiveThemeEnabled));
+        OnPropertyChanged(nameof(IsHolidaySeason));
+        OnPropertyChanged(nameof(IsHolidayTheme));
+        OnPropertyChanged(nameof(ShowHolidayDecor));
+        OnPropertyChanged(nameof(GalleryTitle));
+        OnPropertyChanged(nameof(EmptyPinnedMessage));
+        OnPropertyChanged(nameof(ShowAllStylesLabel));
+        OnPropertyChanged(nameof(FullscreenButtonLabel));
+        OnPropertyChanged(nameof(SelectedBadgeLabel));
+        OnPropertyChanged(nameof(HolidayGreeting));
     }
 
     public bool IsChromeVisible
@@ -755,6 +774,47 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
     }
 
     public bool IsOsReducedMotion => _snapshot.IsOsReducedMotion;
+
+    /// <summary>User toggle for the seasonal Christmas skin (only visible during the holiday window).</summary>
+    public bool FestiveThemeEnabled
+    {
+        get => _snapshot.Settings.FestiveThemeEnabled;
+        set
+        {
+            if (_snapshot.Settings.FestiveThemeEnabled != value)
+            {
+                _ = SafeRunAsync(() => _runtime.UpdateSettingsAsync(s => s with { FestiveThemeEnabled = value }));
+            }
+        }
+    }
+
+    /// <summary>True from 1 Dec to 6 Jan (local time), regardless of the user toggle.</summary>
+    public bool IsHolidaySeason => HolidaySeason.IsActive(_clock.GetLocalNow().DateTime);
+
+    /// <summary>True when the festive skin (snow, garland, red/gold accents, festive copy) is shown.</summary>
+    public bool IsHolidayTheme => HolidaySeason.ShouldShow(_clock.GetLocalNow().DateTime, _snapshot.Settings.FestiveThemeEnabled);
+
+    /// <summary>Snow and garland decorate the Studio but never the Fullscreen party stage.</summary>
+    public bool ShowHolidayDecor => IsHolidayTheme && !IsFullscreen;
+
+    /// <summary>Freezes snow and garland twinkle when Reduced Motion is on (app setting or OS).</summary>
+    public bool IsHolidayMotionReduced => _snapshot.IsEffectiveReducedMotion;
+
+    public string GalleryTitle => IsHolidayTheme ? "Holiday Style Gallery" : "All styles";
+
+    public string EmptyPinnedMessage => IsHolidayTheme
+        ? "No pinned styles under the tree yet — pin favourites to unwrap them from the System Tray."
+        : "No pinned styles yet — pin favorites to switch them from the System Tray.";
+
+    public string ShowAllStylesLabel => IsHolidayTheme ? "Unwrap All Styles" : "Show All Styles";
+
+    public string FullscreenButtonLabel => IsHolidayTheme
+        ? "Enter Fullscreen Holiday Party (F11)"
+        : "Enter Fullscreen Party Stage (F11)";
+
+    public string SelectedBadgeLabel => IsHolidayTheme ? "★ Selected" : "Selected";
+
+    public string HolidayGreeting => IsHolidayTheme ? "Happy Holidays" : string.Empty;
 
     public bool CheckForUpdatesOnStartup
     {
@@ -1275,6 +1335,12 @@ public sealed class StageViewModel : ViewModelBase, IDisposable
             OnPropertyChanged(nameof(IsPreviewsToggleEnabled));
             OnPropertyChanged(nameof(PausePreviewsLabel));
             OnPropertyChanged(nameof(IsReducedMotionToggleEnabled));
+            OnPropertyChanged(nameof(IsHolidayMotionReduced));
+        }
+
+        if (prevSettings.FestiveThemeEnabled != settings.FestiveThemeEnabled)
+        {
+            RaiseHolidayThemeChanged();
         }
 
         var prevLevelPct = (int)Math.Round(prev.EffectiveAudioMetrics.OverallLevel * 100f);

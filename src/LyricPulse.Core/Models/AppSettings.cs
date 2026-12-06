@@ -180,6 +180,9 @@ public sealed record AppSettings
     public ScrimIntensity ScrimIntensity { get; init; } = ScrimIntensity.Balanced;
     public ThemeVariantMode ThemeVariantMode { get; init; } = ThemeVariantMode.System;
 
+    /// <summary>Shows the seasonal Christmas skin (snow, garland, festive copy) from 1 Dec to 6 Jan.</summary>
+    public bool FestiveThemeEnabled { get; init; } = true;
+
     public ImmutableDictionary<HotkeyAction, string> GlobalHotkeys { get; init; } = CreateDefaultHotkeys();
 
     public bool HideDuringFullscreen { get; init; } = true;

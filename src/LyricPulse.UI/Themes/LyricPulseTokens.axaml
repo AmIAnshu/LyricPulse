@@ -122,6 +122,16 @@
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 
+  <!-- Seasonal Christmas skin: theme-independent and never overridden by the album palette (unlike LpAccent*). -->
+  <SolidColorBrush x:Key="LpHolidayRedBrush" Color="#C8102E"/>
+  <SolidColorBrush x:Key="LpHolidayRedHoverBrush" Color="#E01E3C"/>
+  <SolidColorBrush x:Key="LpHolidayRedSoftBrush" Color="#38C8102E"/>
+  <SolidColorBrush x:Key="LpHolidayGreenBrush" Color="#1F7A4D"/>
+  <SolidColorBrush x:Key="LpHolidayGreenSoftBrush" Color="#331F7A4D"/>
+  <SolidColorBrush x:Key="LpHolidayGoldBrush" Color="#F2C14E"/>
+  <SolidColorBrush x:Key="LpHolidayGoldBorderBrush" Color="#B3F2C14E"/>
+  <SolidColorBrush x:Key="LpHolidaySnowBrush" Color="#F8FAFC"/>
+
   <FontFamily x:Key="LpFontUi">Segoe UI Variable Text, Segoe UI, Inter, sans-serif</FontFamily>
   <FontFamily x:Key="LpFontDisplay">Segoe UI Variable Display, Segoe UI, Inter, sans-serif</FontFamily>
   <FontFamily x:Key="LpFontMono">Cascadia Mono, Consolas, monospace</FontFamily>

@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:LyricPulse.UI.ViewModels"
         xmlns:views="clr-namespace:LyricPulse.UI.Views"
+        xmlns:ctl="clr-namespace:LyricPulse.UI.Controls"
         xmlns:conv="using:Avalonia.Data.Converters"
         xmlns:m="clr-namespace:LyricPulse.Core.Models;assembly=LyricPulse.Core"
         xmlns:rt="clr-namespace:LyricPulse.Core.Runtime;assembly=LyricPulse.Core"
@@ -193,9 +194,78 @@
       <Setter Property="BorderBrush" Value="{DynamicResource LpFocusRingBrush}"/>
       <Setter Property="BorderThickness" Value="2"/>
     </Style>
+    <Style Selector="Border.selected-badge">
+      <Setter Property="Background" Value="{DynamicResource LpAccentPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Border.selected-badge > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource LpOnAccentPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.cta-primary">
+      <Setter Property="Background" Value="{DynamicResource LpAccentPrimaryBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpOnAccentPrimaryBrush}"/>
+    </Style>
+
+    <!-- Seasonal Christmas skin (1 Dec - 6 Jan, Aesthetics toggle): red, gold and snow on the shared controls.
+         Uses LpHoliday* brushes, never LpAccent*, because the album palette rewrites LpAccent* at runtime.
+         Declared last so these win over the base styles above. -->
+    <Style Selector="Grid.holiday Button.chip.active">
+      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedBrush}"/>
+    </Style>
+    <Style Selector="Grid.holiday Button.chip.active:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedHoverBrush}"/>
+    </Style>
+    <Style Selector="Grid.holiday Button.pill-nav.active">
+      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedBrush}"/>
+    </Style>
+    <Style Selector="Grid.holiday Button.pill-nav.active:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedHoverBrush}"/>
+    </Style>
+    <Style Selector="Grid.holiday ToggleButton.toolbar-toggle:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedBrush}"/>
+    </Style>
+    <Style Selector="Grid.holiday ToggleButton.pin-pill:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpHolidayRedSoftBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpHolidayGoldBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayGoldBorderBrush}"/>
+    </Style>
+    <Style Selector="Grid.holiday Button.page-dot.active">
+      <Setter Property="Background" Value="{DynamicResource LpHolidayRedHoverBrush}"/>
+    </Style>
+    <Style Selector="Grid.holiday Button.card-btn.active Border.card-frame">
+      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayRedBrush}"/>
+    </Style>
+    <Style Selector="Grid.holiday Border.selected-badge">
+      <Setter Property="Background" Value="{DynamicResource LpHolidayRedBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayGoldBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Grid.holiday Border.selected-badge > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource LpHolidaySnowBrush}"/>
+    </Style>
+    <Style Selector="Grid.holiday Button.cta-primary">
+      <Setter Property="Background" Value="{DynamicResource LpHolidayRedBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpHolidaySnowBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayGoldBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Grid.holiday Button.cta-primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource LpHolidayRedHoverBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource LpHolidaySnowBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LpHolidayGoldBrush}"/>
+    </Style>
   </Window.Styles>
 
-  <Grid ColumnDefinitions="*,Auto" Background="#000000">
+  <Grid ColumnDefinitions="*,Auto" Background="#000000" Classes.holiday="{Binding IsHolidayTheme}">
     <!-- Left / Main Full-Bleed Scrollable Stage & Gallery Area -->
     <Grid Grid.Column="0" Background="#000000">
       <ScrollViewer x:Name="StudioScroller"
@@ -343,7 +413,9 @@
             <StackPanel Spacing="18">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                  <TextBlock Text="All styles" FontFamily="{StaticResource LpFontDisplay}" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
+                  <PathIcon IsVisible="{Binding IsHolidayTheme}" Data="{StaticResource LpIconSnowflake}" Width="16" Height="16"
+                            VerticalAlignment="Center" Foreground="{DynamicResource LpHolidayGoldBrush}"/>
+                  <TextBlock Text="{Binding GalleryTitle}" FontFamily="{StaticResource LpFontDisplay}" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
                   <TextBlock Text="{Binding GalleryCountCaption}" FontFamily="{StaticResource LpFontMono}" FontFeatures="tnum" FontSize="12" VerticalAlignment="Center" Foreground="#94A3B8"/>
                 </StackPanel>
 
@@ -368,9 +440,9 @@
               <Border IsVisible="{Binding IsFilterEmpty}" Height="144" CornerRadius="12"
                       Background="#0E1018" BorderBrush="#26FFFFFF" BorderThickness="1">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
-                  <TextBlock Text="No pinned styles yet — pin favorites to switch them from the System Tray."
+                  <TextBlock Text="{Binding EmptyPinnedMessage}"
                              FontSize="12" Foreground="#A6B0C3"/>
-                  <Button Content="Show All Styles" HorizontalAlignment="Center"
+                  <Button Content="{Binding ShowAllStylesLabel}" HorizontalAlignment="Center"
                           Command="{Binding SetStyleFilterCommand}" CommandParameter="All"/>
                 </StackPanel>
               </Border>
@@ -410,9 +482,8 @@
                             <Border IsVisible="{Binding IsActive}"
                                     HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8"
                                     Padding="8,3" CornerRadius="999"
-                                    Background="{DynamicResource LpAccentPrimaryBrush}">
-                              <TextBlock Text="Selected" FontSize="10" FontWeight="SemiBold"
-                                         Foreground="{DynamicResource LpOnAccentPrimaryBrush}"/>
+                                    Classes="selected-badge">
+                              <TextBlock Text="{Binding $parent[Window].((vm:StageViewModel)DataContext).SelectedBadgeLabel}" FontSize="10" FontWeight="SemiBold"/>
                             </Border>
                             <ToggleButton Classes="pin-pill"
                                           HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -450,6 +521,11 @@
         </StackPanel>
       </ScrollViewer>
 
+      <!-- Seasonal snowfall + string of lights (non-interactive; hidden in Fullscreen; still in Reduced Motion) -->
+      <ctl:HolidaySnowLayer IsVisible="{Binding ShowHolidayDecor}" IsAnimated="{Binding !IsHolidayMotionReduced}"/>
+      <ctl:HolidayGarland IsVisible="{Binding ShowHolidayDecor}" IsAnimated="{Binding !IsHolidayMotionReduced}"
+                          VerticalAlignment="Top" Height="34"/>
+
       <!-- Floating stage toolbar -->
       <Grid x:Name="TopGlassBar"
             VerticalAlignment="Top"
@@ -472,8 +548,10 @@
                   Padding="6,4">
             <StackPanel Orientation="Horizontal" Spacing="2">
               <StackPanel Orientation="Horizontal" Spacing="6" Margin="6,0,8,0" VerticalAlignment="Center">
-                <PathIcon Data="{StaticResource LpIconWaveform}" Width="14" Height="14"
+                <PathIcon IsVisible="{Binding !IsHolidayTheme}" Data="{StaticResource LpIconWaveform}" Width="14" Height="14"
                           Foreground="{DynamicResource LpAccentTextBrush}"/>
+                <PathIcon IsVisible="{Binding IsHolidayTheme}" Data="{StaticResource LpIconSnowflake}" Width="14" Height="14"
+                          Foreground="{DynamicResource LpHolidayGoldBrush}"/>
                 <TextBlock Text="LyricPulse" FontWeight="SemiBold" FontSize="14"
                            VerticalAlignment="Center" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
                 <Border IsVisible="{x:Static rt:AppChannel.IsBetaBuild}"
@@ -481,6 +559,19 @@
                         CornerRadius="4" Padding="5,1" VerticalAlignment="Center">
                   <TextBlock Text="BETA" FontSize="10" FontWeight="Bold" LetterSpacing="0.6"
                              Foreground="{DynamicResource LpSurfaceBrush}"/>
+                </Border>
+                <Border IsVisible="{Binding IsHolidayTheme}"
+                        Background="{DynamicResource LpHolidayRedBrush}"
+                        BorderBrush="{DynamicResource LpHolidayGoldBorderBrush}" BorderThickness="1"
+                        CornerRadius="999" Padding="7,1,8,1" VerticalAlignment="Center"
+                        ToolTip.Tip="Festive theme is on. Turn it off in Aesthetics."
+                        AutomationProperties.Name="{Binding HolidayGreeting}">
+                  <StackPanel Orientation="Horizontal" Spacing="4">
+                    <PathIcon Data="{StaticResource LpIconHolidayTree}" Width="10" Height="10" VerticalAlignment="Center"
+                              Foreground="{DynamicResource LpHolidayGoldBrush}"/>
+                    <TextBlock Text="{Binding HolidayGreeting}" FontSize="10" FontWeight="Bold" LetterSpacing="0.4"
+                               VerticalAlignment="Center" Foreground="{DynamicResource LpHolidaySnowBrush}"/>
+                  </StackPanel>
                 </Border>
               </StackPanel>
               <Border Width="1" Height="18" Background="{DynamicResource LpBorderDefaultBrush}" Margin="2,0"/>
@@ -719,8 +810,8 @@
               <TextBlock Text="Screen &amp; Overlay Mode" FontFamily="{StaticResource LpFontDisplay}" FontWeight="Bold" FontSize="15" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
               <Button Classes="chip" Grid.Column="1" Content="Done" FontSize="11" FontWeight="SemiBold" Padding="11,4" CornerRadius="999" Command="{Binding ClosePopupsCommand}"/>
             </Grid>
-            <Button Content="Enter Fullscreen Party Stage (F11)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="10" Padding="10,9"
-                    Background="{DynamicResource LpAccentPrimaryBrush}" Foreground="{DynamicResource LpOnAccentPrimaryBrush}" FontWeight="SemiBold"
+            <Button Classes="cta-primary" Content="{Binding FullscreenButtonLabel}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" CornerRadius="10" Padding="10,9"
+                    FontWeight="SemiBold"
                     Command="{Binding ToggleFullscreenCommand}"/>
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Transparent Desktop Overlay" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
@@ -756,6 +847,13 @@
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Text="Auto-Sync Album Colors" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
               <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoSyncColors}" OnContent="" OffContent=""/>
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" IsVisible="{Binding IsHolidaySeason}">
+              <PathIcon Data="{StaticResource LpIconGift}" Width="14" Height="14" VerticalAlignment="Center"
+                        Foreground="{DynamicResource LpHolidayGoldBrush}"/>
+              <TextBlock Grid.Column="1" Text="Festive Holiday Theme" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource LpTextPrimaryBrush}"/>
+              <ToggleSwitch Grid.Column="2" IsChecked="{Binding FestiveThemeEnabled}" OnContent="" OffContent=""
+                            AutomationProperties.Name="Festive holiday theme"/>
             </Grid>
           </StackPanel>
 
