@@ -93,6 +93,7 @@ public static class LocalLyricsImporter
             return LocalLyricsImportResult.NoTrack;
         }
 
+        string? temp = null;
         try
         {
             var root = Path.GetFullPath(sidecarDirectory);
@@ -104,15 +105,36 @@ public static class LocalLyricsImporter
             }
 
             Directory.CreateDirectory(root);
-            var temp = destination + ".importing";
+            temp = destination + ".importing";
             await File.WriteAllTextAsync(temp, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken)
                 .ConfigureAwait(false);
             File.Move(temp, destination, overwrite: true);
+            temp = null;
             return LocalLyricsImportResult.Imported;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return LocalLyricsImportResult.Failed;
+        }
+        finally
+        {
+            // A failed or cancelled write must not leave a half-written file in the sidecar folder.
+            if (temp is not null)
+            {
+                TryDelete(temp);
+            }
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort; the next import overwrites it.
         }
     }
 }

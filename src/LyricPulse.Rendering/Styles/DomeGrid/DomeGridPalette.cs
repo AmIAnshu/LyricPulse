@@ -212,27 +212,30 @@ public sealed record DomeGridPalette(
         Array.Sort(keys);
         var rawTypical = keys[zone.Length / 2];
 
-        var dark = SolvePool(lightInks: false, mood, zone, stops, keys, composites);
-        var light = SolvePool(lightInks: true, mood, zone, stops, keys, composites);
+        // Clearly dark or bright covers settle the polarity on their own; only the middle band compares the
+        // cost of both pools, so most covers solve a single pool (this runs on the render thread per track).
         bool useLightInks;
+        PoolSolution pick;
         if (rawTypical <= DarkCoverLuminance)
         {
             useLightInks = true;
+            pick = SolvePool(lightInks: true, mood, zone, stops, keys, composites);
         }
         else if (rawTypical >= BrightCoverLuminance)
         {
             useLightInks = false;
-        }
-        else if (Math.Abs(light.Cost - dark.Cost) > PoolAlphaStep * 1.5f)
-        {
-            useLightInks = light.Cost < dark.Cost;
+            pick = SolvePool(lightInks: false, mood, zone, stops, keys, composites);
         }
         else
         {
-            useLightInks = rawTypical < 0.20;
+            var dark = SolvePool(lightInks: false, mood, zone, stops, keys, composites);
+            var light = SolvePool(lightInks: true, mood, zone, stops, keys, composites);
+            useLightInks = Math.Abs(light.Cost - dark.Cost) > PoolAlphaStep * 1.5f
+                ? light.Cost < dark.Cost
+                : rawTypical < 0.20;
+            pick = useLightInks ? light : dark;
         }
 
-        var pick = useLightInks ? light : dark;
         return new DomeGridPalette(
             SpotlightCore: pick.Pool,
             SpotlightTextZone: pick.Typical,
@@ -367,8 +370,7 @@ public sealed record DomeGridPalette(
     {
         var pool = lightInks ? mood.Tone(0.30, 0.7, 0.085) : mood.Tone(0.93, 0.35, 0.04);
         var floor = lightInks ? ShadePoolFloor : SpotlightPoolFloor;
-        var designs = InkDesigns(lightInks, mood);
-        var inks = new RgbColor[InkCount];
+        var ladder = InkLadder(InkDesigns(lightInks, mood), lightInks);
         var typicalIndex = zone.Length / 2;
         var worstIndex = lightInks ? (int)((zone.Length - 1) * 0.95) : (int)((zone.Length - 1) * 0.05);
         var weights = new float[zone.Length];
@@ -385,50 +387,91 @@ public sealed record DomeGridPalette(
                 keys[i] = RelativeLuminance(composites[i]);
             }
 
-            Array.Sort(keys, composites);
-            if (TryFitInks(designs, lightInks, keys[typicalIndex], keys[worstIndex], inks) || alpha >= MaxPoolAlpha)
+            // Only the luminance order matters; sorting bare keys is far cheaper than sorting key/colour pairs.
+            Array.Sort(keys);
+            var typical = keys[typicalIndex];
+            var worst = keys[worstIndex];
+            var fitted = TryFitInks(ladder, typical, worst, out var inks);
+            if (fitted || alpha >= MaxPoolAlpha)
             {
                 return new PoolSolution(
                     alpha,
                     alpha - floor,
                     pool,
-                    inks[0],
-                    inks[1],
-                    inks[2],
-                    composites[typicalIndex],
-                    composites[worstIndex]);
+                    inks.Ink0,
+                    inks.Ink1,
+                    inks.Ink2,
+                    CompositeWithLuminance(composites, typical),
+                    CompositeWithLuminance(composites, worst));
             }
         }
     }
 
+    /// <summary>The first composite whose relative luminance is exactly <paramref name="luminance"/>.</summary>
+    private static RgbColor CompositeWithLuminance(RgbColor[] composites, double luminance)
+    {
+        foreach (var c in composites)
+        {
+            if (RelativeLuminance(c) == luminance)
+            {
+                return c;
+            }
+        }
+
+        return composites[0];
+    }
+
     /// <summary>
-    /// Shifts the whole ink set darker (or lighter) by the smallest step that clears both contrast targets. Moving
-    /// the set together keeps the designed lightness spacing, so the three tones stay distinct.
+    /// Every ink set the fitter may try, from the designed tones (no shift) to the full reach. The ladder does not
+    /// depend on the pool, so it is built once per polarity instead of at every pool step.
     /// </summary>
-    private static bool TryFitInks(OklchColor[] designs, bool lightInks, double typical, double worst, RgbColor[] inks)
+    private static InkSet[] InkLadder(OklchColor[] designs, bool lightInks)
     {
         var reach = lightInks ? LightInkReach : DarkInkReach;
+        var ladder = new List<InkSet>();
+        var inks = new RgbColor[InkCount];
+        var luminances = new double[InkCount];
         for (var shift = 0.0; shift <= reach + 1e-9; shift += 0.01)
         {
             var chromaScale = Math.Pow(lightInks ? 0.92 : 0.94, shift / 0.02);
-            var fits = true;
             for (var i = 0; i < designs.Length; i++)
             {
                 var design = designs[i];
                 var lightness = lightInks ? Math.Min(0.99, design.L + shift) : Math.Max(0.05, design.L - shift);
                 inks[i] = OklabColorMath.OklchToSrgbGamutMapped(design with { L = lightness, C = design.C * chromaScale });
-                var y = RelativeLuminance(inks[i]);
-                fits &= ContrastRatio(y, typical) >= MinCoreContrast && ContrastRatio(y, worst) >= MinWorstCaseContrast;
+                luminances[i] = RelativeLuminance(inks[i]);
             }
 
-            if (fits)
+            ladder.Add(new InkSet(inks[0], inks[1], inks[2], luminances[0], luminances[1], luminances[2]));
+        }
+
+        return [.. ladder];
+    }
+
+    /// <summary>
+    /// Shifts the whole ink set darker (or lighter) by the smallest step that clears both contrast targets. Moving
+    /// the set together keeps the designed lightness spacing, so the three tones stay distinct. Without a fit, the
+    /// furthest-shifted set is returned.
+    /// </summary>
+    private static bool TryFitInks(InkSet[] ladder, double typical, double worst, out InkSet inks)
+    {
+        foreach (var set in ladder)
+        {
+            if (Fits(set.Y0) && Fits(set.Y1) && Fits(set.Y2))
             {
+                inks = set;
                 return true;
             }
         }
 
+        inks = ladder[^1];
         return false;
+
+        bool Fits(double y) =>
+            ContrastRatio(y, typical) >= MinCoreContrast && ContrastRatio(y, worst) >= MinWorstCaseContrast;
     }
+
+    private readonly record struct InkSet(RgbColor Ink0, RgbColor Ink1, RgbColor Ink2, double Y0, double Y1, double Y2);
 
     /// <summary>
     /// Ink designs before contrast fitting: an accent-hue ink, a near-black (or near-white) key-hue body ink and a
