@@ -29,7 +29,7 @@ export function buildSetupSteps(release = null) {
       {
         code: '04',
         title: 'Choose a style and float it',
-        body: 'Pick any of the 11 renderers, adjust font or album backdrop, or toggle click-through overlay with a single hotkey.',
+        body: 'Pick any of the 15 renderers, adjust font or album backdrop, or toggle click-through overlay with a single hotkey.',
       },
     ],
     portable: [
@@ -51,7 +51,7 @@ export function buildSetupSteps(release = null) {
       {
         code: '04',
         title: 'Pin over games, editors, or OBS',
-        body: 'Switch among all 11 styles, enable Win32 click-through, or open chroma-key broadcast mode for streams.',
+        body: 'Switch among all 15 styles, enable Win32 click-through, or open chroma-key broadcast mode for streams.',
       },
     ],
   };
