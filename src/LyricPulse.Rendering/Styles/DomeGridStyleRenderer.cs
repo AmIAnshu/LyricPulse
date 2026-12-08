@@ -460,13 +460,29 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         }
 
         _focusLineIndex = phrase.LineIndex;
-        var lineHash = StyleLayoutHelper.DeterministicHash(phrase.LineIndex, "dome-camera");
-        var overviewTilt = ((((lineHash >> 4) & 0xFF) / 255f) - 0.5f) * 5f;
-        var overviewZoom = LayoutMath.Clamp(
-            MathF.Min((w * 0.78f) / MathF.Max(phrase.Bounds.Width, 1f), (h * 0.66f) / MathF.Max(phrase.Bounds.Height, 1f)),
-            0.35f,
-            2.4f);
-        var overview = (new SKPoint(phrase.Bounds.MidX, phrase.Bounds.MidY), overviewZoom, overviewTilt);
+
+        (SKPoint Target, float Zoom, float Tilt) PhraseFraming(DomePhrase p)
+        {
+            // Wide phrase framing, never below 0.35 — bounded sheet phrases are all the same sheet
+            // away from the top, so the pull-back between phrases stays a modest reframe, not a
+            // recede into the distance.
+            var tilt = ((((StyleLayoutHelper.DeterministicHash(p.LineIndex, "dome-camera") >> 4) & 0xFF) / 255f) - 0.5f) * 5f;
+            var zoom = LayoutMath.Clamp(
+                MathF.Min((w * 0.78f) / MathF.Max(p.Bounds.Width, 1f), (h * 0.66f) / MathF.Max(p.Bounds.Height, 1f)),
+                0.35f,
+                2.4f);
+            return (new SKPoint(p.Bounds.MidX, p.Bounds.MidY), zoom, tilt);
+        }
+
+        var overview = PhraseFraming(phrase);
+
+        // After the final line there is no next phrase: wrap the camera back to the top of the
+        // phrase sheet instead of holding the last phrase's wide overview forever.
+        if (slice.LineIndex < 0 && slice.NextLineIndex < 0 && _focusLineIndex >= 0 &&
+            layout.GetPhrase(0) is { Words: { Length: > 0 } } topPhrase)
+        {
+            return PhraseFraming(topPhrase);
+        }
 
         if (packet.ReducedMotion || slice.LineIndex < 0 || slice.WordIndex < 0 || slice.IsInGap)
         {
@@ -483,7 +499,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         var word = phrase.Words[wordIndex];
         var closeZoom = LayoutMath.Clamp(
             MathF.Min((w * 0.56f) / MathF.Max(word.Width, 1f), (h * 0.30f) / MathF.Max(word.Height, 1f)),
-            overviewZoom * 1.15f,
+            overview.Zoom * 1.15f,
             DomeGridCamera.MaxZoom);
         return (word.Center, closeZoom, word.TiltDegrees * 0.35f);
     }

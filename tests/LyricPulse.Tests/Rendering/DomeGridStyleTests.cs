@@ -264,6 +264,60 @@ public sealed class DomeGridStyleTests
         again.Phrases.Select(p => p.Bounds).Should().Equal(layout.Phrases.Select(p => p.Bounds));
     }
 
+    [Fact]
+    public void Layout_KeepsPhrasesWithinABoundedSheet_InsteadOfDriftingOutward()
+    {
+        // A document longer than the phrase sheet must wrap back to the top of the grid,
+        // keeping every phrase origin inside one bounded 5×10 sheet.
+        var track = new TitleNormalizer().CreateIdentity("Long Song", "Tester", "Album", TimeSpan.FromSeconds(130));
+        var lrc = string.Join('\n', Enumerable.Range(0, 60).Select(i => $"[00:{i:00}]Line {i} of a long song"));
+        var doc = new LyricsParser().ParseLrc(track, lrc, LyricsSourceKind.LocalSidecar, "Test", isFromCache: false);
+        doc.Lines.Length.Should().BeGreaterThan(DomeGridLayout.SheetColumns * DomeGridLayout.SheetRows,
+            "the document must exceed the phrase sheet to prove wrap-around");
+
+        var layout = DomeGridLayout.Build(doc.Lines, 48f, static (text, size) => text.Length * size * 0.58f);
+        var slotPitch = layout.GridCell * (DomeGridLayout.SheetSlotPitchCells + DomeGridLayout.SheetSlotMarginCells);
+        var maxX = (DomeGridLayout.SheetColumns - 1) * slotPitch;
+        var maxY = (DomeGridLayout.SheetRows - 1) * slotPitch;
+
+        layout.Phrases.Should().OnlyContain(p => p.Origin.X <= maxX + 0.001f && p.Origin.Y <= maxY + 0.001f,
+            "every phrase origin must stay inside the bounded sheet");
+    }
+
+    [Fact]
+    public void Camera_WrapsBackToTopOfSheet_WhenLyricsEnd_InsteadOfZoomingOut()
+    {
+        var doc = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
+        using var renderer = new DomeGridStyleRenderer();
+
+        FrameRenderPacket At(double seconds) =>
+            FrameRenderPacket.CreateDefault(640f, 360f, renderTimeSeconds: seconds) with
+            {
+                SceneSnapshot = LyricSceneSnapshot.Empty with { Document = doc, EffectivePosition = TimeSpan.FromSeconds(seconds) },
+            };
+
+        // Step through the song so the camera follows phrase to phrase, then land in the post-song
+        // outro where nothing is left to chase.
+        for (var t = 1.0; t <= 35.0; t += 0.5)
+        {
+            var packet = At(t);
+            renderer.Advance(in packet, default);
+        }
+
+        var outro = At(39.0);
+        renderer.Advance(in outro, default);
+
+        // The target must be the top-of-sheet phrase (line 0), not the last phrase's receded overview.
+        var em = MathF.Round(StyleLayoutHelper.ResolveStyleFontSize(outro, DomeGridStyleRenderer.FontSizeMultiplier) * 0.5f) * 2f;
+        var layout = DomeGridLayout.Build(doc.Lines, em, static (text, size) => text.Length * size * 0.58f);
+        var top = layout.Phrases[0];
+        top.Words.Should().NotBeEmpty("phrase 0 must have words to frame");
+
+        renderer.Camera.TargetPosition.X.Should().BeApproximately(top.Bounds.MidX, 0.001f,
+            "camera should target the top of the phrase sheet, not recede outward");
+        renderer.Camera.TargetPosition.Y.Should().BeApproximately(top.Bounds.MidY, 0.001f);
+    }
+
     // ---------------------------------------------------------------- rendering
 
     [Theory]
