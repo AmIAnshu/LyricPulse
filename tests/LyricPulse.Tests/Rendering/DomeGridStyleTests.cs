@@ -125,6 +125,76 @@ public sealed class DomeGridStyleTests
         camera.EffectiveZoom(1280f, 720f).Should().BeGreaterThan(2f * 0.55f);
     }
 
+    [Fact]
+    public void Camera_SongEndReturn_GlidesHome_WithHeldZoom_AndNeverOvershoots()
+    {
+        var from = new SKPoint(2112f, 528f);   // far corner of the phrase sheet, last line of the document
+        var home = new SKPoint(0f, 0f);        // top-of-sheet phrase mid
+        var leg = MathF.Sqrt((from.X * from.X) + (from.Y * from.Y));
+        var ux = from.X / leg;
+        var uy = from.Y / leg;
+
+        var camera = new DomeGridCamera();
+        camera.SnapTo(from, zoom: DomeGridCamera.MaxZoom, tiltDegrees: 0f);
+        camera.SetTarget(home, zoom: DomeGridCamera.MaxZoom, tiltDegrees: 0f);
+
+        var peakScreenSpeed = 0f;
+        var leastZoom = DomeGridCamera.MaxZoom;
+        var deepestDip = 0f;
+        var closestApproach = leg;
+
+        for (var i = 0; i < 180; i++)
+        {
+            // The director re-arms the return on every frame it aims the top of the sheet.
+            camera.BeginClosingPan();
+            camera.Step(Dt);
+
+            camera.Zoom.Should().BeApproximately(DomeGridCamera.MaxZoom, 0.001f,
+                "the song-end trip holds the close framing it already carries");
+            leastZoom = MathF.Min(leastZoom, camera.Zoom);
+            deepestDip = MathF.Max(deepestDip, 1f - (camera.EffectiveZoom(1280f, 720f) / camera.Zoom));
+            peakScreenSpeed = MathF.Max(peakScreenSpeed, camera.ScreenVelocityDip.Length);
+            closestApproach = MathF.Min(closestApproach, (camera.Position.X * ux) + (camera.Position.Y * uy));
+        }
+
+        deepestDip.Should().BeLessThanOrEqualTo(DomeGridCamera.ClosingZoomDipMax + 0.001f,
+            "the lens may breathe at most ClosingZoomDipMax during the ending: the user reads anything larger as zooming out");
+        leastZoom.Should().BeApproximately(DomeGridCamera.MaxZoom, 0.001f);
+        peakScreenSpeed.Should().BeLessThan(DomeGridCamera.ClosingPeakScreenSpeed * 1.15f,
+            "the return is budgeted to a constant on-screen speed, so the longest trip is not a whoosh");
+        closestApproach.Should().BeGreaterThanOrEqualTo(0f, "critical damping never swings past the top of the sheet");
+        closestApproach.Should().BeLessThan(leg * 0.1f, "the glide is most of the way home within 3 seconds");
+    }
+
+    [Fact]
+    public void Camera_SongEndReturn_DipsFarLessThanAnOrdinaryWhip_OverTheSameDistance()
+    {
+        var from = new SKPoint(2112f, 528f);
+        var home = new SKPoint(0f, 0f);
+
+        var closing = new DomeGridCamera();
+        closing.SnapTo(from, zoom: DomeGridCamera.MaxZoom, tiltDegrees: 0f);
+        closing.SetTarget(home, zoom: DomeGridCamera.MaxZoom, tiltDegrees: 0f);
+
+        var whip = new DomeGridCamera();
+        whip.SnapTo(from, zoom: DomeGridCamera.MaxZoom, tiltDegrees: 0f);
+        whip.SetTarget(home, zoom: DomeGridCamera.MaxZoom, tiltDegrees: 0f);
+
+        var closingDip = 0f;
+        var whipDip = 0f;
+        for (var i = 0; i < 120; i++)
+        {
+            closing.BeginClosingPan();
+            closing.Step(Dt);
+            whip.Step(Dt);
+            closingDip = MathF.Max(closingDip, 1f - (closing.EffectiveZoom(1280f, 720f) / closing.Zoom));
+            whipDip = MathF.Max(whipDip, 1f - (whip.EffectiveZoom(1280f, 720f) / whip.Zoom));
+        }
+
+        whipDip.Should().BeGreaterThan(closingDip * 4f,
+            "the ending must not borrow the between-phrase whip's pull-back: same distance, held framing");
+    }
+
     // ---------------------------------------------------------------- palette
 
     public static TheoryData<string, AlbumAccentPalette> AlbumPalettes() => new()
@@ -262,6 +332,142 @@ public sealed class DomeGridStyleTests
         // Deterministic for seeks / Gallery previews.
         var again = DomeGridLayout.Build(doc.Lines, 48f, static (text, size) => text.Length * size * 0.58f);
         again.Phrases.Select(p => p.Bounds).Should().Equal(layout.Phrases.Select(p => p.Bounds));
+    }
+
+    [Fact]
+    public void Layout_KeepsPhrasesWithinABoundedSheet_InsteadOfDriftingOutward()
+    {
+        // A document longer than the phrase sheet must wrap back to the top of the grid,
+        // keeping every phrase origin inside one bounded 5×10 sheet.
+        var track = new TitleNormalizer().CreateIdentity("Long Song", "Tester", "Album", TimeSpan.FromSeconds(130));
+        var lrc = string.Join('\n', Enumerable.Range(0, 60).Select(i => $"[00:{i:00}]Line {i} of a long song"));
+        var doc = new LyricsParser().ParseLrc(track, lrc, LyricsSourceKind.LocalSidecar, "Test", isFromCache: false);
+        doc.Lines.Length.Should().BeGreaterThan(DomeGridLayout.SheetColumns * DomeGridLayout.SheetRows,
+            "the document must exceed the phrase sheet to prove wrap-around");
+
+        var layout = DomeGridLayout.Build(doc.Lines, 48f, static (text, size) => text.Length * size * 0.58f);
+        var slotPitch = layout.GridCell * (DomeGridLayout.SheetSlotPitchCells + DomeGridLayout.SheetSlotMarginCells);
+        var maxX = (DomeGridLayout.SheetColumns - 1) * slotPitch;
+        var maxY = (DomeGridLayout.SheetRows - 1) * slotPitch;
+
+        layout.Phrases.Should().OnlyContain(p => p.Origin.X <= maxX + 0.001f && p.Origin.Y <= maxY + 0.001f,
+            "every phrase origin must stay inside the bounded sheet");
+    }
+
+    [Fact]
+    public void Camera_WrapsBackToTopOfSheet_WhenLyricsEnd_InsteadOfZoomingOut()
+    {
+        var doc = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
+        using var renderer = new DomeGridStyleRenderer();
+
+        FrameRenderPacket At(double seconds) =>
+            FrameRenderPacket.CreateDefault(640f, 360f, renderTimeSeconds: seconds) with
+            {
+                SceneSnapshot = LyricSceneSnapshot.Empty with { Document = doc, EffectivePosition = TimeSpan.FromSeconds(seconds) },
+            };
+
+        // Step through the song so the camera follows phrase to phrase, then land in the post-song
+        // outro where nothing is left to chase.
+        for (var t = 1.0; t <= 35.0; t += 0.5)
+        {
+            var packet = At(t);
+            renderer.Advance(in packet, default);
+        }
+
+        var outro = At(39.0);
+        renderer.Advance(in outro, default);
+
+        // The target must be the top-of-sheet phrase (line 0), not the last phrase's receded overview.
+        var em = MathF.Round(StyleLayoutHelper.ResolveStyleFontSize(outro, DomeGridStyleRenderer.FontSizeMultiplier) * 0.5f) * 2f;
+        var layout = DomeGridLayout.Build(doc.Lines, em, static (text, size) => text.Length * size * 0.58f);
+        var top = layout.Phrases[0];
+        top.Words.Should().NotBeEmpty("phrase 0 must have words to frame");
+
+        renderer.Camera.TargetPosition.X.Should().BeApproximately(top.Bounds.MidX, 0.001f,
+            "camera should target the top of the phrase sheet, not recede outward");
+        renderer.Camera.TargetPosition.Y.Should().BeApproximately(top.Bounds.MidY, 0.001f);
+    }
+
+    [Fact]
+    public void Camera_SongEndGlide_HoldsCloseFraming_AndNeverPullsBackToTheWideOverview()
+    {
+        var doc = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
+        using var renderer = new DomeGridStyleRenderer();
+
+        FrameRenderPacket At(double seconds) =>
+            FrameRenderPacket.CreateDefault(640f, 360f, renderTimeSeconds: seconds) with
+            {
+                SceneSnapshot = LyricSceneSnapshot.Empty with { Document = doc, EffectivePosition = TimeSpan.FromSeconds(seconds) },
+            };
+
+        var em = MathF.Round(StyleLayoutHelper.ResolveStyleFontSize(At(39.0), DomeGridStyleRenderer.FontSizeMultiplier) * 0.5f) * 2f;
+        var layout = DomeGridLayout.Build(doc.Lines, em, static (text, size) => text.Length * size * 0.58f);
+        var last = layout.Phrases[^1];
+
+        // The wide overview framing the ending used to hold before whipping home: anything at or below this
+        // reads as "zooming out".
+        var lastOverviewZoom = Math.Clamp(
+            Math.Min((640f * 0.78f) / Math.Max(last.Bounds.Width, 1f), (360f * 0.66f) / Math.Max(last.Bounds.Height, 1f)),
+            0.35f,
+            2.4f);
+
+        var closingFrames = 0;
+        var firstClosingAt = -1.0;
+        for (var frame = 0; frame <= 2400; frame++)
+        {
+            var t = frame / 60.0;
+            var packet = At(t);
+            renderer.Advance(in packet, default);
+            if (!renderer.Camera.IsClosingReturn)
+            {
+                continue;
+            }
+
+            closingFrames++;
+            firstClosingAt = firstClosingAt < 0 ? t : firstClosingAt;
+            var camera = renderer.Camera;
+            camera.TargetZoom.Should().BeGreaterThan(lastOverviewZoom * 1.1f,
+                $"at {t:F2}s the ending aims the close framing of the last word, not the receded overview ({lastOverviewZoom:F2})");
+            camera.EffectiveZoom(640f, 360f).Should().BeGreaterThan(
+                camera.Zoom * (1f - DomeGridCamera.ClosingZoomDipMax - 0.01f),
+                $"at {t:F2}s the lens may not breathe out during the song-end pan");
+        }
+
+        firstClosingAt.Should().BeGreaterThan(0.0, "the song-end glide must engage before the last line ends");
+        closingFrames.Should().BeGreaterThan(60, "the glide covers the last-word linger and the whole trip home");
+    }
+
+    [Fact]
+    public void Outro_Frames_HomeIn_OnThePhraseSheet()
+    {
+        var doc = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
+        var lastLineEnd = doc.Lines[^1].EndTime.TotalSeconds;
+
+        using var harness = new RenderHarness { Width = 960f, Height = 540f };
+        var settings = StageSettings(OverlayStyleId.DomeGrid);
+
+        // Hold, just as the last word settles and the return is armed.
+        using var hold = harness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, lastLineEnd, frames: 60);
+        // The glide past the middle of the sheet.
+        using var mid = harness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, lastLineEnd + 2.2, frames: 1);
+        // The landing, where the song ends on the top of the phrase sheet.
+        using var home = harness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, lastLineEnd + 4.0, frames: 1);
+
+        var dir = Path.Combine(Path.GetTempPath(), "lyricpulse-outro-frames");
+        Directory.CreateDirectory(dir);
+        var holdPng = Path.Combine(dir, "hold.png");
+        var midPng = Path.Combine(dir, "mid.png");
+        var homePng = Path.Combine(dir, "home.png");
+        using (var d = hold.Encode(SKEncodedImageFormat.Png, 100)) { File.WriteAllBytes(holdPng, d.ToArray()); }
+        using (var d = mid.Encode(SKEncodedImageFormat.Png, 100)) { File.WriteAllBytes(midPng, d.ToArray()); }
+        using (var d = home.Encode(SKEncodedImageFormat.Png, 100)) { File.WriteAllBytes(homePng, d.ToArray()); }
+
+        // The ending must be a scene, not a blank: the phrase sheet stays in frame through the return.
+        // (Word inks are excluded here — the stage fades lyrics to 0 in the post-song outro, so the
+        // only thing left on the sheet is the grid itself.)
+        CountGridPixels(home).Should().BeGreaterThan(300, "the landing still shows the phrase sheet");
+        CountGridPixels(mid).Should().BeGreaterThan(300, "the mid-glide still shows the phrase sheet");
+        Console.WriteLine($"[outro-frames] hold={holdPng} mid={midPng} home={homePng}");
     }
 
     // ---------------------------------------------------------------- rendering
@@ -1047,6 +1253,27 @@ public sealed class DomeGridStyleTests
                     {
                         count++;
                     }
+                }
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Pixels painted near the reference grid-line ink (word inks and vignette use neither).</summary>
+    private static int CountGridPixels(SKBitmap bitmap)
+    {
+        var ink = DomeGridPalette.Reference.GridLine.ToSkColorWithAlpha(1f);
+        var count = 0;
+        for (var y = 0; y < bitmap.Height; y += 2)
+        {
+            for (var x = 0; x < bitmap.Width; x += 2)
+            {
+                var p = bitmap.GetPixel(x, y);
+                var d = Math.Abs(p.Red - ink.Red) + Math.Abs(p.Green - ink.Green) + Math.Abs(p.Blue - ink.Blue);
+                if (d < 24)
+                {
+                    count++;
                 }
             }
         }

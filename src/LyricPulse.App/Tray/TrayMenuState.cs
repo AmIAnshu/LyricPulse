@@ -235,6 +235,7 @@ public sealed record TrayMenuState(
         OverlayStyleId.LyricFlow => "Lyric Flow",
         OverlayStyleId.LyricFlowVisual => "Lyric Flow Visual",
         OverlayStyleId.CodeGlow => "Code Glow",
+        OverlayStyleId.CodeGlowVisual => "Code Glow Visual",
         _ => styleId.ToString()
     };
 

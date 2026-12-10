@@ -37,7 +37,7 @@ public sealed class Phase5StageAndSettingsTests
     }
 
     [Fact]
-    public async Task StageViewModel_InitializesSixteenStyles_FourPresets_AndCyclesCleanly()
+    public async Task StageViewModel_InitializesSeventeenStyles_FourPresets_AndCyclesCleanly()
     {
         await using var runtime = await CreateStartedControllerAsync();
         runtime.SetStageWindowOpen(true);
@@ -45,12 +45,12 @@ public sealed class Phase5StageAndSettingsTests
         var vm = new StageViewModel(runtime);
         vm.ApplySnapshot(runtime.SampleFrame());
 
-        vm.StyleCards.Should().HaveCount(16);
-        vm.FilteredStyleCards.Should().HaveCount(16);
+        vm.StyleCards.Should().HaveCount(17);
+        vm.FilteredStyleCards.Should().HaveCount(17);
         vm.StudioPresets.Should().HaveCount(4);
         vm.HotkeyRows.Should().HaveCount(7, "click-through lock and demo joined the five original hotkeys");
         vm.SelectedStyleInfo.StyleId.Should().Be(OverlayStyleId.Fisheye);
-        vm.StyleCounterText.Should().Be("1 / 16");
+        vm.StyleCounterText.Should().Be("1 / 17");
 
         // Next & Previous wrap-around
         vm.NextStyleCommand.Execute(null);
@@ -64,7 +64,7 @@ public sealed class Phase5StageAndSettingsTests
         vm.PreviousStyleCommand.Execute(null);
         await Task.Delay(60);
         vm.ApplySnapshot(runtime.SampleFrame());
-        vm.ActiveStyle.Should().Be(OverlayStyleId.CodeGlow);
+        vm.ActiveStyle.Should().Be(OverlayStyleId.CodeGlowVisual);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class Phase5StageAndSettingsTests
         vm.SetStyleFilterCommand.Execute("Pinned");
         vm.FilteredStyleCards.Count.Should().BeGreaterThanOrEqualTo(4);
         vm.SetStyleFilterCommand.Execute("All");
-        vm.FilteredStyleCards.Should().HaveCount(16);
+        vm.FilteredStyleCards.Should().HaveCount(17);
     }
 
     [Fact]

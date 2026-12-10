@@ -30,9 +30,10 @@ public sealed record DomePhrase(int LineIndex, SKPoint Origin, ImmutableArray<Do
 /// <summary>
 /// Deterministic world-space phrase layout for Style #12 Dome Grid, matching the reference: connector words
 /// small, content words medium, one oversized hero word per phrase on its own row; words stagger right and
-/// down across half-grid-cells with playful ±6° tilts; each new phrase starts in open grid space far from the
-/// previous one so the camera whips between them. Pure function of (lines, em size, measurer) so seeks and
-/// Gallery previews always rebuild the identical world.
+/// down across half-grid-cells with playful ±6° tilts. Phrases are placed on a finite phrase sheet: slots are
+/// filled left→right, top→down and, once the sheet is exhausted, wrap back to the top — so the camera always
+/// whips to a phrase near the top of the grid instead of receding outward toward the end of the song. Pure
+/// function of (lines, em size, measurer) so seeks and Gallery previews always rebuild the identical world.
 /// </summary>
 public sealed class DomeGridLayout
 {
@@ -42,6 +43,16 @@ public sealed class DomeGridLayout
     public const float ContentScale = 1.0f;
     public const float HeroScale = 1.85f;
     public const float BoxHeightEm = 0.92f;
+
+    /// <summary>Finite phrase sheet: slots fill left→right, top→down and wrap back to the top.</summary>
+    public const int SheetColumns = 5;
+    public const int SheetRows = 10;
+
+    /// <summary>Center-to-center spacing between sheet slots, in grid cells.</summary>
+    public const float SheetSlotPitchCells = 8f;
+
+    /// <summary>Extra clearance (in grid cells) kept between a slot's cluster and any occupied slot's.</summary>
+    public const float SheetSlotMarginCells = 3f;
 
     private DomeGridLayout(ImmutableArray<DomePhrase> phrases, float emSize)
     {
@@ -68,28 +79,37 @@ public sealed class DomeGridLayout
         var em = float.IsFinite(emSize) && emSize > 1f ? emSize : 48f;
         var cell = em * GridCellEm;
         var phrases = ImmutableArray.CreateBuilder<DomePhrase>(lines.Count);
-        var cursor = SKPoint.Empty;
-        SKRect? previousBounds = null;
+        var slots = SheetColumns * SheetRows;
+        var slotPitch = cell * (SheetSlotPitchCells + SheetSlotMarginCells);
+        var slotClearance = cell * SheetSlotMarginCells;
+        var placedBounds = new List<SKRect>(lines.Count);
 
         for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
             var line = lines[lineIndex];
-            var hash = StyleLayoutHelper.DeterministicHash(lineIndex, line.RawText);
             var local = LayoutPhraseLocal(line, lineIndex, em, cell, measureWidth);
 
-            if (previousBounds is { } prev)
+            // Finite phrase sheet: slots fill left→right, top→down and, once the sheet is
+            // exhausted, wrap back to the top — so the camera always whips within one bounded
+            // sheet instead of receding outward toward the end of the song.
+            var slot = lineIndex % slots;
+            var origin = SlotOrigin(slot, slotPitch);
+            var inflated = Inflate(Shift(local.Bounds, origin), slotClearance);
+            for (var tries = 0; tries < slots && IntersectsAny(inflated, placedBounds); tries++)
             {
-                cursor = ChooseOrigin(prev, local, hash, cell);
+                slot = (slot + 1) % slots;
+                origin = SlotOrigin(slot, slotPitch);
+                inflated = Inflate(Shift(local.Bounds, origin), slotClearance);
             }
 
             var words = local.Words
-                .Select(w => w with { Center = new SKPoint(w.Center.X + cursor.X, w.Center.Y + cursor.Y) })
+                .Select(w => w with { Center = new SKPoint(w.Center.X + origin.X, w.Center.Y + origin.Y) })
                 .ToImmutableArray();
             var bounds = words.IsEmpty
-                ? new SKRect(cursor.X - cell, cursor.Y - cell, cursor.X + cell, cursor.Y + cell)
+                ? new SKRect(origin.X - cell, origin.Y - cell, origin.X + cell, origin.Y + cell)
                 : Union(words.Select(w => w.Bounds));
-            phrases.Add(new DomePhrase(lineIndex, cursor, words, bounds));
-            previousBounds = bounds;
+            phrases.Add(new DomePhrase(lineIndex, origin, words, bounds));
+            placedBounds.Add(bounds);
         }
 
         return new DomeGridLayout(phrases.MoveToImmutable(), em);
@@ -251,23 +271,29 @@ public sealed class DomeGridLayout
         return candidate;
     }
 
-    private static SKPoint ChooseOrigin(SKRect previous, (ImmutableArray<DomeWord> Words, SKRect Bounds) next, uint hash, float cell)
+    /// <summary>World origin of sheet slot <paramref name="slot"/>: column-major across a 5 × 10 grid, 8 cells of pitch.</summary>
+    private static SKPoint SlotOrigin(int slot, float slotPitch)
     {
-        // Eight compass directions; walk into open grid space at least one cluster + 3 cells away.
-        var direction = (int)(hash % 8u);
-        var angle = (direction * 45f + ((((hash >> 8) & 0xFF) / 255f) - 0.5f) * 20f) * (MathF.PI / 180f);
-        var (sin, cos) = MathF.SinCos(angle);
-
-        var reachX = (previous.Width * 0.5f) + (next.Bounds.Width * 0.5f) + (cell * 3f);
-        var reachY = (previous.Height * 0.5f) + (next.Bounds.Height * 0.5f) + (cell * 3f);
-        var distance = MathF.Min(
-            MathF.Abs(cos) > 1e-3f ? reachX / MathF.Abs(cos) : float.MaxValue,
-            MathF.Abs(sin) > 1e-3f ? reachY / MathF.Abs(sin) : float.MaxValue);
-
-        var origin = new SKPoint(previous.MidX + (cos * distance), previous.MidY + (sin * distance));
-        // Snap phrase origins to whole grid cells.
-        return new SKPoint(MathF.Round(origin.X / cell) * cell, MathF.Round(origin.Y / cell) * cell);
+        var column = slot % SheetColumns;
+        var row = slot / SheetColumns;
+        return new SKPoint(column * slotPitch, row * slotPitch);
     }
+
+    private static bool IntersectsAny(SKRect candidate, List<SKRect> placedBounds)
+    {
+        for (var i = 0; i < placedBounds.Count; i++)
+        {
+            if (placedBounds[i].IntersectsWith(candidate))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static SKRect Shift(SKRect r, SKPoint by) =>
+        new(r.Left + by.X, r.Top + by.Y, r.Right + by.X, r.Bottom + by.Y);
 
     private static SKRect Inflate(SKRect r, float by) => new(r.Left - by, r.Top - by, r.Right + by, r.Bottom + by);
 
