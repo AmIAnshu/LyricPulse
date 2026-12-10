@@ -19,7 +19,7 @@ public sealed record ColorPresetOption(
     RgbColor Accent3);
 
 /// <summary>
-/// Canonical 16-style catalog and curated studio palettes matching
+/// Canonical 17-style catalog and curated studio palettes matching
 /// <c>design-system/lyricpulse/pages/gallery.md</c> and <c>settings.md</c>.
 /// </summary>
 public static class StyleCatalog
@@ -57,7 +57,9 @@ public static class StyleCatalog
         new(OverlayStyleId.LyricFlowVisual, "Lyric Flow Visual", "3D Stage", "Visual Icons",
             "Lyric Flow with semantic icons matched to the active word.", true, 3.8),
         new(OverlayStyleId.CodeGlow, "Code Glow", "Monospace", "Motion Blur",
-            "Each sung character types into a tilted OLED code editor in glowing syntax colours as the camera chases the caret.", false, 15.2)
+            "Each sung character types into a tilted OLED code editor in glowing syntax colours as the camera chases the caret.", false, 15.2),
+        new(OverlayStyleId.CodeGlowVisual, "Code Glow Visual", "Monospace", "Visual Icons",
+            "Code Glow with glowing inlay chips: the most resonant sung words pop a semantic icon in place as the caret passes.", true, 15.2)
     ];
 
     public static ImmutableArray<ColorPresetOption> StudioPresets { get; } =

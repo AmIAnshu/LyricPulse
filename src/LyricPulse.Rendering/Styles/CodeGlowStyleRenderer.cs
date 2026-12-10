@@ -6,6 +6,7 @@ using LyricPulse.Rendering.Color;
 using LyricPulse.Rendering.Fonts;
 using LyricPulse.Rendering.Host;
 using LyricPulse.Rendering.Legibility;
+using LyricPulse.Rendering.Motion;
 using SkiaSharp;
 
 namespace LyricPulse.Rendering.Styles;
@@ -21,6 +22,11 @@ namespace LyricPulse.Rendering.Styles;
 /// All projection is affine (translate, rotate, scale). Paints, paths and mask filters are cached; glyph runs are
 /// shaped once per line and reveal by clipping, so typing allocates nothing per frame. DesktopOverlay draws the
 /// code over a soft inset scrim only, keeping all four corners at alpha 0.
+/// </para>
+/// <para>
+/// <c>CodeGlowVisual</c> is the same editor with semantic inlay-hint chips: a word that resolves to a visual gets a
+/// glowing icon badge inline after the identifier. Chip width is reserved during layout, so the caret, the camera
+/// and the carriage-return whip pan stay identical whether or not a line carries visuals.
 /// </para>
 /// </summary>
 public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageCompositeStyle, IOwnsInstrumentalPresentation
@@ -68,6 +74,12 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
     private static readonly SKColor ChromeInk = new(0x8A, 0x90, 0x9E);
     private static readonly SKColor TsBadge = new(0x3B, 0x4A, 0x6B);
 
+    /// <summary>
+    /// Inlay-hint chip inks for the Visual variant: a warm slate body so the glyph reads against both the OLED
+    /// black and the lit active band, and an amber hairline harmonized with the caret glow.
+    /// </summary>
+    internal static readonly SKColor ChipFillInk = new(0x2C, 0x22, 0x14);
+
     private static readonly Ember[] Embers = CreateEmbers();
 
     private readonly CodeGlowCamera _camera = new();
@@ -79,6 +91,11 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
     private readonly SKPaint _strokePaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
     private readonly SKPath _squigglePath = new();
     private readonly SKRoundRect _clipRoundRect = new();
+    private readonly SKPaint _chipFillPaint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
+    private readonly SKPaint _chipBorderPaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };
+
+    private readonly bool _withVisuals;
+    private readonly ReactiveVisualIconRenderer? _icons;
 
     private FontAssetRegistry? _fonts;
     private LyricsDocument? _layoutDocument;
@@ -96,11 +113,35 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
     private float _lastCaretX = float.NaN;
     private float _terminalReveal;
     private double _emberClock;
+    private SpringState _chipPop = SpringState.AtRest(1.0f);
+    private (int Line, int Word) _lastChipPoppedKey = (-1, -1);
     private bool _disposed;
 
-    public OverlayStyleId StyleId => OverlayStyleId.CodeGlow;
+    /// <param name="withVisuals">
+    /// When true this instance registers as <see cref="OverlayStyleId.CodeGlowVisual"/> and draws a semantic
+    /// inlay-hint chip inline after words that resolve to a visual.
+    /// </param>
+    public CodeGlowStyleRenderer(bool withVisuals = false)
+    {
+        _withVisuals = withVisuals;
+        _icons = withVisuals ? new ReactiveVisualIconRenderer() : null;
+    }
+
+    public OverlayStyleId StyleId => _withVisuals ? OverlayStyleId.CodeGlowVisual : OverlayStyleId.CodeGlow;
 
     internal CodeGlowCamera Camera => _camera;
+
+    /// <summary>How many semantic inlay-hint chips one line may carry, strongest matches first.</summary>
+    internal const int VisualChipLimit = 3;
+
+    /// <summary>
+    /// Editor-space width reserved for one chip, in em of the editor font. Reserved during layout so the caret,
+    /// the camera and the carriage-return whip pan read the same token positions whether or not a line has visuals.
+    /// </summary>
+    internal const float VisualChipSlotEm = 1.32f;
+
+    /// <summary>A chip springs in once this share of its word is typed.</summary>
+    internal const float ChipPopAfterWordFraction = 0.65f;
 
     public void ResetState()
     {
@@ -112,6 +153,8 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         _terminalReveal = 0f;
         _lastIntroCountdown = -1;
         _frameIntro = IntroState.Inactive;
+        _chipPop = SpringState.AtRest(1.0f);
+        _lastChipPoppedKey = (-1, -1);
         _camera.SnapTo(SKPoint.Empty);
     }
 
@@ -146,13 +189,14 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         var caret = ResolveCaret(packet, slice, _fonts);
         UpdateCamera(packet, caret, dt);
         var introChanging = AdvanceIntro(packet, slice);
+        var chipsMoving = _withVisuals && AdvanceChipPop(packet, caret, dt);
 
         if (reduced)
         {
             return terminalMoving || introChanging;
         }
 
-        return !_camera.IsAtRest || terminalMoving || introChanging || playing;
+        return !_camera.IsAtRest || terminalMoving || introChanging || chipsMoving || playing;
     }
 
     public void Render(in StyleRenderContext context, in LifecycleFrameState lifecycle)
@@ -247,6 +291,9 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         _strokePaint.Dispose();
         _squigglePath.Dispose();
         _clipRoundRect.Dispose();
+        _chipFillPaint.Dispose();
+        _chipBorderPaint.Dispose();
+        _icons?.Dispose();
     }
 
     // ------------------------------------------------------------------ caret & camera
@@ -325,6 +372,51 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
     /// <summary>The camera aims at the caret, a little above its baseline (the optical centre of the text).</summary>
     internal static SKPoint CameraTarget(CaretState caret) =>
         new(caret.X, caret.BaselineY - (caret.FontSize * 0.34f));
+
+    /// <summary>
+    /// Springs the active word's inlay-hint chip in once most of that word is typed. Only the word the caret is
+    /// on pops; already-typed words and past lines hold their chips at rest, so a line never re-pops as it scrolls.
+    /// </summary>
+    private bool AdvanceChipPop(FrameRenderPacket packet, CaretState caret, float dt)
+    {
+        if (packet.ReducedMotion)
+        {
+            _chipPop = SpringState.AtRest(1.0f);
+            return false;
+        }
+
+        _chipPop = _chipPop.Step(SpringTokens.IconPop, dt);
+
+        var word = caret.Cursor.Word;
+        if (caret.Line is not { } layout || word < 0 || caret.Cursor.Fraction < ChipPopAfterWordFraction)
+        {
+            return !_chipPop.IsAtRest;
+        }
+
+        var key = (layout.LineIndex, word);
+        if (key == _lastChipPoppedKey || !ChipAt(layout, word))
+        {
+            return !_chipPop.IsAtRest;
+        }
+
+        _lastChipPoppedKey = key;
+        _chipPop = new SpringState(Value: 0.30f, Velocity: 0f, Target: 1.00f);
+        return true;
+    }
+
+    /// <summary>True when the layout reserved an inlay-hint chip for this sung word of the active line.</summary>
+    private static bool ChipAt(LineLayout layout, int word)
+    {
+        foreach (var token in layout.Tokens)
+        {
+            if (token.HasChip && token.Spec.WordIndex == word)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private CaretState PrepareForRender(in StyleRenderContext context)
     {
@@ -509,8 +601,8 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
             DrawGutter(canvas, fonts, caret, metrics, view, textOpacity);
             if (drawText && textOpacity > 0.004f)
             {
-                DrawPastLines(canvas, packet, fonts, caret, metrics, view, textOpacity, desktop);
-                DrawActiveLine(canvas, caret, metrics, textOpacity, desktop);
+                DrawPastLines(canvas, in context, caret, metrics, view, textOpacity, desktop);
+                DrawActiveLine(canvas, in context, caret, metrics, textOpacity, desktop);
                 DrawCaret(canvas, packet, fonts, caret, metrics, textOpacity, beat);
             }
         }
@@ -694,14 +786,15 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
 
     private void DrawPastLines(
         SKCanvas canvas,
-        FrameRenderPacket packet,
-        FontAssetRegistry fonts,
+        in StyleRenderContext context,
         CaretState caret,
         EditorMetrics m,
         SKRect view,
         float opacity,
         bool desktop)
     {
+        var packet = context.Packet;
+        var fonts = context.Fonts;
         var document = packet.SceneSnapshot.Document ?? packet.PlaybackSnapshot?.Document;
         if (document is null)
         {
@@ -727,7 +820,7 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
             var alpha = (distance <= 1 ? 0.62f : 0.42f * MathF.Pow(0.72f, distance - 2)) * opacity;
             var depthBlur = distance >= 2 ? MathF.Min(m.FontSize * 0.11f, m.FontSize * 0.032f * (distance - 1)) : 0f;
             var layout = GetLine(document.Lines[index], fonts, m.FontSize);
-            DrawCodeLine(canvas, layout, CodeCursor.Complete(Math.Max(1, layout.Spec.WordCount)), y, m, alpha, bloom: 0f, depthBlur, desktopHalo: desktop);
+            DrawCodeLine(canvas, in context, layout, CodeCursor.Complete(Math.Max(1, layout.Spec.WordCount)), y, m, alpha, bloom: 0f, depthBlur, desktopHalo: desktop, drawChips: true);
             if (layout.Spec.HasLint)
             {
                 DrawLintChip(canvas, fonts, layout.Width + (m.FontSize * 0.7f), y, m.FontSize, alpha);
@@ -735,7 +828,7 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         }
     }
 
-    private void DrawActiveLine(SKCanvas canvas, CaretState caret, EditorMetrics m, float opacity, bool desktop)
+    private void DrawActiveLine(SKCanvas canvas, in StyleRenderContext context, CaretState caret, EditorMetrics m, float opacity, bool desktop)
     {
         if (caret.Line is not { } layout)
         {
@@ -750,14 +843,14 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
             canvas.ClipRect(new SKRect(m.GutterLeft - m.FontSize, bandBottom, layout.Width + (m.FontSize * 4f), bandBottom + (m.FontSize * 0.75f)));
             canvas.Translate(0f, bandBottom * 2f);
             canvas.Scale(1f, -1f);
-            DrawCodeLine(canvas, layout, caret.Cursor, caret.BaselineY, m, 0.16f * opacity, bloom: 0f, depthBlur: m.FontSize * 0.04f, desktopHalo: false);
+            DrawCodeLine(canvas, in context, layout, caret.Cursor, caret.BaselineY, m, 0.16f * opacity, bloom: 0f, depthBlur: m.FontSize * 0.04f, desktopHalo: false);
         }
         finally
         {
             canvas.RestoreToCount(mirror);
         }
 
-        DrawCodeLine(canvas, layout, caret.Cursor, caret.BaselineY, m, opacity, bloom: desktop ? 0.55f : 0.9f, depthBlur: 0f, desktopHalo: desktop, ghost: true);
+        DrawCodeLine(canvas, in context, layout, caret.Cursor, caret.BaselineY, m, opacity, bloom: desktop ? 0.55f : 0.9f, depthBlur: 0f, desktopHalo: desktop, ghost: true, drawChips: true, activeChipWord: caret.Cursor.Word);
         if (layout.Spec.HasLint && caret.Cursor.IsComplete(layout.Spec.WordCount))
         {
             DrawLintChip(canvas, _fonts!, layout.Width + (m.FontSize * 0.7f), caret.BaselineY, m.FontSize, opacity);
@@ -766,6 +859,7 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
 
     private void DrawCodeLine(
         SKCanvas canvas,
+        in StyleRenderContext context,
         LineLayout layout,
         CodeCursor cursor,
         float baseline,
@@ -774,7 +868,9 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         float bloom,
         float depthBlur,
         bool desktopHalo,
-        bool ghost = false)
+        bool ghost = false,
+        bool drawChips = false,
+        int activeChipWord = -1)
     {
         if (alpha <= 0.004f)
         {
@@ -832,6 +928,66 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
             {
                 DrawSquiggle(canvas, token.X, token.X + cut, baseline + (s * 0.2f), s, alpha);
             }
+
+            // Semantic inlay hint: the badge the editor would surface after a word the lexicon resolved.
+            if (drawChips && token.HasChip && reveal >= ChipPopAfterWordFraction)
+            {
+                DrawVisualChip(canvas, in context, token, baseline, s, alpha, isActive: activeChipWord == token.Spec.WordIndex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// One semantic inlay-hint chip, centred inside the slot <see cref="LineLayout.Build"/> reserved after its
+    /// token. Spring-scaled about its own centre only, so the chip grows in place without moving the caret.
+    /// </summary>
+    private void DrawVisualChip(
+        SKCanvas canvas,
+        in StyleRenderContext context,
+        in TokenLayout token,
+        float baseline,
+        float s,
+        float alpha,
+        bool isActive)
+    {
+        if (_icons is null || token.Visual is not { } visual)
+        {
+            return;
+        }
+
+        var chipW = s * 1.06f;
+        var chipH = s * 1.02f;
+        var centerX = token.X + token.Width + ((VisualChipSlotEm * s) * 0.5f);
+        var centerY = baseline - (chipH * 0.34f);
+        var corner = LayoutMath.Clamp(chipH * 0.28f, 4f, 12f);
+        var edge = HarmonizedCaretGlow(context.Packet);
+        var pop = isActive && !context.Packet.ReducedMotion ? _chipPop.Value : 1.0f;
+
+        var save = canvas.Save();
+        try
+        {
+            if (isActive && context.Packet.EffectiveAudioMetrics.BeatPulse > 0.01f)
+            {
+                _chipFillPaint.MaskFilter = GetBlur(s * 0.34f);
+                _chipFillPaint.Color = edge.WithAlpha(ToByte(0.42f * alpha * context.Packet.EffectiveAudioMetrics.BeatPulse));
+                canvas.DrawRoundRect(new SKRect(centerX - (chipW * 0.5f), centerY - (chipH * 0.5f), centerX + (chipW * 0.5f), centerY + (chipH * 0.5f)), corner, corner, _chipFillPaint);
+                _chipFillPaint.MaskFilter = null;
+            }
+
+            canvas.Translate(centerX, centerY);
+            canvas.Scale(pop, pop);
+            var rect = new SKRect(-chipW * 0.5f, -chipH * 0.5f, chipW * 0.5f, chipH * 0.5f);
+
+            _chipFillPaint.Color = ChipFillInk.WithAlpha(ToByte((isActive ? 0.72f : 0.48f) * alpha));
+            canvas.DrawRoundRect(rect, corner, corner, _chipFillPaint);
+            _chipBorderPaint.Color = edge.WithAlpha(ToByte((isActive ? 0.88f : 0.44f) * alpha));
+            canvas.DrawRoundRect(rect, corner, corner, _chipBorderPaint);
+
+            _icons.DrawVisual(canvas, in context, visual, centerX: 0f, centerY: 0f, iconSizeDip: chipH * 0.80f, opacity: alpha, isActive: isActive);
+        }
+        finally
+        {
+            canvas.RestoreToCount(save);
         }
     }
 
@@ -1082,7 +1238,7 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         }
 
         var metrics = EditorMetrics.For(fontSize, MeasureCharWidth(fonts, fontSize));
-        var layout = LineLayout.Build(line, CodeGlowCodifier.Codify(line, _repeatedWords), fonts, fontSize, metrics.IndentX);
+        var layout = LineLayout.Build(line, CodeGlowCodifier.Codify(line, _repeatedWords), fonts, fontSize, metrics.IndentX, withVisualChips: _withVisuals);
         _lines[line.Index] = layout;
         return layout;
     }
@@ -1416,13 +1572,20 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         public void Dispose() => Blob?.Dispose();
     }
 
-    internal readonly record struct TokenLayout(CodeTokenSpec Spec, float X, ShapedText Shaped)
+    internal readonly record struct TokenLayout(
+        CodeTokenSpec Spec,
+        float X,
+        ShapedText Shaped,
+        WordVisualMatch? Visual = null)
     {
         public SKTextBlob? Blob => Shaped.Blob;
 
         public float Width => Shaped.Width;
 
         public float FontSize => Shaped.FontSize;
+
+        /// <summary>True when this token is followed by a reserved semantic inlay-hint chip.</summary>
+        public bool HasChip => Visual is not null;
 
         public float CutAt(float reveal) => Shaped.CutAt(reveal);
     }
@@ -1449,18 +1612,103 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         /// <summary>Editor-space x where the line ends.</summary>
         public float Width { get; }
 
-        public static LineLayout Build(LyricLine line, CodeLineSpec spec, FontAssetRegistry fonts, float fontSize, float startX)
+        public static LineLayout Build(
+            LyricLine line,
+            CodeLineSpec spec,
+            FontAssetRegistry fonts,
+            float fontSize,
+            float startX,
+            bool withVisualChips = false)
         {
+            var chips = withVisualChips ? PlanVisualChips(line, spec) : null;
             var tokens = new TokenLayout[spec.Tokens.Length];
             var x = startX;
             for (var i = 0; i < tokens.Length; i++)
             {
                 var shaped = ShapedText.Create(spec.Tokens[i].Text, fonts, fontSize);
-                tokens[i] = new TokenLayout(spec.Tokens[i], x, shaped);
+                var visual = chips is not null ? chips[i] : null;
+                tokens[i] = new TokenLayout(spec.Tokens[i], x, shaped, visual);
                 x += shaped.Width;
+
+                // The slot is reserved here, before the caret or the camera ever reads a token position.
+                if (visual is not null)
+                {
+                    x += fontSize * VisualChipSlotEm;
+                }
             }
 
             return new LineLayout(line, spec, tokens, x);
+        }
+
+        /// <summary>
+        /// Decides which sung words of this line get an inlay-hint chip, strongest lexicon matches first. The plan
+        /// reads only the lyric line (never the packet), so the cached layout stays identical across seeks,
+        /// palettes and visual preferences - the same rule the Dome Grid sticker plan follows.
+        /// </summary>
+        private static WordVisualMatch?[] PlanVisualChips(LyricLine line, CodeLineSpec spec)
+        {
+            var chips = new WordVisualMatch?[spec.Tokens.Length];
+            if (line.Words.IsEmpty)
+            {
+                return chips;
+            }
+
+            var chosen = new int[VisualChipLimit];
+            var scores = new float[VisualChipLimit];
+            var count = 0;
+            for (var i = 0; i < spec.Tokens.Length; i++)
+            {
+                var token = spec.Tokens[i];
+
+                // Sung identifiers only: punctuation and the repeated-word pill already carry their own signal.
+                if (token.Rule != CodeRevealRule.Word || token.IsPill)
+                {
+                    continue;
+                }
+
+                if (token.WordIndex < 0 || token.WordIndex >= line.Words.Length)
+                {
+                    continue;
+                }
+
+                var word = line.Words[token.WordIndex];
+                if (word.Visual is not { } visual || StyleLayoutHelper.IsConnectorWord(word.Text))
+                {
+                    continue;
+                }
+
+                // Exact lexicon hits beat stems and semantic neighbours; ties go to the later (usually stressed) word.
+                var score = visual.Confidence + (visual.IsExactMatch ? 1f : 0f);
+                if (count < VisualChipLimit)
+                {
+                    chosen[count] = i;
+                    scores[count] = score;
+                    count++;
+                    continue;
+                }
+
+                var weakest = 0;
+                for (var slot = 1; slot < VisualChipLimit; slot++)
+                {
+                    if (scores[slot] <= scores[weakest])
+                    {
+                        weakest = slot;
+                    }
+                }
+
+                if (score >= scores[weakest])
+                {
+                    chosen[weakest] = i;
+                    scores[weakest] = score;
+                }
+            }
+
+            for (var slot = 0; slot < count; slot++)
+            {
+                chips[chosen[slot]] = line.Words[spec.Tokens[chosen[slot]].WordIndex].Visual;
+            }
+
+            return chips;
         }
 
         public void Dispose()

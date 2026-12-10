@@ -18,7 +18,7 @@ namespace LyricPulse.App;
 /// <summary>
 /// Fast headless startup verification runner invoked by <c>LyricPulse.App.exe --smoke-test</c>.
 /// Validates Win32 platform options, DI wiring, all 5 bundled fonts, all 3 SkSL shaders,
-/// 12-line Neon Horizon visual matching, non-empty transparent pixel output for all 16 styles,
+/// 12-line Neon Horizon visual matching, non-empty transparent pixel output for all 17 styles,
 /// and adaptive tray icon synthesis.
 /// </summary>
 internal static class SmokeTestRunner
@@ -87,7 +87,7 @@ internal static class SmokeTestRunner
             return 2;
         }
 
-        // 2. Render all 16 styles on a transparent DesktopOverlay surface across two word timestamps
+        // 2. Render all 17 styles on a transparent DesktopOverlay surface across two word timestamps
         //    so springs/velocity activate and foreground lyric pixels are verified without backdrop masking.
         var allStyles = Enum.GetValues<OverlayStyleId>();
         var renderInfo = new SKImageInfo(640, 240, SKColorType.Bgra8888, SKAlphaType.Premul);

@@ -162,7 +162,7 @@ public sealed class KineticStylesMvpTests
     {
         using var router = new LyricStyleRouter();
 
-        router.RegisteredStyles.Should().HaveCount(16);
+        router.RegisteredStyles.Should().HaveCount(17);
         router.RegisteredStyles.Should().Contain(Enum.GetValues<OverlayStyleId>());
         router.ResolveRenderer(OverlayStyleId.Constellation).StyleId.Should().Be(OverlayStyleId.Constellation);
         router.ResolveRenderer((OverlayStyleId)999).StyleId.Should().Be(OverlayStyleId.Fisheye);
