@@ -273,7 +273,9 @@ public sealed class DiskLyricsCache : ILyricsCache
                 envelope.RomanizedPayload)
         };
 
-        return new LyricsResult(status, doc);
+        return status == LyricsStatus.Synced && !LyricsTimelineValidation.FitsTrack(doc)
+            ? null
+            : new LyricsResult(status, doc);
     }
 
     private static (string Format, string? Raw, string? Translation, string? Romanized) SerializeDocumentPayloads(LyricsResult result)

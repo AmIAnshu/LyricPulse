@@ -232,6 +232,9 @@ public sealed record TrayMenuState(
         OverlayStyleId.VinylGroove => "Glass Stage",
         OverlayStyleId.DomeGrid => "Dome Grid",
         OverlayStyleId.DomeGridVisual => "Dome Grid Visual",
+        OverlayStyleId.LyricFlow => "Lyric Flow",
+        OverlayStyleId.LyricFlowVisual => "Lyric Flow Visual",
+        OverlayStyleId.CodeGlow => "Code Glow",
         _ => styleId.ToString()
     };
 

@@ -18,7 +18,7 @@ namespace LyricPulse.App;
 /// <summary>
 /// Fast headless startup verification runner invoked by <c>LyricPulse.App.exe --smoke-test</c>.
 /// Validates Win32 platform options, DI wiring, all 5 bundled fonts, all 3 SkSL shaders,
-/// 12-line Neon Horizon visual matching, non-empty transparent pixel output for all 13 styles,
+/// 12-line Neon Horizon visual matching, non-empty transparent pixel output for all 16 styles,
 /// and adaptive tray icon synthesis.
 /// </summary>
 internal static class SmokeTestRunner
@@ -87,7 +87,7 @@ internal static class SmokeTestRunner
             return 2;
         }
 
-        // 2. Render all 13 styles on a transparent DesktopOverlay surface across two word timestamps
+        // 2. Render all 16 styles on a transparent DesktopOverlay surface across two word timestamps
         //    so springs/velocity activate and foreground lyric pixels are verified without backdrop masking.
         var allStyles = Enum.GetValues<OverlayStyleId>();
         var renderInfo = new SKImageInfo(640, 240, SKColorType.Bgra8888, SKAlphaType.Premul);
@@ -97,6 +97,7 @@ internal static class SmokeTestRunner
             var phaseSec = LyricStyleRouter.GetGalleryPreviewPhaseOffsetSeconds(styleId);
             var step1Snap = demoSnapshot with
             {
+                EffectivePosition = TimeSpan.FromSeconds(phaseSec),
                 ActiveSlice = ActiveLyricSlice.Resolve(annotatedDemo, TimeSpan.FromSeconds(phaseSec)),
                 Settings = deterministicSettings with { ActiveStyle = styleId },
                 IsOsReducedMotion = false,
@@ -116,6 +117,7 @@ internal static class SmokeTestRunner
             var phase2Sec = phaseSec + 0.45;
             var step2Snap = step1Snap with
             {
+                EffectivePosition = TimeSpan.FromSeconds(phase2Sec),
                 ActiveSlice = ActiveLyricSlice.Resolve(annotatedDemo, TimeSpan.FromSeconds(phase2Sec)),
                 AudioMetrics = AudioSpectrumAnalyzer.ComputeSyntheticPulse(phase2Sec, isPlaying: true, partyEnergy: 1.15f)
             };

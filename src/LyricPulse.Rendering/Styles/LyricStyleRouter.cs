@@ -7,9 +7,10 @@ namespace LyricPulse.Rendering.Styles;
 
 /// <summary>
 /// Authoritative <see cref="ILyricSceneRenderer"/> coordinating <see cref="StageBackdropRenderer"/>,
-/// <see cref="PlaybackLifecycleChoreographer"/>, and all 13 registered kinetic lyric styles
+/// <see cref="PlaybackLifecycleChoreographer"/>, and all 16 registered kinetic lyric styles
 /// (<c>Fisheye</c>, <c>FisheyeVisual</c>, <c>Codestyle</c>, <c>CodestyleVisual</c>, <c>VisualStack</c>,
-/// <c>Constellation</c>, <c>SpidersWeb</c>, <c>NodeLine</c>, <c>KineticWall</c>, <c>Messages</c>, <c>VinylGroove</c>, <c>DomeGrid</c>, <c>DomeGridVisual</c>).
+/// <c>Constellation</c>, <c>SpidersWeb</c>, <c>NodeLine</c>, <c>KineticWall</c>, <c>Messages</c>, <c>VinylGroove</c>,
+/// <c>DomeGrid</c>, <c>DomeGridVisual</c>, <c>LyricFlow</c>, <c>LyricFlowVisual</c>, <c>CodeGlow</c>).
 /// Synchronizes cross-thread Advance/Render/Dispose, honors per-frame <c>StyleOverride</c> for
 /// simultaneous Gallery previews, and preserves spring velocity across timing offset nudges.
 /// </summary>
@@ -67,6 +68,9 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             _styles[OverlayStyleId.VinylGroove] = new VinylGrooveStyleRenderer();
             _styles[OverlayStyleId.DomeGrid] = new DomeGridStyleRenderer();
             _styles[OverlayStyleId.DomeGridVisual] = new DomeGridStyleRenderer(withVisuals: true);
+            _styles[OverlayStyleId.LyricFlow] = new LyricFlowStyleRenderer();
+            _styles[OverlayStyleId.LyricFlowVisual] = new LyricFlowStyleRenderer(withVisuals: true);
+            _styles[OverlayStyleId.CodeGlow] = new CodeGlowStyleRenderer();
         }
 
         _fallbackStyle = _styles.TryGetValue(OverlayStyleId.Fisheye, out var fisheye)
@@ -93,7 +97,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
 
     /// <summary>
     /// Returns the canonical staggered Neon Horizon phase offset (in seconds) for a Gallery live preview card
-    /// so all 13 style cards display their signature lyrics asynchronously per MOTION_AND_STYLES.md section 7.3.
+    /// so all 16 style cards display their signature lyrics asynchronously per MOTION_AND_STYLES.md section 7.3.
     /// </summary>
     public static double GetGalleryPreviewPhaseOffsetSeconds(OverlayStyleId styleId) =>
         StyleLayoutHelper.GetGalleryPreviewPhaseOffsetSeconds(styleId);
@@ -168,7 +172,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
         packet.ShouldDrawStageBackdrop
         && packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas
         && packet.StageBackdrop != StageBackdropMode.AlbumArtBlur
-        && packet.EffectiveStyle is not (OverlayStyleId.VinylGroove or OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual)
+        && packet.EffectiveStyle is not (OverlayStyleId.VinylGroove or OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual or OverlayStyleId.CodeGlow)
         && (packet.PlaybackSnapshot?.Settings.EdgeGlowMode ?? AppSettings.Default.EdgeGlowMode) == EdgeGlowMode.NeonRush;
 
     public void Render(in StyleRenderContext context)
@@ -220,6 +224,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             _visualizer.Render(in context);
             _edgeGlow.Render(in context);
 
+            var ownsInstrumental = resolvedStyle is IOwnsInstrumentalPresentation;
             if (compositeStageMode && resolvedStyle is IStageCompositeStyle compositeForeground)
             {
                 var opacitySave = context.Legibility.BeginGlobalOpacityLayer(canvas, LayoutMath.Clamp(packet.GlobalOpacity, 0f, 1f));
@@ -232,9 +237,12 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
                     LegibilityPipeline.EndGlobalOpacityLayer(canvas, opacitySave);
                 }
             }
-            else if (lifecycle.ShouldRenderLyrics)
+            else if (lifecycle.ShouldRenderLyrics || (ownsInstrumental && lifecycle.ShowInstrumentalIndicator))
             {
-                var effectiveOpacity = LayoutMath.Clamp(packet.GlobalOpacity * lifecycle.ContentOpacity, 0f, 1f);
+                var contentOpacity = ownsInstrumental
+                    ? MathF.Max(lifecycle.ContentOpacity, lifecycle.InstrumentalOpacity)
+                    : lifecycle.ContentOpacity;
+                var effectiveOpacity = LayoutMath.Clamp(packet.GlobalOpacity * contentOpacity, 0f, 1f);
                 if (effectiveOpacity > 0.004f)
                 {
                     var opacitySave = context.Legibility.BeginGlobalOpacityLayer(canvas, effectiveOpacity);
@@ -249,7 +257,11 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
                 }
             }
 
-            if (lifecycle.ShowInstrumentalIndicator)
+            if (PlaybackLifecycleChoreographer.ShouldShowMissingLyricsNote(packet))
+            {
+                _lifecycle.DrawMissingLyricsNote(in context);
+            }
+            else if (lifecycle.ShowInstrumentalIndicator && !ownsInstrumental)
             {
                 _lifecycle.DrawInstrumentalIndicator(in context, in lifecycle);
             }

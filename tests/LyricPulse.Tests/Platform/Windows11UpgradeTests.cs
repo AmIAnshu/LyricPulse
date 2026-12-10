@@ -67,7 +67,7 @@ public sealed class Windows11UpgradeTests
 
         var doc = XDocument.Load(manifestPath);
         var identity = doc.Descendants().Single(e => e.Name.LocalName == "assemblyIdentity");
-        identity.Attribute("version")?.Value.Should().Be("1.3.0.0");
+        identity.Attribute("version")?.Value.Should().Be("2.0.0.0");
 
         var execLevel = doc.Descendants().Single(e => e.Name.LocalName == "requestedExecutionLevel");
         execLevel.Attribute("level")?.Value.Should().Be("asInvoker");

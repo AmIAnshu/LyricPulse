@@ -211,7 +211,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
 
             for (var i = Math.Min(slice.ActiveLineIndex, messages.Length - 1); i >= 0 && age < maxCount; i--)
             {
-                var (text, outgoing) = messages[i];
+                var (text, outgoing, _, _) = messages[i];
                 if (text is null)
                 {
                     continue;

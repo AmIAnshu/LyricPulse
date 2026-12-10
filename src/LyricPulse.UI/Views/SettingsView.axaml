@@ -860,6 +860,8 @@
               <ToggleSwitch Grid.Column="1" IsChecked="{Binding CheckForUpdatesOnStartup}"
                             AutomationProperties.LabeledBy="{Binding #StartupUpdateLabel}"/>
             </Grid>
+            <Button Classes="seg" Content="Check for updates…" HorizontalAlignment="Left"
+                    Command="{Binding CheckForUpdatesCommand}"/>
           </StackPanel>
 
           <Border Classes="divider"/>

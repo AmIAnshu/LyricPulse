@@ -126,6 +126,34 @@ public sealed class LyricsProvidersAndOrchestratorTests : IDisposable
     }
 
     [Fact]
+    public async Task LrcLibLyricsProvider_SkipsHigherScoredTimingsThatOutlastRecording()
+    {
+        const string bad = """
+            {"trackName":"Timing Test","artistName":"Band","duration":157.2,"syncedLyrics":"[00:17.52]<00:17.52>Opening\n[02:51.43]Wrong end"}
+            """;
+        const string wrongEdit = """
+            {"trackName":"Timing Test","artistName":"Band","duration":166.2,"syncedLyrics":"[00:17.52]<00:17.52>Opening\n[02:29.00]Wrong edit"}
+            """;
+        const string good = """
+            {"trackName":"Timing Test","artistName":"Band","duration":161.0,"syncedLyrics":"[00:17.52]Opening\n[02:32.00]Fits"}
+            """;
+        using var client = new HttpClient(new StubHttpMessageHandler(request =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(request.RequestUri!.AbsolutePath == "/api/get" ? bad : $"[{bad},{wrongEdit},{good}]",
+                    Encoding.UTF8, "application/json"),
+            })) { BaseAddress = new Uri("https://lrclib.net") };
+        using var provider = new LrcLibLyricsProvider(client, _parser, _normalizer,
+            NullLogger<LrcLibLyricsProvider>.Instance);
+        var track = _normalizer.CreateIdentity("Timing Test", "Band", "", TimeSpan.FromSeconds(157.2));
+
+        var result = await provider.FetchAsync(track);
+
+        result.Status.Should().Be(LyricsStatus.Synced);
+        result.Document!.Lines[^1].StartTime.Should().Be(TimeSpan.FromSeconds(152));
+    }
+
+    [Fact]
     public async Task LrcLibLyricsProvider_Honors429RetryAfterAndCooldown()
     {
         var callCount = 0;
@@ -273,6 +301,25 @@ public sealed class LyricsProvidersAndOrchestratorTests : IDisposable
 
         now = now.AddHours(25);
         (await cache.TryGetAsync(missingTrack)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task DiskLyricsCache_IgnoresExistingSyncedLyricsThatOutlastRecording()
+    {
+        var track = _normalizer.CreateIdentity("Timing Test", "Band", "", TimeSpan.FromSeconds(157.2));
+        const string timings = "[00:17.52]Opening\n[02:51.43]Last line";
+        var doc = _parser.ParseLrc(track, timings, LyricsSourceKind.LrcLib, "LRCLIB", false);
+        var cache = new DiskLyricsCache(_tempDir, _parser);
+        await cache.SetAsync(track, new LyricsResult(LyricsStatus.Synced, doc));
+
+        (await cache.TryGetAsync(track)).Should().BeNull();
+
+        var longerTrack = _normalizer.CreateIdentity("Timing Test", "Band", "", TimeSpan.FromSeconds(206.28));
+        var longerDoc = _parser.ParseLrc(longerTrack, timings, LyricsSourceKind.LrcLib, "LRCLIB", false);
+        await cache.SetAsync(longerTrack, new LyricsResult(LyricsStatus.Synced, longerDoc));
+        var longerHit = await cache.TryGetAsync(longerTrack);
+        longerHit.Should().NotBeNull();
+        longerHit!.Status.Should().Be(LyricsStatus.Synced);
     }
 
     [Fact]

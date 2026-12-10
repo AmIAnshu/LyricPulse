@@ -39,7 +39,7 @@ jobs:
 
       - name: Verify clean non-self-extracting portable release & smoke test
         shell: pwsh
-        run: .\scripts\build-windows-release.ps1 -Version 1.3.0
+        run: .\scripts\build-windows-release.ps1 -Version 2.0.0
 
       - name: Guard against accidentally committed scratch/planning directories
         shell: pwsh

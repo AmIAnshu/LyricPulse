@@ -284,6 +284,31 @@ public sealed class PlaybackLifecycleChoreographer : IDisposable
             : $"Offset: +{absStr}s ({direction}{limitTag})";
     }
 
+    internal static bool ShouldShowMissingLyricsNote(FrameRenderPacket packet) =>
+        packet.PlaybackSnapshot is { Track: not null, PlaybackState: MediaPlaybackState.Playing } snapshot &&
+        (packet.SurfaceMode is StageRenderSurfaceMode.StageCanvas or StageRenderSurfaceMode.GalleryCard || snapshot.IsLyricsVisible) &&
+        (snapshot.LyricsStatus is LyricsStatus.NotFound or LyricsStatus.PlainOnly ||
+         (snapshot.LyricsStatus == LyricsStatus.Instrumental && !snapshot.Settings.HideDuringInstrumentals));
+
+    internal void DrawMissingLyricsNote(in StyleRenderContext context)
+    {
+        var packet = context.Packet;
+        var (x, y) = StyleLayoutHelper.ComputeAnchorPoint(packet);
+        var size = packet.IsCompactCard ? 16f : Math.Clamp(packet.BaseFontSizeDip * 0.62f, 22f, 42f);
+        var opacity = Math.Clamp(packet.GlobalOpacity, 0f, 1f);
+        _dotHaloPaint.Color = LegibilityStyleSpec.ScaleAlpha(DotHaloBase, opacity);
+        context.Canvas.DrawCircle(x, y, size * 0.76f, _dotHaloPaint);
+
+        var accent = packet.Palette.AccentColor1;
+        _dotPaint.Color = new RgbColor(
+            (byte)((accent.R + 255) / 2), (byte)((accent.G + 255) / 2), (byte)((accent.B + 255) / 2))
+            .ToSkColorWithAlpha(opacity);
+        context.Canvas.DrawOval(x - size * 0.15f, y + size * 0.28f, size * 0.25f, size * 0.17f, _dotPaint);
+        context.Canvas.DrawRect(x, y - size * 0.43f, size * 0.10f, size * 0.72f, _dotPaint);
+        context.Canvas.DrawRoundRect(new SKRect(x, y - size * 0.43f, x + size * 0.42f, y - size * 0.24f),
+            size * 0.06f, size * 0.06f, _dotPaint);
+    }
+
     public void DrawInstrumentalIndicator(in StyleRenderContext context, in LifecycleFrameState lifecycle)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

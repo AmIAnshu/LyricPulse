@@ -278,7 +278,7 @@ public sealed partial class LrcLibLyricsProvider : ILyricsProvider, IDisposable
             ? Math.Abs(dto.Duration.Value - track.Duration.TotalSeconds)
             : 0.0;
 
-        if (maxAllowedDurationDeltaSec.HasValue && durationDelta > 8.0)
+        if (durationDelta > LyricsTimelineValidation.MaxRecordingDurationDifferenceSeconds)
         {
             return null;
         }
@@ -297,7 +297,7 @@ public sealed partial class LrcLibLyricsProvider : ILyricsProvider, IDisposable
         if (!string.IsNullOrWhiteSpace(dto.SyncedLyrics))
         {
             var doc = _parser.ParseLrc(track, dto.SyncedLyrics, SourceKind, Name, isFromCache: false);
-            if (!doc.Lines.IsEmpty)
+            if (LyricsTimelineValidation.FitsTrack(doc))
             {
                 var synced = new LyricsResult(LyricsStatus.Synced, doc);
                 if (!maxAllowedDurationDeltaSec.HasValue || durationDelta <= maxAllowedDurationDeltaSec.Value)
@@ -333,13 +333,23 @@ public sealed partial class LrcLibLyricsProvider : ILyricsProvider, IDisposable
             return null;
         }
 
-        LrclibTrackDto? bestDto = null;
+        LyricsResult? bestResult = null;
         var bestScore = -1;
         var bestDurationDelta = double.MaxValue;
         var bestHasWordSync = false;
+        LyricsResult? bestSearchPlain = null;
+        var bestPlainScore = -1;
 
         foreach (var cand in candidates)
         {
+            var deltaSec = track.Duration > TimeSpan.Zero && cand.Duration is > 0
+                ? Math.Abs(cand.Duration.Value - track.Duration.TotalSeconds)
+                : (double?)null;
+            if (deltaSec > LyricsTimelineValidation.MaxRecordingDurationDifferenceSeconds)
+            {
+                continue;
+            }
+
             var hasSynced = !string.IsNullOrWhiteSpace(cand.SyncedLyrics);
             var hasWordSync = cand.HasWordSync == true ||
                               (hasSynced && cand.SyncedLyrics!.Contains('<', StringComparison.Ordinal));
@@ -374,25 +384,37 @@ public sealed partial class LrcLibLyricsProvider : ILyricsProvider, IDisposable
                 continue;
             }
 
-            var deltaSec = track.Duration > TimeSpan.Zero && cand.Duration is > 0
-                ? Math.Abs(cand.Duration.Value - track.Duration.TotalSeconds)
-                : 9999.0;
+            var rankedDurationDelta = deltaSec ?? double.MaxValue;
 
             var isBetter = score > bestScore ||
                 (score == bestScore && hasWordSync != bestHasWordSync && hasWordSync) ||
-                (score == bestScore && hasWordSync == bestHasWordSync && deltaSec < bestDurationDelta - 0.1);
+                (score == bestScore && hasWordSync == bestHasWordSync && rankedDurationDelta < bestDurationDelta - 0.1);
 
             if (isBetter)
             {
+                LyricsResult? unusedLoose = null;
+                LyricsResult? candidatePlain = null;
+                var result = EvaluateTrackDto(track, cand, ref candidatePlain, maxAllowedDurationDeltaSec: null, ref unusedLoose);
+                if (candidatePlain is not null && (score > bestPlainScore))
+                {
+                    bestSearchPlain = candidatePlain;
+                    bestPlainScore = score;
+                }
+
+                if (result is null)
+                {
+                    continue;
+                }
+
                 bestScore = score;
-                bestDurationDelta = deltaSec;
+                bestDurationDelta = rankedDurationDelta;
                 bestHasWordSync = hasWordSync;
-                bestDto = cand;
+                bestResult = result;
             }
         }
 
-        LyricsResult? unusedLoose = null;
-        return EvaluateTrackDto(track, bestDto, ref plainFallback, maxAllowedDurationDeltaSec: null, ref unusedLoose);
+        plainFallback ??= bestSearchPlain;
+        return bestResult;
     }
 
     private static HttpRequestMessage CreateGetRequest(string relativeUri)
