@@ -23,7 +23,7 @@ namespace LyricPulse.Rendering.Styles;
 /// code over a soft inset scrim only, keeping all four corners at alpha 0.
 /// </para>
 /// </summary>
-public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageCompositeStyle
+public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageCompositeStyle, IOwnsInstrumentalPresentation
 {
     /// <summary>Editor tilt: the code rises gently to the right, as in the reference.</summary>
     public const float TiltDegrees = -4f;
@@ -110,6 +110,8 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
         _sinceTyped = 999.0;
         _lastCaretX = float.NaN;
         _terminalReveal = 0f;
+        _lastIntroCountdown = -1;
+        _frameIntro = IntroState.Inactive;
         _camera.SnapTo(SKPoint.Empty);
     }
 
@@ -143,13 +145,14 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
 
         var caret = ResolveCaret(packet, slice, _fonts);
         UpdateCamera(packet, caret, dt);
+        var introChanging = AdvanceIntro(packet, slice);
 
         if (reduced)
         {
-            return terminalMoving;
+            return terminalMoving || introChanging;
         }
 
-        return !_camera.IsAtRest || terminalMoving || playing;
+        return !_camera.IsAtRest || terminalMoving || introChanging || playing;
     }
 
     public void Render(in StyleRenderContext context, in LifecycleFrameState lifecycle)
@@ -230,6 +233,7 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
 
         _disposed = true;
         ClearLayouts();
+        _layerPaint.Dispose();
         foreach (var blur in _blurs.Values)
         {
             blur.Dispose();
@@ -325,7 +329,9 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
     private CaretState PrepareForRender(in StyleRenderContext context)
     {
         var packet = context.Packet;
-        var caret = ResolveCaret(packet, StyleLayoutHelper.ResolveSlice(packet), context.Fonts);
+        var slice = StyleLayoutHelper.ResolveSlice(packet);
+        var caret = ResolveCaret(packet, slice, context.Fonts);
+        _frameIntro = ResolveIntro(packet, slice);
         if (!_cameraInitialized || packet.ReducedMotion)
         {
             UpdateCamera(packet, caret, 0f);
@@ -336,6 +342,7 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
 
     private static bool ShouldPeekTerminal(ActiveLyricSlice slice) =>
         slice.IsInInstrumentalGap &&
+        (slice.CurrentLine is not null || slice.PreviousLine is not null) &&
         (slice.TimeUntilNextLine is null || slice.TimeUntilNextLine.Value.TotalSeconds > 1.6);
 
     // ------------------------------------------------------------------ composition
@@ -355,6 +362,7 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
         var dpi = packet.RenderScaling;
         var effectiveDpi = MathF.Max(0.25f, MathF.Min(dpi, OffscreenSurfacePool.MaxSurfaceDimensionPx / MathF.Max(MathF.Max(w, h), 1f)));
         var screenVelocity = _camera.ScreenVelocity(zoom, TiltDegrees);
+        screenVelocity.Y += IntroGlideVelocity(_frameIntro, packet.ReducedMotion, h);
         var velocityPx = new SKPoint(screenVelocity.X * effectiveDpi, screenVelocity.Y * effectiveDpi);
         var blur = (context.ShadersEnabled || allowCpu) &&
                    !packet.ReducedMotion &&
@@ -403,9 +411,9 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
         var desktop = packet.SurfaceMode is StageRenderSurfaceMode.DesktopOverlay or StageRenderSurfaceMode.ObsBroadcast;
         var fonts = context.Fonts;
         var s = caret.FontSize;
-        var metrics = EditorMetrics.For(s, MeasureCharWidth(fonts, s));
         var beat = packet.ReducedMotion ? 0f : LayoutMath.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
 
+        var (editorAlpha, introScale, glideY) = EditorIntroPose(_frameIntro, packet.ReducedMotion, h);
         var outer = canvas.Save();
         try
         {
@@ -417,43 +425,19 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
                 var radius = MathF.Min(inset.Width, inset.Height) * 0.12f;
                 _clipRoundRect.SetRect(inset, radius, radius);
                 canvas.ClipRoundRect(_clipRoundRect, SKClipOperation.Intersect, antialias: true);
-                DrawDesktopScrim(canvas, packet, inset, radius);
+                DrawDesktopScrim(canvas, packet, inset, radius, editorAlpha);
             }
 
             var anchor = new SKPoint(w * CaretAnchorX, h * (desktop ? 0.58f : CaretAnchorY));
             var sway = packet.ReducedMotion ? 0f : 0.35f * MathF.Sin((float)(_emberClock * 0.6));
-            var camera = _camera.Position;
-
-            var editor = canvas.Save();
-            try
+            if (editorAlpha > 0.004f)
             {
-                canvas.Translate(anchor.X, anchor.Y);
-                canvas.RotateDegrees(TiltDegrees + sway);
-                canvas.Scale(zoom * (1f + (0.012f * beat)));
-                canvas.Translate(-camera.X, -camera.Y);
-
-                var viewHalfW = (w / zoom) * 1.2f;
-                var viewHalfH = (h / zoom) * 0.9f;
-                var view = new SKRect(camera.X - viewHalfW, camera.Y - viewHalfH, camera.X + viewHalfW, camera.Y + viewHalfH);
-
-                if (chrome)
-                {
-                    DrawEditorSlab(canvas, metrics, view);
-                    DrawHeader(canvas, packet, fonts, metrics, view);
-                }
-
-                DrawRowBands(canvas, caret, metrics, view, desktop, textOpacity);
-                DrawGutter(canvas, fonts, caret, metrics, view, textOpacity);
-                if (drawText && textOpacity > 0.004f)
-                {
-                    DrawPastLines(canvas, packet, fonts, caret, metrics, view, textOpacity, desktop);
-                    DrawActiveLine(canvas, caret, metrics, textOpacity, desktop);
-                    DrawCaret(canvas, packet, fonts, caret, metrics, textOpacity, beat);
-                }
+                DrawEditor(canvas, in context, caret, chrome, textOpacity, drawText, zoom, anchor, sway, editorAlpha, introScale, glideY, desktop, beat);
             }
-            finally
+
+            if (_frameIntro.IsActive && _frameIntro.ShowTerminal)
             {
-                canvas.RestoreToCount(editor);
+                DrawBootTerminal(canvas, packet, fonts, _frameIntro, w, h, s, IsPlaying(packet) ? 1f : textOpacity);
             }
 
             if (chrome && _terminalReveal > 0.002f)
@@ -467,15 +451,84 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
         }
     }
 
-    private void DrawDesktopScrim(SKCanvas canvas, FrameRenderPacket packet, SKRect inset, float radius)
+    private static bool IsPlaying(FrameRenderPacket packet) =>
+        packet.PlaybackSnapshot?.IsPlaying ?? (packet.SceneSnapshot.PlaybackState == MediaPlaybackState.Playing);
+
+    private void DrawEditor(
+        SKCanvas canvas,
+        in StyleRenderContext context,
+        CaretState caret,
+        bool chrome,
+        float textOpacity,
+        bool drawText,
+        float zoom,
+        SKPoint anchor,
+        float sway,
+        float editorAlpha,
+        float introScale,
+        float glideY,
+        bool desktop,
+        float beat)
     {
-        var alpha = packet.HighContrastScrim ? 0.86f : packet.ScrimIntensity switch
+        var packet = context.Packet;
+        var w = packet.ViewportWidthDip;
+        var h = packet.ViewportHeightDip;
+        var fonts = context.Fonts;
+        var metrics = EditorMetrics.For(caret.FontSize, MeasureCharWidth(fonts, caret.FontSize));
+        var camera = _camera.Position;
+        int editor;
+        if (editorAlpha < 0.999f)
+        {
+            _layerPaint.Color = SKColors.White.WithAlpha(ToByte(editorAlpha));
+            editor = canvas.SaveLayer(_layerPaint);
+        }
+        else
+        {
+            editor = canvas.Save();
+        }
+
+        try
+        {
+            canvas.Translate(anchor.X, anchor.Y + glideY);
+            canvas.Scale(introScale);
+            canvas.RotateDegrees(TiltDegrees + sway);
+            canvas.Scale(zoom * (1f + (0.012f * beat)));
+            canvas.Translate(-camera.X, -camera.Y);
+
+            var viewHalfW = (w / zoom) * 1.2f;
+            var viewHalfH = (h / zoom) * 0.9f;
+            var view = new SKRect(camera.X - viewHalfW, camera.Y - viewHalfH, camera.X + viewHalfW, camera.Y + viewHalfH);
+
+            if (chrome)
+            {
+                DrawEditorSlab(canvas, metrics, view);
+                DrawHeader(canvas, packet, fonts, metrics, view);
+            }
+
+            DrawRowBands(canvas, caret, metrics, view, desktop, textOpacity);
+            DrawGutter(canvas, fonts, caret, metrics, view, textOpacity);
+            if (drawText && textOpacity > 0.004f)
+            {
+                DrawPastLines(canvas, packet, fonts, caret, metrics, view, textOpacity, desktop);
+                DrawActiveLine(canvas, caret, metrics, textOpacity, desktop);
+                DrawCaret(canvas, packet, fonts, caret, metrics, textOpacity, beat);
+            }
+        }
+        finally
+        {
+            canvas.RestoreToCount(editor);
+        }
+    }
+
+    private void DrawDesktopScrim(SKCanvas canvas, FrameRenderPacket packet, SKRect inset, float radius, float editorAlpha)
+    {
+        var alpha = editorAlpha * (packet.HighContrastScrim ? 0.86f : packet.ScrimIntensity switch
         {
             ScrimIntensity.Off => 0f,
             ScrimIntensity.Subtle => 0.40f,
             ScrimIntensity.Strong => 0.78f,
             _ => 0.60f
-        };
+        });
 
         if (alpha <= 0.001f)
         {
@@ -483,7 +536,9 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
         }
 
         _fillPaint.MaskFilter = null;
-        _fillPaint.Color = packet.HighContrastScrim ? LegibilityStyleSpec.HighContrastScrimColor : OledBlack.WithAlpha(ToByte(alpha));
+        _fillPaint.Color = packet.HighContrastScrim
+            ? LegibilityStyleSpec.HighContrastScrimColor.WithAlpha(ToByte(alpha * (LegibilityStyleSpec.HighContrastScrimColor.Alpha / 255f) / 0.86f))
+            : OledBlack.WithAlpha(ToByte(alpha));
         canvas.DrawRoundRect(inset, radius, radius, _fillPaint);
     }
 
@@ -578,7 +633,12 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
             canvas.DrawRect(left, top, right - left, m.Pitch * 0.98f, _fillPaint);
         }
 
-        // Active row: crisp slate band, hairline borders, and a faint inverted glow beneath its bottom edge.
+        // Active row (only while a line is typed): crisp slate band, hairline borders, a faint inverted glow beneath.
+        if (!ShouldDrawActiveBand(in caret))
+        {
+            return;
+        }
+
         var bandTop = caret.BaselineY - (m.FontSize * 1.02f);
         var bandBottom = bandTop + (m.Pitch * 0.98f);
         _fillPaint.Color = BandFill.WithAlpha(desktop ? (byte)120 : (byte)215);
@@ -901,16 +961,30 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
             canvas.RotateDegrees(TiltDegrees * 0.5f, w * 0.5f, h);
             var rect = new SKRect(-w * 0.1f, top, w * 1.1f, h + panelH);
             _fillPaint.MaskFilter = null;
-            _fillPaint.Color = TerminalFill.WithAlpha(ToByte(0.96f * eased));
-            canvas.DrawRect(rect, _fillPaint);
+            // Same window language as the boot terminal: OLED body, amber top edge with a soft glow, window dots.
+            _fillPaint.Color = BootFill.WithAlpha(ToByte(0.96f * eased));
+            canvas.DrawRoundRect(rect, s * 0.3f, s * 0.3f, _fillPaint);
+            _strokePaint.MaskFilter = null;
+            _strokePaint.StrokeWidth = MathF.Max(1f, s * 0.05f);
+            _strokePaint.Color = MethodInk.WithAlpha(ToByte(0.55f * eased));
+            canvas.DrawLine(rect.Left, top, rect.Right, top, _strokePaint);
+            _strokePaint.MaskFilter = GetBlur(s * 0.3f);
+            _strokePaint.Color = CaretGlow.WithAlpha(ToByte(0.3f * eased));
+            canvas.DrawLine(rect.Left, top, rect.Right, top, _strokePaint);
             _strokePaint.MaskFilter = null;
             _strokePaint.StrokeWidth = 1f;
-            _strokePaint.Color = SKColors.White.WithAlpha(ToByte(0.12f * eased));
-            canvas.DrawLine(rect.Left, top, rect.Right, top, _strokePaint);
 
             var small = header.Small;
             var tabY = top + (small * 1.7f);
-            var x = w * 0.06f;
+            var dotX = w * 0.06f;
+            for (var i = 0; i < 3; i++)
+            {
+                _fillPaint.Color = (i switch { 0 => KeywordInk, 1 => MethodInk, _ => RailGreen }).WithAlpha(ToByte(0.6f * eased));
+                canvas.DrawCircle(dotX, tabY - (small * 0.32f), small * 0.24f, _fillPaint);
+                dotX += small * 0.8f;
+            }
+
+            var x = dotX + (small * 0.9f);
             foreach (var tab in header.TerminalTabs)
             {
                 var active = ReferenceEquals(tab, header.TerminalTabs[2]);
@@ -1054,6 +1128,7 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
         _countdown?.Dispose();
         _countdown = null;
         _terminalCountdownSeconds = -1;
+        DisposeIntro();
     }
 
     private readonly Dictionary<int, ShapedText> _lineNumbers = [];
@@ -1448,8 +1523,8 @@ public sealed class CodeGlowStyleRenderer : IKineticStyleRenderer, IStageComposi
             header.File = header.Own(ShapedText.Create(file, fonts, small));
             header.Chevron = header.Own(ShapedText.Create("›", fonts, small));
             header.Function = header.Own(ShapedText.Create("ƒ " + fn, fonts, small));
-            header.Prompt = header.Own(ShapedText.Create("> ", fonts, small));
-            header.Command = header.Own(ShapedText.Create("lyricpulse watch " + file, fonts, small));
+            header.Prompt = header.Own(ShapedText.Create("~/" + ArtistSlug(artist) + " $ ", fonts, small));
+            header.Command = header.Own(ShapedText.Create("bun run " + file + " --watch", fonts, small));
             header.TerminalTabs =
             [
                 header.Own(ShapedText.Create("PROBLEMS", fonts, small * 0.8f)),

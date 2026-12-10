@@ -224,6 +224,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             _visualizer.Render(in context);
             _edgeGlow.Render(in context);
 
+            var ownsInstrumental = resolvedStyle is IOwnsInstrumentalPresentation;
             if (compositeStageMode && resolvedStyle is IStageCompositeStyle compositeForeground)
             {
                 var opacitySave = context.Legibility.BeginGlobalOpacityLayer(canvas, LayoutMath.Clamp(packet.GlobalOpacity, 0f, 1f));
@@ -236,9 +237,12 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
                     LegibilityPipeline.EndGlobalOpacityLayer(canvas, opacitySave);
                 }
             }
-            else if (lifecycle.ShouldRenderLyrics)
+            else if (lifecycle.ShouldRenderLyrics || (ownsInstrumental && lifecycle.ShowInstrumentalIndicator))
             {
-                var effectiveOpacity = LayoutMath.Clamp(packet.GlobalOpacity * lifecycle.ContentOpacity, 0f, 1f);
+                var contentOpacity = ownsInstrumental
+                    ? MathF.Max(lifecycle.ContentOpacity, lifecycle.InstrumentalOpacity)
+                    : lifecycle.ContentOpacity;
+                var effectiveOpacity = LayoutMath.Clamp(packet.GlobalOpacity * contentOpacity, 0f, 1f);
                 if (effectiveOpacity > 0.004f)
                 {
                     var opacitySave = context.Legibility.BeginGlobalOpacityLayer(canvas, effectiveOpacity);
@@ -257,7 +261,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             {
                 _lifecycle.DrawMissingLyricsNote(in context);
             }
-            else if (lifecycle.ShowInstrumentalIndicator)
+            else if (lifecycle.ShowInstrumentalIndicator && !ownsInstrumental)
             {
                 _lifecycle.DrawInstrumentalIndicator(in context, in lifecycle);
             }

@@ -319,6 +319,156 @@ public sealed class CodeGlowStyleTests
         gapLuma.Should().BeGreaterThan(RowLuma(singing, terminalRow) + 4, "the terminal panel slides up during the gap and back down after");
     }
 
+    // ---------------------------------------------------------------- clean file names
+
+    [Theory]
+    [InlineData("chaandni - With Abhijay Sharma", "chaandni")]
+    [InlineData("Blinding Lights (feat. Someone Else)", "blindingLights")]
+    [InlineData("Levitating ft. DaBaby", "levitating")]
+    [InlineData("Song Title [Remastered 2011]", "songTitle")]
+    [InlineData("Bohemian Rhapsody - Remastered 2011", "bohemianRhapsody")]
+    [InlineData("Heroes - Live at Wembley", "heroes")]
+    [InlineData("The Quick Brown Fox Jumps Over", "theQuickBrownFox")]
+    [InlineData("Supercalifragilisticexpialidocious", "supercalifragilist")]
+    public void Codifier_FunctionNameDropsFeaturesAndEditions_AndStaysShort(string title, string expected)
+    {
+        var name = CodeGlowCodifier.ToFunctionName(title);
+        name.Should().Be(expected);
+        name.Length.Should().BeLessThanOrEqualTo(CodeGlowCodifier.MaxFunctionNameLength);
+    }
+
+    [Fact]
+    public void Codifier_KeepsALeadingParenthesisThatIsPartOfTheTitle() =>
+        CodeGlowCodifier.CleanTrackTitle("(Don't Fear) The Reaper").Should().Be("(Don't Fear) The Reaper");
+
+    // ---------------------------------------------------------------- intro: terminal boot -> editor
+
+    [Fact]
+    public void Intro_BootsTheTerminalBeforeTheFirstLyric_ThenHandsOverToTheEditor()
+    {
+        using var harness = new RenderHarness { Document = CreateGapDocument(), Width = 960f, Height = 540f };
+        var settings = StageSettings();
+
+        var boot = IntroAt(harness, settings, 3.0);
+        boot.IsActive.Should().BeTrue("the first lyric is 8 s away");
+        boot.EditorReveal.Should().Be(0f, "the editor stays hidden while the terminal boots");
+        boot.CountdownSeconds.Should().Be(5);
+
+        var morph = IntroAt(harness, settings, 7.6);
+        morph.IsActive.Should().BeTrue();
+        morph.EditorReveal.Should().BeInRange(0.4f, 0.55f, "the hand-over runs over the last 0.75 s");
+
+        IntroAt(harness, settings, 8.3).IsActive.Should().BeFalse("lyrics are being typed");
+        harness.LastCaret.Line.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Intro_ShortIntrosSkipTheTerminal()
+    {
+        using var harness = new RenderHarness(); // demo song: first lyric at 0.2 s
+        IntroAt(harness, StageSettings(), 0.1).IsActive.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Intro_BootLinesArePacedToFinishBeforeTheHandOver()
+    {
+        var early = CodeGlowStyleRenderer.ResolveBootReveal(0.4, 8.0, reducedMotion: false);
+        early.Command.Should().BeInRange(0.01f, 0.99f, "the command is mid-typing");
+        early.Audio.Should().Be(0f);
+        early.Meter.Should().Be(0f);
+
+        CodeGlowStyleRenderer.ResolveBootReveal(3.0, 8.0, reducedMotion: false).Should().Be(CodeGlowStyleRenderer.BootReveal.All);
+
+        // A 2.2 s intro compresses the boot so every line is complete when the transition starts.
+        CodeGlowStyleRenderer.ResolveBootReveal(2.2 - CodeGlowStyleRenderer.IntroTransitionSeconds, 2.2, reducedMotion: false)
+            .Should().Be(CodeGlowStyleRenderer.BootReveal.All);
+    }
+
+    [Fact]
+    public void Intro_StageFrame_ShowsTheGlowingBootTerminal()
+    {
+        using var harness = new RenderHarness { Document = CreateGapDocument(), Width = 960f, Height = 540f };
+        using var bmp = harness.RenderSequence(StageSettings(), StageRenderSurfaceMode.StageCanvas, 3.0, frames: 30);
+
+        CountWarmGlyphPixels(bmp).Should().BeGreaterThan(150, "the command, status lines and meter glow");
+        var centre = bmp.GetPixel(bmp.Width / 2, bmp.Height / 2);
+        (centre.Red + centre.Green + centre.Blue).Should().BeGreaterThan(18, "the terminal window floats in the middle of the void");
+    }
+
+    [Fact]
+    public void ActiveBand_IsNeverDrawnWithoutALineBeingTyped()
+    {
+        var idle = new CodeGlowStyleRenderer.CaretState(1, 0f, 0f, null, CodeCursor.NotStarted, false, 24f);
+        CodeGlowStyleRenderer.ShouldDrawActiveBand(in idle).Should().BeFalse();
+
+        using var harness = new RenderHarness { Document = CreateGapDocument() };
+        using (harness.RenderSequence(StageSettings(), StageRenderSurfaceMode.StageCanvas, 12.0, frames: 3))
+        {
+        }
+
+        CodeGlowStyleRenderer.ShouldDrawActiveBand(harness.LastCaret).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Intro_ReducedMotion_ShowsTheWholeBootFrameAtOnce_AndCrossfadesWithoutBlur()
+    {
+        CodeGlowStyleRenderer.ResolveBootReveal(0.05, 8.0, reducedMotion: true).Should().Be(CodeGlowStyleRenderer.BootReveal.All);
+
+        using var plain = new RenderHarness { Document = CreateGapDocument(), ReducedMotion = true };
+        using var shaded = new RenderHarness { Document = CreateGapDocument(), ReducedMotion = true, UseShaderPipeline = true };
+        var settings = StageSettings();
+        using var a = plain.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 7.6, frames: 4);
+        using var b = shaded.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 7.6, frames: 4);
+        a.Bytes.AsSpan().SequenceEqual(b.Bytes).Should().BeTrue("the crossfade is a plain opacity blend in Reduced Motion");
+
+        // A static boot frame only asks for a new frame when the countdown second ticks over.
+        using (plain.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 3.0, frames: 2))
+        {
+        }
+
+        plain.CodeGlow.Advance(plain.LastPacket, default).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Intro_DesktopOverlay_KeepsFourCornersTransparent(bool shaderPipeline)
+    {
+        using var harness = new RenderHarness { Document = CreateGapDocument(), UseShaderPipeline = shaderPipeline };
+        foreach (var seconds in new[] { 0.6, 1.4, 3.0, 7.6, 7.95 })
+        {
+            using var bmp = harness.RenderSequence(StageSettings(), StageRenderSurfaceMode.DesktopOverlay, seconds);
+            var lit = 0;
+            for (var y = 0; y < bmp.Height; y += 4)
+            {
+                for (var x = 0; x < bmp.Width; x += 4)
+                {
+                    lit += bmp.GetPixel(x, y).Alpha > 24 ? 1 : 0;
+                }
+            }
+
+            lit.Should().BeGreaterThan(400, $"the boot terminal or editor is on screen at {seconds}s, never a blank overlay");
+            if (seconds <= 3.0)
+            {
+                CountWarmGlyphPixels(bmp).Should().BeGreaterThan(20, $"the boot command glows at {seconds}s");
+            }
+
+            bmp.GetPixel(0, 0).Alpha.Should().Be(0);
+            bmp.GetPixel(bmp.Width - 1, 0).Alpha.Should().Be(0);
+            bmp.GetPixel(0, bmp.Height - 1).Alpha.Should().Be(0);
+            bmp.GetPixel(bmp.Width - 1, bmp.Height - 1).Alpha.Should().Be(0);
+        }
+    }
+
+    private static CodeGlowStyleRenderer.IntroState IntroAt(RenderHarness harness, AppSettings settings, double seconds)
+    {
+        using (harness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, seconds, frames: 2))
+        {
+        }
+
+        return CodeGlowStyleRenderer.ResolveIntro(harness.LastPacket, StyleLayoutHelper.ResolveSlice(harness.LastPacket));
+    }
+
     // ---------------------------------------------------------------- registration
 
     [Fact]

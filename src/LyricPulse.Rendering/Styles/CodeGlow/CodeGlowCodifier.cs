@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Text;
+using System.Text.RegularExpressions;
 using LyricPulse.Core.Models;
 
 namespace LyricPulse.Rendering.Styles;
@@ -48,7 +49,7 @@ internal sealed record CodeLineSpec(int LineIndex, ImmutableArray<CodeTokenSpec>
 /// (<c>but.you(should, know);</c>, <c>while (i.would(rather, burn).forever) {</c>, <c>that.i("died slow");</c>).
 /// Words repeated across the song become emerald pills; one standout word on some lines gets a lint squiggle.
 /// </summary>
-internal static class CodeGlowCodifier
+internal static partial class CodeGlowCodifier
 {
     public const int MaxArgsPerCall = 2;
     public const int MinPillLetters = 4;
@@ -193,44 +194,86 @@ internal static class CodeGlowCodifier
         return new CodeLineSpec(line.Index, tokens.ToImmutable(), count, squiggleWord >= 0, tokens.Any(t => t.IsPill));
     }
 
-    /// <summary><c>merryChristmas</c> from "Merry Christmas" (letters and digits only; falls back to <c>untitled</c>).</summary>
+    /// <summary>Longest identifier the editor header and boot command will show (cut on a word boundary).</summary>
+    public const int MaxFunctionNameLength = 18;
+
+    /// <summary>
+    /// <c>merryChristmas</c> from "Merry Christmas": the clean title (no featured artists or edition suffixes) in
+    /// camelCase, letters and digits only, cut on a word boundary at <see cref="MaxFunctionNameLength"/> characters;
+    /// falls back to <c>untitled</c>.
+    /// </summary>
     public static string ToFunctionName(string? title)
     {
-        var builder = new StringBuilder(32);
-        var upperNext = false;
-        foreach (var c in title ?? string.Empty)
+        var builder = new StringBuilder(MaxFunctionNameLength + 8);
+        foreach (var word in SplitIdentifierWords(CleanTrackTitle(title)))
         {
-            if (char.IsLetterOrDigit(c))
+            var piece = builder.Length == 0
+                ? (char.IsDigit(word[0]) ? "_" : string.Empty) + word.ToLowerInvariant()
+                : char.ToUpperInvariant(word[0]) + word[1..];
+            if (builder.Length > 0 && builder.Length + piece.Length > MaxFunctionNameLength)
             {
-                if (builder.Length == 0)
-                {
-                    if (char.IsDigit(c))
-                    {
-                        builder.Append('_');
-                    }
-
-                    builder.Append(char.ToLowerInvariant(c));
-                }
-                else
-                {
-                    builder.Append(upperNext ? char.ToUpperInvariant(c) : c);
-                }
-
-                upperNext = false;
-            }
-            else if (builder.Length > 0)
-            {
-                upperNext = true;
+                break;
             }
 
-            if (builder.Length >= 28)
+            builder.Append(piece);
+            if (builder.Length >= MaxFunctionNameLength)
             {
+                builder.Length = MaxFunctionNameLength;
                 break;
             }
         }
 
         return builder.Length == 0 ? "untitled" : builder.ToString();
     }
+
+    /// <summary>
+    /// The song's own name: drops featured artists and edition tags such as <c>- With …</c>, <c>(feat. …)</c>,
+    /// <c>[Remastered]</c>, <c>- Live</c>, keeping the original text when stripping would leave nothing.
+    /// </summary>
+    public static string CleanTrackTitle(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return string.Empty;
+        }
+
+        var text = title.Trim();
+        text = BracketedTag().Replace(text, " ");
+        text = DashSuffix().Replace(text, string.Empty);
+        text = InlineFeature().Replace(text, string.Empty);
+        text = text.Trim(' ', '-', '–', '—', '·', ',', ':');
+        return text.Length == 0 ? title.Trim() : text;
+    }
+
+    private static IEnumerable<string> SplitIdentifierWords(string text)
+    {
+        var start = -1;
+        for (var i = 0; i <= text.Length; i++)
+        {
+            var isWordChar = i < text.Length && char.IsLetterOrDigit(text[i]);
+            if (isWordChar && start < 0)
+            {
+                start = i;
+            }
+            else if (!isWordChar && start >= 0)
+            {
+                yield return text[start..i];
+                start = -1;
+            }
+        }
+    }
+
+    /// <summary>Any <c>[…]</c> group, or a <c>(…)</c> group after the start of the title.</summary>
+    [GeneratedRegex(@"\[[^\]]*\]|(?<=\S.*)\s*\([^)]*\)", RegexOptions.CultureInvariant, 200)]
+    private static partial Regex BracketedTag();
+
+    /// <summary><c> - With X</c>, <c> – feat. X</c>, <c> - Remastered 2011</c>, <c> - Live at …</c> and similar edition suffixes.</summary>
+    [GeneratedRegex(@"\s+[-–—]\s+(?:with|feat\.?|ft\.?|featuring|prod\.?|remaster(?:ed)?|\d{4}\s+remaster(?:ed)?|live|acoustic|radio|single|album|extended|original|edit|version|mix|remix|from|mono|stereo|deluxe|bonus|demo|instrumental|sped|slowed|reverb|lofi|lo-fi)\b.*$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, 200)]
+    private static partial Regex DashSuffix();
+
+    /// <summary>Unbracketed <c>feat. X</c> / <c>ft. X</c> / <c>featuring X</c> to the end of the title.</summary>
+    [GeneratedRegex(@"\s+(?:feat\.|ft\.|featuring)\s+.*$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, 200)]
+    private static partial Regex InlineFeature();
 
     internal static string TrimEdges(string text)
     {
