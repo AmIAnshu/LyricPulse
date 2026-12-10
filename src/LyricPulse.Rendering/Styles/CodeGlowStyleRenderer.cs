@@ -34,6 +34,22 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
     /// <summary>Editor tilt: the code rises gently to the right, as in the reference.</summary>
     public const float TiltDegrees = -4f;
 
+    /// <summary>Resting tilt under the live gimbal rig; the rig banks ±<see cref="CodeGlowCamera.MaxRollDegrees"/> around it.</summary>
+    public const float RigBaseTiltDegrees = -1.5f;
+
+    /// <summary>Rig strength on the desktop overlay, OBS and compact gallery cards (a calmer swing).</summary>
+    public const float CompactRigAmplitude = 0.38f;
+
+    /// <summary>Lateral sway across one line, as a fraction of the viewport width.</summary>
+    public const float SwayFractionOfWidth = 0.07f;
+
+    // Depth planes (After Effects-style parallax): how strongly each layer follows the camera rig.
+    internal const float BackdropDepth = 0.35f;
+    internal const float ChromeDepth = 0.92f;
+    internal const float PastLinesDepth = 0.97f;
+    internal const float ActiveDepth = 1f;
+    internal const float ForegroundDepth = 1.4f;
+
     public const float ShutterFactor = 0.5f;
 
     /// <summary>Where the caret sits on screen (fraction of the viewport).</summary>
@@ -237,9 +253,14 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
                 SKShaderTileMode.Clamp);
         }
 
+        // The ambient glow sits on the deep backdrop plane: it drifts with only a third of the rig's sway.
+        var glowShift = _camera.SwayX * BackdropDepth;
+        var glowSave = canvas.Save();
+        canvas.Translate(glowShift, 0f);
         _fillPaint.Shader = _warmGlowShader;
-        canvas.DrawRect(0f, 0f, w, h, _fillPaint);
+        canvas.DrawRect(-glowShift, 0f, w, h, _fillPaint);
         _fillPaint.Shader = null;
+        canvas.RestoreToCount(glowSave);
 
         DrawEmbers(canvas, packet, w, h, foreground: false);
     }
@@ -306,7 +327,8 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         LineLayout? Line,
         CodeCursor Cursor,
         bool IsTypingWord,
-        float FontSize);
+        float FontSize,
+        float Progress = 0.5f);
 
     internal CaretState ResolveCaret(FrameRenderPacket packet, ActiveLyricSlice slice, FontAssetRegistry fonts)
     {
@@ -342,21 +364,30 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         }
 
         var lineRow = line.Index + 1;
-        return new CaretState(lineRow, x, RowBaseline(lineRow, metrics), layout, cursor, typingWord, fontSize);
+        var progress = layout.Width > 1f ? LayoutMath.Clamp((x - metrics.IndentX) / layout.Width, 0f, 1f) : 1f;
+        return new CaretState(lineRow, x, RowBaseline(lineRow, metrics), layout, cursor, typingWord, fontSize, progress);
     }
 
     private void UpdateCamera(FrameRenderPacket packet, CaretState caret, float dt)
     {
         var target = CameraTarget(caret);
+        var rig = ResolveRig(packet, caret);
         if (packet.ReducedMotion || !_cameraInitialized)
         {
             _camera.SnapTo(target);
+            _camera.SnapRig(rig);
             _cameraInitialized = true;
         }
         else
         {
             var carriageReturn = _lastRow >= 0 && caret.Row != _lastRow;
             _camera.SetTarget(target, carriageReturn);
+            _camera.SetRig(rig);
+            if (carriageReturn)
+            {
+                _camera.Punch(RigAmplitude(packet));
+            }
+
             _camera.Step(dt);
         }
 
@@ -368,6 +399,34 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         _lastCaretX = caret.X;
         _lastRow = caret.Row;
     }
+
+    /// <summary>How strongly the gimbal rig moves: off under Reduced Motion, calmer on overlays and compact cards.</summary>
+    internal static float RigAmplitude(FrameRenderPacket packet) =>
+        packet.ReducedMotion ? 0f
+        : packet.IsCompactCard || packet.SurfaceMode is StageRenderSurfaceMode.DesktopOverlay or StageRenderSurfaceMode.ObsBroadcast ? CompactRigAmplitude
+        : 1f;
+
+    /// <summary>
+    /// Rig pose for this frame: bank/yaw/sway from how far the caret has travelled across the line (level while
+    /// no line is typed), plus a gentle push-in on the kick.
+    /// </summary>
+    internal static CameraRigTarget ResolveRig(FrameRenderPacket packet, CaretState caret)
+    {
+        var amplitude = RigAmplitude(packet);
+        if (amplitude <= 0f)
+        {
+            return CameraRigTarget.Neutral;
+        }
+
+        var audio = packet.EffectiveAudioMetrics;
+        var push = (0.03f * LayoutMath.Clamp(audio.BeatPulse, 0f, 1f)) + (0.02f * LayoutMath.Clamp(audio.BassEnergy, 0f, 1f));
+        var progress = caret.Line is null ? 0.5f : caret.Progress;
+        return CodeGlowCamera.LineRig(progress, amplitude, packet.ViewportWidthDip * SwayFractionOfWidth, push);
+    }
+
+    /// <summary>Total editor bank this frame: base tilt plus the rig's live roll (static -4 deg under Reduced Motion).</summary>
+    internal float ResolveRoll(FrameRenderPacket packet) =>
+        packet.ReducedMotion ? TiltDegrees : RigBaseTiltDegrees + _camera.RollDegrees;
 
     /// <summary>The camera aims at the caret, a little above its baseline (the optical centre of the text).</summary>
     internal static SKPoint CameraTarget(CaretState caret) =>
@@ -450,10 +509,10 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         }
 
         var allowCpu = context.AllowCpuShaders;
-        const float zoom = 1f;
+        var zoom = _camera.Zoom;
         var dpi = packet.RenderScaling;
         var effectiveDpi = MathF.Max(0.25f, MathF.Min(dpi, OffscreenSurfacePool.MaxSurfaceDimensionPx / MathF.Max(MathF.Max(w, h), 1f)));
-        var screenVelocity = _camera.ScreenVelocity(zoom, TiltDegrees);
+        var screenVelocity = _camera.ScreenVelocity(zoom, ResolveRoll(packet));
         screenVelocity.Y += IntroGlideVelocity(_frameIntro, packet.ReducedMotion, h);
         var velocityPx = new SKPoint(screenVelocity.X * effectiveDpi, screenVelocity.Y * effectiveDpi);
         var blur = (context.ShadersEnabled || allowCpu) &&
@@ -521,10 +580,9 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
             }
 
             var anchor = new SKPoint(w * CaretAnchorX, h * (desktop ? 0.58f : CaretAnchorY));
-            var sway = packet.ReducedMotion ? 0f : 0.35f * MathF.Sin((float)(_emberClock * 0.6));
             if (editorAlpha > 0.004f)
             {
-                DrawEditor(canvas, in context, caret, chrome, textOpacity, drawText, zoom, anchor, sway, editorAlpha, introScale, glideY, desktop, beat);
+                DrawEditor(canvas, in context, caret, chrome, textOpacity, drawText, zoom, anchor, editorAlpha, introScale, glideY, desktop, beat);
             }
 
             if (_frameIntro.IsActive && _frameIntro.ShowTerminal)
@@ -555,7 +613,6 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         bool drawText,
         float zoom,
         SKPoint anchor,
-        float sway,
         float editorAlpha,
         float introScale,
         float glideY,
@@ -581,35 +638,80 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
 
         try
         {
-            canvas.Translate(anchor.X, anchor.Y + glideY);
-            canvas.Scale(introScale);
-            canvas.RotateDegrees(TiltDegrees + sway);
-            canvas.Scale(zoom * (1f + (0.012f * beat)));
-            canvas.Translate(-camera.X, -camera.Y);
-
+            var rig = new RigPose(anchor, glideY, introScale, ResolveRoll(packet), _camera.Skew, _camera.ForeshortenX, zoom, camera, metrics.IndentX);
             var viewHalfW = (w / zoom) * 1.2f;
             var viewHalfH = (h / zoom) * 0.9f;
             var view = new SKRect(camera.X - viewHalfW, camera.Y - viewHalfH, camera.X + viewHalfW, camera.Y + viewHalfH);
 
+            // Back to front, each layer on its own depth plane so the rig's sway, zoom and pan parallax them.
+            var plane = BeginPlane(canvas, in rig, ChromeDepth);
             if (chrome)
             {
                 DrawEditorSlab(canvas, metrics, view);
                 DrawHeader(canvas, packet, fonts, metrics, view);
             }
 
-            DrawRowBands(canvas, caret, metrics, view, desktop, textOpacity);
+            canvas.RestoreToCount(plane);
+
+            plane = BeginPlane(canvas, in rig, PastLinesDepth);
+            DrawLintBands(canvas, caret, metrics, view, textOpacity);
+            canvas.RestoreToCount(plane);
+
+            plane = BeginPlane(canvas, in rig, ActiveDepth);
+            DrawActiveBand(canvas, caret, metrics, view, desktop, textOpacity);
+            canvas.RestoreToCount(plane);
+
+            plane = BeginPlane(canvas, in rig, ChromeDepth);
             DrawGutter(canvas, fonts, caret, metrics, view, textOpacity);
+            canvas.RestoreToCount(plane);
+
             if (drawText && textOpacity > 0.004f)
             {
+                plane = BeginPlane(canvas, in rig, PastLinesDepth);
                 DrawPastLines(canvas, in context, caret, metrics, view, textOpacity, desktop);
+                canvas.RestoreToCount(plane);
+
+                plane = BeginPlane(canvas, in rig, ActiveDepth);
                 DrawActiveLine(canvas, in context, caret, metrics, textOpacity, desktop);
                 DrawCaret(canvas, packet, fonts, caret, metrics, textOpacity, beat);
+                canvas.RestoreToCount(plane);
             }
         }
         finally
         {
             canvas.RestoreToCount(editor);
         }
+    }
+
+    /// <summary>The camera rig's state for one frame, shared by every depth plane.</summary>
+    private readonly record struct RigPose(
+        SKPoint Anchor,
+        float GlideY,
+        float IntroScale,
+        float RollDegrees,
+        float Skew,
+        float ForeshortenX,
+        float Zoom,
+        SKPoint Camera,
+        float PanOrigin);
+
+    /// <summary>
+    /// Pushes a strictly affine rig transform for a layer at <paramref name="depth"/> (1 = the active line):
+    /// sway, zoom and horizontal pan scale with depth so nearer layers move more. Rows stay aligned because the
+    /// vertical scroll and the bank are shared by every plane. Returns the save count to restore.
+    /// </summary>
+    private int BeginPlane(SKCanvas canvas, in RigPose rig, float depth)
+    {
+        var save = canvas.Save();
+        canvas.Translate(rig.Anchor.X + (_camera.SwayX * depth), rig.Anchor.Y + rig.GlideY);
+        canvas.Scale(rig.IntroScale);
+        canvas.RotateDegrees(rig.RollDegrees);
+        canvas.Skew(rig.Skew, 0f);
+        var zoom = 1f + ((rig.Zoom - 1f) * depth);
+        canvas.Scale(zoom * rig.ForeshortenX, zoom);
+        var panX = rig.PanOrigin + ((rig.Camera.X - rig.PanOrigin) * depth);
+        canvas.Translate(-panX, -rig.Camera.Y);
+        return save;
     }
 
     private void DrawDesktopScrim(SKCanvas canvas, FrameRenderPacket packet, SKRect inset, float radius, float editorAlpha)
@@ -705,7 +807,7 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         }
     }
 
-    private void DrawRowBands(SKCanvas canvas, CaretState caret, EditorMetrics m, SKRect view, bool desktop, float opacity)
+    private void DrawLintBands(SKCanvas canvas, CaretState caret, EditorMetrics m, SKRect view, float opacity)
     {
         var left = view.Left - m.FontSize;
         var right = view.Right + m.FontSize;
@@ -724,6 +826,13 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
             _fillPaint.Color = LintBand.WithAlpha(ToByte(0.11f * opacity));
             canvas.DrawRect(left, top, right - left, m.Pitch * 0.98f, _fillPaint);
         }
+    }
+
+    private void DrawActiveBand(SKCanvas canvas, CaretState caret, EditorMetrics m, SKRect view, bool desktop, float opacity)
+    {
+        var left = view.Left - m.FontSize;
+        var right = view.Right + m.FontSize;
+        _fillPaint.MaskFilter = null;
 
         // Active row (only while a line is typed): crisp slate band, hairline borders, a faint inverted glow beneath.
         if (!ShouldDrawActiveBand(in caret))
@@ -1181,6 +1290,7 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
         var t = (float)_emberClock;
         var unit = MathF.Min(w, h);
         var drift = _camera.Position.X * 0.02f;
+        var sway = _camera.SwayX * (foreground ? ForegroundDepth : BackdropDepth);
         foreach (var ember in Embers)
         {
             if (ember.Foreground != foreground)
@@ -1189,7 +1299,7 @@ public sealed partial class CodeGlowStyleRenderer : IKineticStyleRenderer, IStag
             }
 
             var y = ((ember.Y - (t * ember.Rise)) % 1.2f + 1.2f) % 1.2f - 0.1f;
-            var x = ((ember.X * w) - (drift * ember.Depth) + (MathF.Sin((t * 0.4f) + ember.Phase) * unit * 0.02f)) % (w * 1.1f);
+            var x = ((ember.X * w) + sway - (drift * ember.Depth) + (MathF.Sin((t * 0.4f) + ember.Phase) * unit * 0.02f)) % (w * 1.1f);
             if (x < -w * 0.05f)
             {
                 x += w * 1.1f;

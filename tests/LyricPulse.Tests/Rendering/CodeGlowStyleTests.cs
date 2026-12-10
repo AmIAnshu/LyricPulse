@@ -292,12 +292,19 @@ public sealed class CodeGlowStyleTests
         using var harness = new RenderHarness { Width = 960f, Height = 540f };
         using var bmp = harness.RenderSequence(StageSettings(), StageRenderSurfaceMode.StageCanvas, 16.1, frames: 30);
 
-        // Corners stay near-black OLED (the warm ambient glow lives in the middle).
-        foreach (var (x, y) in new[] { (2, 2), (bmp.Width - 3, 2), (2, bmp.Height - 3), (bmp.Width - 3, bmp.Height - 3) })
+        // Mostly OLED black: the banking editor may swing code into a corner, but the void dominates the frame.
+        int dark = 0, samples = 0;
+        for (var y = 0; y < bmp.Height; y += 4)
         {
-            var c = bmp.GetPixel(x, y);
-            (c.Red + c.Green + c.Blue).Should().BeLessThan(60, $"corner {x},{y} is OLED black");
+            for (var x = 0; x < bmp.Width; x += 4)
+            {
+                var c = bmp.GetPixel(x, y);
+                dark += c.Red + c.Green + c.Blue < 60 ? 1 : 0;
+                samples++;
+            }
         }
+
+        (dark / (float)samples).Should().BeGreaterThan(0.5f, "the stage is a pitch-black OLED void");
 
         CountWarmGlyphPixels(bmp).Should().BeGreaterThan(150);
         var caret = SampleBrightest(bmp);
@@ -469,6 +476,150 @@ public sealed class CodeGlowStyleTests
         }
 
         return CodeGlowStyleRenderer.ResolveIntro(harness.LastPacket, StyleLayoutHelper.ResolveSlice(harness.LastPacket));
+    }
+
+    // ---------------------------------------------------------------- gimbal rig
+
+    [Fact]
+    public void Rig_LinePose_BanksRightThenLeft_AcrossTheLine()
+    {
+        var start = CodeGlowCamera.LineRig(0.1f, 1f, 60f, 0f);
+        var middle = CodeGlowCamera.LineRig(0.5f, 1f, 60f, 0f);
+        var end = CodeGlowCamera.LineRig(0.9f, 1f, 60f, 0f);
+
+        start.RollDegrees.Should().BeGreaterThan(5f);
+        start.Skew.Should().BeGreaterThan(0f);
+        middle.RollDegrees.Should().BeApproximately(0f, 1e-4f);
+        end.RollDegrees.Should().BeLessThan(-5f);
+        end.Skew.Should().BeLessThan(0f);
+        end.SwayX.Should().BeGreaterThan(start.SwayX, "the sway keeps drifting right through the whole line");
+        CodeGlowCamera.LineRig(0f, 1f, 60f, 0f).RollDegrees.Should().BeApproximately(CodeGlowCamera.MaxRollDegrees, 1e-4f);
+        CodeGlowCamera.LineRig(0.3f, 1f, 60f, 1f).Zoom.Should().Be(1f + CodeGlowCamera.MaxBeatPush, "beat push-in is capped");
+    }
+
+    [Fact]
+    public void Camera_BanksOppositeWaysInEachHalfOfALine_AndSettlesWithoutRunaway()
+    {
+        var camera = new CodeGlowCamera();
+        camera.SnapRig(CodeGlowCamera.LineRig(0f, 1f, 60f, 0f));
+        float rollAtQuarter = 0f, rollAtThreeQuarters = 0f, swayAtQuarter = 0f, swayAtThreeQuarters = 0f;
+        const int typingFrames = 180; // a 3 s line
+        for (var i = 0; i <= typingFrames + 240; i++)
+        {
+            var p = Math.Min(1f, i / (float)typingFrames);
+            camera.SetRig(CodeGlowCamera.LineRig(p, 1f, 60f, 0f));
+            camera.Step(Dt);
+
+            float.IsFinite(camera.RollDegrees + camera.Skew + camera.SwayX + camera.Zoom).Should().BeTrue();
+            MathF.Abs(camera.RollDegrees).Should().BeLessThan(CodeGlowCamera.MaxRollDegrees * 1.2f, "no overshoot runaway");
+            MathF.Abs(camera.Skew).Should().BeLessThanOrEqualTo(CodeGlowCamera.SkewLimit);
+            camera.ForeshortenX.Should().BeInRange(0.95f, 1f);
+
+            if (i == (int)(typingFrames * 0.3f))
+            {
+                rollAtQuarter = camera.RollDegrees;
+                swayAtQuarter = camera.SwayX;
+            }
+            else if (i == (int)(typingFrames * 0.85f))
+            {
+                rollAtThreeQuarters = camera.RollDegrees;
+                swayAtThreeQuarters = camera.SwayX;
+            }
+        }
+
+        rollAtQuarter.Should().BeGreaterThan(2f, "the first half leans right into the line");
+        rollAtThreeQuarters.Should().BeLessThan(-2f, "the second half counter-banks left");
+        swayAtThreeQuarters.Should().BeGreaterThan(swayAtQuarter);
+        camera.RollDegrees.Should().BeApproximately(-CodeGlowCamera.MaxRollDegrees, 0.05f);
+        camera.IsAtRest.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Camera_CarriageReturnPunch_PullsOutSpringsBackAndSettles()
+    {
+        var camera = new CodeGlowCamera();
+        camera.SnapRig(CodeGlowCamera.LineRig(1f, 1f, 60f, 0f));
+        camera.SetRig(CodeGlowCamera.LineRig(0f, 1f, 60f, 0f));
+        camera.Punch(1f);
+
+        var minZoom = float.MaxValue;
+        var maxZoomAfterDip = 0f;
+        var maxRoll = float.MinValue;
+        for (var i = 0; i < 180; i++)
+        {
+            camera.Step(Dt);
+            if (camera.Zoom < minZoom)
+            {
+                minZoom = camera.Zoom;
+                maxZoomAfterDip = 0f;
+            }
+
+            maxZoomAfterDip = MathF.Max(maxZoomAfterDip, camera.Zoom);
+            maxRoll = MathF.Max(maxRoll, camera.RollDegrees);
+        }
+
+        minZoom.Should().BeInRange(0.955f, 0.985f, "a crisp micro pull-out");
+        maxZoomAfterDip.Should().BeInRange(1.003f, 1.03f, "an elastic rebound past 1x");
+        maxRoll.Should().BeInRange(CodeGlowCamera.MaxRollDegrees, CodeGlowCamera.MaxRollDegrees * 1.25f, "a slight banking overshoot");
+        camera.Zoom.Should().BeApproximately(1f, 0.002f);
+    }
+
+    [Fact]
+    public void Renderer_RigBanksRightEarlyInALine_AndLeftLate()
+    {
+        using var harness = new RenderHarness();
+        var settings = StageSettings();
+
+        // Demo line 6 "Writing clean code in the dark" starts at 14.40 s; render continuously across it.
+        using (harness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 15.1, frames: 72))
+        {
+        }
+
+        harness.CodeGlow.Camera.RollDegrees.Should().BeGreaterThan(1f, "early in the line the editor banks right");
+
+        using (harness.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 17.1, frames: 120))
+        {
+        }
+
+        harness.CodeGlow.Camera.RollDegrees.Should().BeLessThan(-1f, "late in the line it counter-banks left");
+    }
+
+    [Fact]
+    public void ReducedMotion_LocksTheRigToAStaticTilt()
+    {
+        using var harness = new RenderHarness { ReducedMotion = true };
+        using (harness.RenderSequence(StageSettings(), StageRenderSurfaceMode.StageCanvas, 15.0, frames: 30))
+        {
+        }
+
+        var camera = harness.CodeGlow.Camera;
+        camera.RollDegrees.Should().Be(0f);
+        camera.Skew.Should().Be(0f);
+        camera.SwayX.Should().Be(0f);
+        camera.Zoom.Should().Be(1f);
+        CodeGlowStyleRenderer.RigAmplitude(harness.LastPacket).Should().Be(0f);
+        harness.CodeGlow.ResolveRoll(harness.LastPacket).Should().Be(CodeGlowStyleRenderer.TiltDegrees);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DesktopOverlay_KeepsCornersTransparent_ThroughTheRigsFullSwing(bool shaderPipeline)
+    {
+        using var harness = new RenderHarness { UseShaderPipeline = shaderPipeline };
+        var maxBank = 0f;
+        for (var t = 14.0; t < 17.8; t += 0.1)
+        {
+            using var bmp = harness.RenderSequence(StageSettings(), StageRenderSurfaceMode.DesktopOverlay, t, frames: 6);
+            maxBank = MathF.Max(maxBank, MathF.Abs(harness.CodeGlow.Camera.RollDegrees));
+            bmp.GetPixel(0, 0).Alpha.Should().Be(0);
+            bmp.GetPixel(bmp.Width - 1, 0).Alpha.Should().Be(0);
+            bmp.GetPixel(0, bmp.Height - 1).Alpha.Should().Be(0);
+            bmp.GetPixel(bmp.Width - 1, bmp.Height - 1).Alpha.Should().Be(0);
+        }
+
+        maxBank.Should().BeGreaterThan(1f, "the overlay still swings");
+        maxBank.Should().BeLessThan(CodeGlowCamera.MaxRollDegrees * CodeGlowStyleRenderer.CompactRigAmplitude * 1.3f, "but at a damped ~38% amplitude");
     }
 
     // ---------------------------------------------------------------- registration
