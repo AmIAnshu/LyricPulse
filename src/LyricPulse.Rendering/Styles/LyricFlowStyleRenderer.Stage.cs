@@ -25,6 +25,17 @@ public sealed partial class LyricFlowStyleRenderer
     private readonly SKMaskFilter _cardShadowBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 0.07f);
     private readonly SKMaskFilter _beamBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 5f);
 
+    // Depth-of-field levels for distant words, in the 96-unit word space (they shrink with the word).
+    private readonly SKMaskFilter[] _fogBlurs =
+    [
+        SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 0.6f),
+        SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 5f),
+        SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 11f),
+        SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 19f),
+    ];
+
+    private const int RingCount = 7;
+
     // Geometry: unit-space shapes drawn under affine transforms, and the perimeter cached per viewport size.
     private readonly SKPath _cone = BuildCone();
     private readonly SKPath _perimeter = new();
@@ -49,6 +60,7 @@ public sealed partial class LyricFlowStyleRenderer
     private SKShader? _edgeShader;
     private SKShader? _baseShader;
     private SKShader? _fallbackCoverShader;
+    private SKShader? _vignetteShader;
 
     private static SKPath BuildCone()
     {
@@ -130,6 +142,8 @@ public sealed partial class LyricFlowStyleRenderer
         var bottom = StyleLayoutHelper.BlendSrgb(t.Base, new RgbColor(0, 0, 0), 0.35f);
         _baseShader = SKShader.CreateLinearGradient(SKPoint.Empty, new SKPoint(0f, 1f),
             [top.ToSkColor(), t.Base.ToSkColor(), bottom.ToSkColor()], [0f, 0.55f, 1f], SKShaderTileMode.Clamp);
+        _vignetteShader = SKShader.CreateRadialGradient(SKPoint.Empty, 1f,
+            [SKColors.Transparent, SKColors.Black.WithAlpha(60), SKColors.Black.WithAlpha(170)], [0.5f, 0.8f, 1f], SKShaderTileMode.Clamp);
         _fallbackCoverShader = SKShader.CreateLinearGradient(SKPoint.Empty, new SKPoint(1f, 1f),
             [t.Glow.ToSkColor(), t.Horizon.ToSkColor(), StyleLayoutHelper.BlendSrgb(t.Base, t.Horizon, 0.25f).ToSkColor()], [0f, 0.55f, 1f], SKShaderTileMode.Clamp);
     }
@@ -175,6 +189,9 @@ public sealed partial class LyricFlowStyleRenderer
         DrawUnitShader(canvas, _auraShader, w * 0.5f, h * 0.47f, radius, radius, 0.30f + (0.14f * breath));
         DrawUnitShader(canvas, _horizonShader, w * 0.5f, h * 1.02f, w * 0.62f, h * 0.30f, 0.24f + (0.14f * mid) + (0.08f * breath));
         DrawUnitShader(canvas, _auraShader, w * 0.16f, h * 0.96f, w * 0.34f, h * 0.24f, 0.16f + (0.08f * breath));
+
+        // Lens vignette: pulls the eye to centre stage and deepens the tunnel.
+        DrawUnitShader(canvas, _vignetteShader, w * 0.5f, h * 0.52f, w * 0.74f, h * 0.8f, 1f);
         _fill.Shader = null;
     }
 
@@ -224,8 +241,9 @@ public sealed partial class LyricFlowStyleRenderer
         return new SKRect(x - (side * 0.5f), y - (side * 0.5f), x + (side * 0.5f), y + (side * 0.5f));
     }
 
-    private void DrawCover(SKCanvas canvas, FrameRenderPacket packet)
+    private void DrawCover(SKCanvas canvas, in StyleRenderContext context)
     {
+        var packet = context.Packet;
         var w = packet.ViewportWidthDip;
         var h = packet.ViewportHeightDip;
         var rect = ResolveCoverRect(w, h, packet.IsCompactCard, _dock);
@@ -283,6 +301,97 @@ public sealed partial class LyricFlowStyleRenderer
         {
             canvas.RestoreToCount(save);
         }
+
+        DrawCoverLabel(canvas, in context, rect);
+    }
+
+    private void DrawCoverLabel(SKCanvas canvas, in StyleRenderContext context, SKRect card)
+    {
+        var packet = context.Packet;
+        var track = packet.PlaybackSnapshot?.Track ?? (packet.SceneSnapshot.Document ?? packet.PlaybackSnapshot?.Document)?.Track;
+        if (track is null)
+        {
+            return;
+        }
+
+        var title = FirstNonBlank(track.RawTitle, track.NormalizedTitle);
+        var artist = FirstNonBlank(track.RawArtist, track.PrimaryArtist);
+        if (title is null && artist is null)
+        {
+            return;
+        }
+
+        var w = packet.ViewportWidthDip;
+        var dock = Math.Clamp(_dock, 0f, 1f);
+
+        // Under the centred card: the caption leaves first as the cover lifts off, and settles back last.
+        var intro = 1f - SmoothUnit(dock / 0.28f);
+        if (intro > 0.01f)
+        {
+            var size = Math.Clamp(card.Height * 0.10f, 12f, packet.IsCompactCard ? 18f : 32f);
+            var maxWidth = Math.Min(w * 0.86f, Math.Max(card.Width * 1.9f, 220f));
+            var baseline = card.Bottom + (size * 1.75f) + ((1f - intro) * size * 0.5f);
+            DrawLabelLine(canvas, in context, 1, title, card.MidX, baseline, size, maxWidth, intro, 0.5f, _tint.TextCore);
+            DrawLabelLine(canvas, in context, 2, artist, card.MidX, baseline + (size * 1.3f), size * 0.66f, maxWidth,
+                intro * 0.62f, 0.5f, _tint.Rim);
+        }
+
+        // Docked: a compact now-playing caption beside the thumbnail, fading in once the card has landed.
+        var docked = SmoothUnit((dock - 0.8f) / 0.2f);
+        if (docked > 0.01f && !packet.IsCompactCard)
+        {
+            var right = card.Left - 12f;
+            var maxWidth = Math.Min(w * 0.3f, 320f);
+            DrawLabelLine(canvas, in context, 1, title, right, card.MidY - 1f, 13f, maxWidth, docked * 0.9f, 1f, _tint.TextCore);
+            DrawLabelLine(canvas, in context, 2, artist, right, card.MidY + 15f, 11f, maxWidth, docked * 0.55f, 1f, _tint.Rim);
+        }
+    }
+
+    private void DrawLabelLine(SKCanvas canvas, in StyleRenderContext context, int key, string? text,
+        float anchorX, float baseline, float size, float maxWidth, float alpha, float align, RgbColor color)
+    {
+        if (text is null || alpha <= 0.004f)
+        {
+            return;
+        }
+
+        var shaped = _labelCache.Get(context.Fonts, context.Packet.ActiveFontId, key, text);
+        if (shaped.Blob is not { } blob)
+        {
+            return;
+        }
+
+        var k = size / FlowWordCache.ReferenceSize;
+        if (shaped.Width * k > maxWidth)
+        {
+            k = maxWidth / Math.Max(1f, shaped.Width);
+        }
+
+        var save = canvas.Save();
+        try
+        {
+            canvas.Translate(anchorX - (shaped.Width * k * align), baseline);
+            canvas.Scale(k);
+            _shadow.MaskFilter = _shadowBlur;
+            _shadow.Color = new SKColor(0, 0, 0, ToByte(alpha * 0.6f));
+            canvas.DrawText(blob, 0f, 3f, _shadow);
+            _shadow.MaskFilter = null;
+            _text.Color = color.ToSkColorWithAlpha(alpha);
+            canvas.DrawText(blob, 0f, 0f, _text);
+        }
+        finally
+        {
+            canvas.RestoreToCount(save);
+        }
+    }
+
+    private static string? FirstNonBlank(string? first, string? second) =>
+        !string.IsNullOrWhiteSpace(first) ? first.Trim() : !string.IsNullOrWhiteSpace(second) ? second.Trim() : null;
+
+    private static float SmoothUnit(float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        return t * t * (3f - (2f * t));
     }
 
     private void DrawFallbackCover(SKCanvas canvas)
@@ -464,13 +573,22 @@ public sealed partial class LyricFlowStyleRenderer
         var size = Math.Min(w * 0.095f, h * 0.16f) * Math.Clamp(packet.EffectiveHeroFontSizeDip / 44f, 0.78f, 1.25f);
         size = Math.Clamp(size, 12f, compact ? 46f : 150f);
         var focal = new SKPoint(w * 0.5f, h * (compact ? 0.60f : FocalYFraction));
+        if (!packet.ReducedMotion && !overlay)
+        {
+            // A slow handheld drift of the camera, so even a held word never sits dead still.
+            var t = (float)packet.RenderTimeSeconds;
+            focal.X += w * 0.007f * MathF.Sin(t * 0.21f);
+            focal.Y += h * 0.006f * MathF.Sin((t * 0.17f) + 1.3f);
+        }
 
-        // Far to near, so nearer words paint over the receding ones.
+        // Far to near, so nearer words paint over the receding ones. The departing ghost goes under the focal word:
+        // it is fading and blurred, and the word being sung must stay the clearest thing on screen.
+        DrawSlot(canvas, in context, frame.Up4, focal, size, opacity, overlay);
         DrawSlot(canvas, in context, frame.Up3, focal, size, opacity, overlay);
         DrawSlot(canvas, in context, frame.Up2, focal, size, opacity, overlay);
         DrawSlot(canvas, in context, frame.Up1, focal, size, opacity, overlay);
-        DrawSlot(canvas, in context, frame.Active, focal, size, opacity, overlay);
         DrawSlot(canvas, in context, frame.Departing, focal, size, opacity, overlay);
+        DrawSlot(canvas, in context, frame.Active, focal, size, opacity, overlay);
     }
 
     private void DrawSlot(SKCanvas canvas, in StyleRenderContext context, TunnelWord? slot, SKPoint focal, float size, float opacity, bool overlay)
@@ -483,6 +601,7 @@ public sealed partial class LyricFlowStyleRenderer
         var packet = context.Packet;
         var w = packet.ViewportWidthDip;
         var h = packet.ViewportHeightDip;
+        var reduced = packet.ReducedMotion;
         var shaped = _wordCache.Get(context.Fonts, packet.ActiveFontId, word.Key, word.Text);
         var iconExtent = _icons is not null && word.Visual is not null ? FlowWordCache.ReferenceSize * 0.95f : 0f;
         var fullWidth = shaped.Width + iconExtent;
@@ -493,23 +612,24 @@ public sealed partial class LyricFlowStyleRenderer
             baseScale = maxWidth / Math.Max(1f, fullWidth);
         }
 
-        float x, y, scale, alpha, focus;
+        float x, y, scale, alpha, focus, fog;
         if (word.IsDeparting)
         {
             var (grow, drop, fade) = TunnelProjection.Depart(word.Depart);
             if (overlay)
             {
                 // Keep the rush inside the overlay inset.
-                grow = 1f + ((grow - 1f) * 0.35f);
+                grow = 1f + ((grow - 1f) * 0.3f);
                 drop *= 0.35f;
             }
 
             var p = word.Depart;
-            x = focal.X + (word.Stagger * w * 0.03f * p * p);
+            x = focal.X + (word.Stagger * w * 0.09f * MathF.Pow(p, 1.35f));
             y = focal.Y + (drop * h);
-            scale = grow;
+            scale = TunnelProjection.Scale(word.Depth) * grow;
             alpha = fade;
             focus = 1f;
+            fog = 0f;
         }
         else
         {
@@ -520,6 +640,22 @@ public sealed partial class LyricFlowStyleRenderer
             scale = TunnelProjection.Scale(depth);
             alpha = TunnelProjection.Opacity(depth) * word.Fade;
             focus = 1f - Math.Clamp(depth, 0f, 1f);
+            fog = overlay ? 0f : TunnelProjection.Fog(depth);
+            if (!reduced && depth > 0.05f)
+            {
+                // Waiting words bob gently on their own phase, like dust in the beam.
+                var phase = LyricFlowTunnel.Hash01(word.Key) * MathF.Tau;
+                var t = (float)packet.RenderTimeSeconds;
+                var bob = Math.Min(1f, depth);
+                y += h * 0.007f * bob * MathF.Sin((t * 0.9f) + phase);
+                x += w * 0.004f * bob * MathF.Sin((t * 0.63f) + (phase * 1.7f));
+            }
+
+            if (!reduced && depth < 0.5f)
+            {
+                // The focal word kicks a touch on the beat.
+                scale *= 1f + (0.025f * Math.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f) * (1f - (2f * Math.Max(0f, depth))));
+            }
         }
 
         alpha *= opacity;
@@ -529,16 +665,16 @@ public sealed partial class LyricFlowStyleRenderer
         }
 
         var k = baseScale * scale;
-        if (word.IsDeparting && !overlay && !packet.ReducedMotion && TryDrawDepartingBlurred(in context, shaped, word, x, y, k, alpha, h))
+        if (word.IsDeparting && !overlay && !reduced && TryDrawDepartingBlurred(in context, shaped, word, x, y, k, alpha, h))
         {
             return;
         }
 
-        DrawWord(canvas, in context, shaped, word, x, y, k, alpha, focus, overlay);
+        DrawWord(canvas, in context, shaped, word, x, y, k, alpha, focus, fog, overlay);
     }
 
     private void DrawWord(SKCanvas canvas, in StyleRenderContext context, FlowWord shaped, TunnelWord word,
-        float x, float y, float k, float alpha, float focus, bool overlay)
+        float x, float y, float k, float alpha, float focus, float fog, bool overlay)
     {
         var iconExtent = _icons is not null && word.Visual is not null ? FlowWordCache.ReferenceSize * 0.95f : 0f;
         var save = canvas.Save();
@@ -549,34 +685,103 @@ public sealed partial class LyricFlowStyleRenderer
             canvas.Translate(-(shaped.Width + iconExtent) * 0.5f, -(shaped.Ascent + shaped.Descent) * 0.5f);
             if (shaped.Blob is { } blob)
             {
-                // Depth shadow, then the album-kissed bloom (a dark halo on the desktop), then the crisp core.
-                _shadow.MaskFilter = _shadowBlur;
-                _shadow.Color = new SKColor(0, 0, 0, ToByte(alpha * (overlay ? 0.75f : 0.45f)));
-                canvas.DrawText(blob, 0f, overlay ? 2f : 6f, _shadow);
-                _shadow.MaskFilter = null;
+                // Atmospheric perspective: far words take on the light's colour and soften into the haze.
+                var core = StyleLayoutHelper.BlendSrgb(_tint.TextCore, _tint.Glow, (0.10f * (1f - focus)) + (0.45f * fog));
+                if (fog > 0.02f)
+                {
+                    DrawFogged(canvas, blob, core, alpha, fog);
+                }
+                else
+                {
+                    // Depth shadow, then the album-kissed bloom (a dark halo on the desktop), then the crisp core.
+                    _shadow.MaskFilter = _shadowBlur;
+                    _shadow.Color = new SKColor(0, 0, 0, ToByte(alpha * (overlay ? 0.75f : 0.45f)));
+                    canvas.DrawText(blob, 0f, overlay ? 2f : 6f, _shadow);
+                    _shadow.MaskFilter = null;
 
-                _bloom.MaskFilter = _bloomBlur;
-                _bloom.Color = overlay
-                    ? new SKColor(0, 0, 0, ToByte(alpha * 0.55f))
-                    : _tint.Glow.ToSkColorWithAlpha(alpha * (0.16f + (0.30f * focus)));
-                canvas.DrawText(blob, 0f, 0f, _bloom);
-                _bloom.MaskFilter = null;
+                    _bloom.MaskFilter = _bloomBlur;
+                    _bloom.Color = overlay
+                        ? new SKColor(0, 0, 0, ToByte(alpha * 0.55f))
+                        : _tint.Glow.ToSkColorWithAlpha(alpha * (0.16f + (0.34f * focus)));
+                    canvas.DrawText(blob, 0f, 0f, _bloom);
+                    _bloom.MaskFilter = null;
 
-                var core = StyleLayoutHelper.BlendSrgb(_tint.TextCore, _tint.Glow, 0.10f * (1f - focus));
-                _text.Color = core.ToSkColorWithAlpha(alpha);
-                canvas.DrawText(blob, 0f, 0f, _text);
+                    _text.Color = core.ToSkColorWithAlpha(alpha);
+                    canvas.DrawText(blob, 0f, 0f, _text);
+                }
             }
 
             if (iconExtent > 0f && word.Visual is { } visual)
             {
                 var capCenter = shaped.Ascent * 0.36f;
                 _icons!.DrawVisual(canvas, in context, visual, shaped.Width + (iconExtent * 0.55f), capCenter,
-                    FlowWordCache.ReferenceSize * 0.6f, alpha, isActive: focus > 0.5f);
+                    FlowWordCache.ReferenceSize * 0.6f, alpha * (1f - (0.6f * fog)), isActive: focus > 0.5f);
             }
         }
         finally
         {
             canvas.RestoreToCount(save);
+        }
+    }
+
+    /// <summary>Draws a distant word cross-faded between two pre-built blur levels, so it sharpens smoothly as it nears.</summary>
+    private void DrawFogged(SKCanvas canvas, SKTextBlob blob, RgbColor core, float alpha, float fog)
+    {
+        var level = fog * (_fogBlurs.Length - 1);
+        var lower = Math.Min(_fogBlurs.Length - 2, (int)level);
+        var mix = level - lower;
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var weight = pass == 0 ? 1f - mix : mix;
+            if (weight <= 0.01f)
+            {
+                continue;
+            }
+
+            _text.MaskFilter = _fogBlurs[lower + pass];
+            _text.Color = core.ToSkColorWithAlpha(alpha * weight);
+            canvas.DrawText(blob, 0f, 0f, _text);
+        }
+
+        _text.MaskFilter = null;
+    }
+
+    // ---- Tunnel rings ---------------------------------------------------------------------------------------
+
+    private void DrawRings(SKCanvas canvas, FrameRenderPacket packet)
+    {
+        // Faint light frames receding down the tunnel; they ride the same camera as the words, which sells the depth.
+        var w = packet.ViewportWidthDip;
+        var h = packet.ViewportHeightDip;
+        var focalY = h * (packet.IsCompactCard ? 0.60f : FocalYFraction);
+        var beat = packet.ReducedMotion ? 0f : Math.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
+        var travel = packet.ReducedMotion ? 0.35f : _travel;
+        var offset = travel - MathF.Floor(travel);
+        _stroke.Shader = null;
+        for (var ring = 0; ring < RingCount; ring++)
+        {
+            var depth = ring + 1f - offset - 0.5f;
+            if (depth <= 0.05f)
+            {
+                continue;
+            }
+
+            var near = Math.Clamp((depth - 0.05f) / 0.6f, 0f, 1f);
+            var far = Math.Clamp((RingCount - 0.5f - depth) / 1.6f, 0f, 1f);
+            var alpha = (0.05f + (0.05f * beat)) * near * near * far;
+            if (alpha <= 0.003f)
+            {
+                continue;
+            }
+
+            var s = TunnelProjection.Scale(depth);
+            var cy = focalY + (-0.36f * (1f - s) * h);
+            var hw = w * 0.56f * s;
+            var hh = h * 0.46f * s;
+            var radius = Math.Min(hw, hh) * 0.28f;
+            _stroke.StrokeWidth = Math.Max(0.6f, 2.2f * s);
+            _stroke.Color = _tint.Rim.ToSkColorWithAlpha(alpha);
+            canvas.DrawRoundRect(w * 0.5f - hw, cy - hh, hw * 2f, hh * 2f, radius, radius, _stroke);
         }
     }
 
@@ -611,7 +816,7 @@ public sealed partial class LyricFlowStyleRenderer
         try
         {
             layer.Canvas.Scale(dpi);
-            DrawWord(layer.Canvas, in context, shaped, word, halfW, halfH, k, alpha, 1f, overlay: false);
+            DrawWord(layer.Canvas, in context, shaped, word, halfW, halfH, k, alpha, 1f, 0f, overlay: false);
         }
         finally
         {
@@ -633,7 +838,8 @@ public sealed partial class LyricFlowStyleRenderer
         _edgeShader?.Dispose();
         _baseShader?.Dispose();
         _fallbackCoverShader?.Dispose();
-        _auraShader = _horizonShader = _coneShader = _edgeShader = _baseShader = _fallbackCoverShader = null;
+        _vignetteShader?.Dispose();
+        _auraShader = _horizonShader = _coneShader = _edgeShader = _baseShader = _fallbackCoverShader = _vignetteShader = null;
     }
 
     private void DisposeStage()
@@ -651,6 +857,11 @@ public sealed partial class LyricFlowStyleRenderer
         _unitSoftBlur.Dispose();
         _cardShadowBlur.Dispose();
         _beamBlur.Dispose();
+        foreach (var blur in _fogBlurs)
+        {
+            blur.Dispose();
+        }
+
         _cone.Dispose();
         _perimeter.Dispose();
         _segment.Dispose();

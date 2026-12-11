@@ -56,7 +56,7 @@ public sealed class LyricFlowStyleTests
     }
 
     [Fact]
-    public void Tunnel_UpcomingRecedeActiveLandsAndDepartingRushesPastTheCamera()
+    public void Tunnel_CameraDolliesWordsInFromTheMist_ActiveLands_AndDepartingRushesPast()
     {
         using var harness = new FlowHarness();
         var doc = Parse("[00:00.00]<00:00.00>one <00:01.00>two <00:02.00>three <00:03.00>four <00:04.00>five\n[00:08.00]end");
@@ -69,25 +69,53 @@ public sealed class LyricFlowStyleTests
         arriving.Departing.Value.Depart.Should().BeInRange(0f, 0.1f);
         arriving.Up1!.Value.Text.Should().Be("three");
         arriving.Up1.Value.Depth.Should().BeGreaterThan(1.6f);
+        arriving.CursorSpeed.Should().BeGreaterThan(0.5f, "the camera is mid-dolly");
 
-        // Settled: active on the focal plane, upcoming one, two and three slots back; "one" well on its way out.
-        var settled = harness.Sample(doc, 1.32);
-        settled.Active!.Value.Depth.Should().Be(0f);
-        settled.Up1!.Value.Depth.Should().BeApproximately(1f, 0.001f);
-        settled.Up2!.Value.Text.Should().Be("four");
-        settled.Up2.Value.Depth.Should().BeApproximately(2f, 0.001f);
-        settled.Departing!.Value.Depart.Should().BeInRange(0.6f, 0.9f);
-        harness.Sample(doc, 1.5).Departing.Should().BeNull();
+        // Landed: active on the focal plane, upcoming one, two and three slots back, receding into the mist.
+        var landed = harness.Sample(doc, 1.5);
+        landed.Active!.Value.Depth.Should().BeApproximately(0f, 0.01f);
+        landed.Up1!.Value.Depth.Should().BeApproximately(1f, 0.01f);
+        landed.Up2!.Value.Text.Should().Be("four");
+        landed.Up2.Value.Depth.Should().BeApproximately(2f, 0.01f);
+        landed.Up3!.Value.Text.Should().Be("five");
+        harness.Sample(doc, 1.32).Departing!.Value.Depart.Should().BeInRange(0.4f, 0.7f);
+        harness.Sample(doc, 1.7).Departing.Should().BeNull();
 
-        // Pseudo-perspective: recede smaller and dimmer; departing grows to 1.8x as it fades.
+        // While a word holds the camera keeps creeping forward, so nothing ever sits dead still...
+        var held = harness.Sample(doc, 1.95);
+        held.Active!.Value.Depth.Should().BeInRange(-LyricFlowTunnel.CreepAmount, -0.005f);
+        held.CursorSpeed.Should().BeGreaterThan(0f);
+
+        // ...and the hand-off to the next word is continuous: no depth pops at a word start.
+        var before = harness.Sample(doc, 1.999).Up1!.Value;
+        var after = harness.Sample(doc, 2.001).Active!.Value;
+        after.Text.Should().Be(before.Text);
+        after.Depth.Should().BeApproximately(before.Depth, 0.02f);
+
+        // Out of a break the next word flies in from deep in the mist as its entry nears.
+        var gap = Parse("[00:03.00]<00:03.00>Hi <00:03.50>there\n[00:09.00]end");
+        harness.Sample(gap, 0.5).Up1.Should().BeNull("words stay hidden while the cover owns the stage");
+        var far = harness.Sample(gap, 2.0).Up1!.Value.Depth;
+        var near = harness.Sample(gap, 2.8).Up1!.Value.Depth;
+        far.Should().BeGreaterThan(1.6f);
+        near.Should().BeInRange(1f, far - 0.5f);
+        harness.Sample(gap, 2.0).NextStartIn.Should().BeApproximately(1f, 0.01f);
+
+        // Pseudo-perspective: recede smaller, dimmer and hazier; departing grows to 2.4x as it fades.
         TunnelProjection.Scale(0f).Should().Be(1f);
         TunnelProjection.Scale(1f).Should().BeApproximately(0.68f, 0.01f);
-        TunnelProjection.Scale(3f).Should().BeInRange(0.40f, 0.43f);
+        TunnelProjection.Scale(3f).Should().BeInRange(0.39f, 0.42f);
+        TunnelProjection.Scale(5f).Should().BeLessThan(0.26f);
+        TunnelProjection.Scale(-0.1f).Should().BeGreaterThan(1f);
         TunnelProjection.Opacity(1f).Should().BeApproximately(0.52f, 0.01f);
         TunnelProjection.Opacity(3f).Should().BeApproximately(0.22f, 0.01f);
+        TunnelProjection.Opacity(TunnelProjection.FarDepth).Should().Be(0f);
+        TunnelProjection.Fog(0.5f).Should().Be(0f);
+        TunnelProjection.Fog(4.5f).Should().Be(1f);
         TunnelProjection.Offset(2f, 1f).Y.Should().BeLessThan(TunnelProjection.Offset(1f, 1f).Y);
+        Math.Abs(TunnelProjection.Offset(4.8f, 1f).X).Should().BeLessThan(Math.Abs(TunnelProjection.Offset(1.5f, 1f).X), "far words converge on the vanishing point");
         TunnelProjection.Depart(1f).Scale.Should().BeApproximately(TunnelProjection.DepartScale, 0.001f);
-        TunnelProjection.Depart(0.5f).Drop.Should().BeGreaterThan(0f);
+        TunnelProjection.Depart(0.25f).Drop.Should().BeGreaterThan(0.1f, "it clears the focal zone early");
         TunnelProjection.Depart(1f).Opacity.Should().Be(0f);
 
         // A long pause: the word holds, lingers, then departs on its own; the next words wait in depth.
@@ -116,26 +144,35 @@ public sealed class LyricFlowStyleTests
     // ---- Cover intro and dock ----------------------------------------------------------------------------------
 
     [Fact]
-    public void Cover_SitsCentredBeforeVocals_SwoopsToTheCornerDock_AndReturnsOnALongBreak()
+    public void Cover_SitsCentredBeforeVocals_GlidesSlowlyToTheCornerDock_AndReturnsOnALongBreak()
     {
         using var harness = new FlowHarness();
-        var doc = Parse("[00:02.00]<00:02.00>Here <00:02.40>we <00:02.80>go <00:03.20>now\n[00:20.00]<00:20.00>Back");
+        var doc = Parse("[00:04.00]<00:04.00>Here <00:04.40>we <00:04.80>go <00:05.20>now\n[00:20.00]<00:20.00>Back");
         harness.Document = doc;
 
-        harness.Run(0.0, 1.0);
+        harness.Run(0.0, 2.5);
         harness.Renderer.DockProgress.Should().Be(0f, "the cover waits dead centre before the first lyric");
 
-        harness.Run(1.0, 1.95);
-        harness.Renderer.DockProgress.Should().BeLessThan(0.05f);
-        var burstsBefore = harness.Renderer.BurstCount;
+        // The swoop starts ahead of the first word and takes its time: a cinematic, overshoot-free glide.
+        var maxStep = 0f;
+        var maxDock = 0f;
+        var last = harness.Renderer.DockProgress;
+        for (var t = 2.5; t < 5.0 - 1e-6; t += 1.0 / 60.0)
+        {
+            harness.Run(t, t + (1.0 / 60.0));
+            maxStep = Math.Max(maxStep, Math.Abs(harness.Renderer.DockProgress - last));
+            last = harness.Renderer.DockProgress;
+            maxDock = Math.Max(maxDock, last);
+            if (Math.Abs(t - 3.2) < 0.008)
+            {
+                harness.Renderer.DockProgress.Should().BeInRange(0.2f, 0.8f, "the glide is under way but unhurried");
+            }
+        }
 
-        // Vocals start: the cover swoops down in about 0.6 s and word one fires a warp burst.
-        harness.Run(1.95, 2.3);
-        harness.Renderer.DockProgress.Should().BeInRange(0.25f, 0.95f);
-        harness.Renderer.BurstCount.Should().BeGreaterThan(burstsBefore);
-        harness.Renderer.Streaks.LiveCount.Should().BeGreaterThan(8);
-        harness.Run(2.3, 2.8);
-        harness.Renderer.DockProgress.Should().BeInRange(0.95f, 1.06f);
+        maxStep.Should().BeLessThan(0.03f, "no frame jumps");
+        maxDock.Should().BeLessThan(1.01f, "the dock never overshoots");
+        harness.Renderer.DockProgress.Should().BeInRange(0.95f, 1.001f);
+        harness.Renderer.BurstCount.Should().BeGreaterThan(0, "word one fires a warp burst");
 
         var docked = LyricFlowStyleRenderer.ResolveCoverRect(1280, 720, compact: false, dock: 1f);
         docked.Width.Should().BeInRange(46f, 54f);
@@ -148,8 +185,24 @@ public sealed class LyricFlowStyleTests
         LyricFlowStyleRenderer.ResolveCoverRect(800, 600, compact: false, dock: 1f).Bottom.Should().BeLessThan(600 - 110);
 
         // A long instrumental break: the cover glides back to centre.
-        harness.Run(2.8, 12.0);
+        harness.Run(5.0, 14.0);
         harness.Renderer.DockProgress.Should().BeLessThan(0.05f);
+    }
+
+    [Fact]
+    public void Cover_StaysDockedThroughAShortGap()
+    {
+        using var harness = new FlowHarness();
+        harness.Document = Parse("[00:01.00]<00:01.00>one <00:01.30>two\n[00:04.50]<00:04.50>three <00:04.80>four\n[00:09.00]end");
+        harness.Run(0.0, 2.5);
+        var lowest = 1f;
+        for (var t = 2.5; t < 4.6; t += 0.1)
+        {
+            harness.Run(t, t + 0.1);
+            lowest = Math.Min(lowest, harness.Renderer.DockProgress);
+        }
+
+        lowest.Should().BeGreaterThan(0.9f, "a short gap must not bounce the cover back to centre");
     }
 
     [Fact]
@@ -160,7 +213,7 @@ public sealed class LyricFlowStyleTests
         harness.Run(0.0, 1.0);
         harness.Renderer.DockProgress.Should().BeGreaterThan(0.9f);
         harness.State = MediaPlaybackState.Paused;
-        harness.Run(1.0, 2.0, advanceSong: false);
+        harness.Run(1.0, 3.0, advanceSong: false);
         harness.Renderer.DockProgress.Should().BeLessThan(0.05f);
     }
 

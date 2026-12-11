@@ -35,13 +35,22 @@ public sealed partial class LyricFlowStyleRenderer :
     /// <summary>Docked thumbnail side in DIPs on the full stage.</summary>
     internal const float DockSizeDip = 50f;
 
-    /// <summary>Dock spring: settles in roughly 0.6 s with a touch of overshoot.</summary>
-    internal const float DockOmega = 9.5f;
+    /// <summary>
+    /// Dock spring: critically damped, a cinematic move that eases out of rest and settles in about 1.5 s with no
+    /// overshoot, and can be retargeted mid-flight without a jolt.
+    /// </summary>
+    internal const float DockOmega = 3.2f;
 
-    internal const float DockZeta = 0.80f;
+    internal const float DockZeta = 1.0f;
 
-    /// <summary>After the last vocal the cover waits this long before gliding back to centre.</summary>
+    /// <summary>The cover starts leaving centre this long before the first word lands, so the swoop is under way.</summary>
+    internal const float DockLeadSeconds = 1.35f;
+
+    /// <summary>After the last vocal the cover waits this long before it considers gliding back to centre.</summary>
     internal const float UndockDelaySeconds = 1.2f;
+
+    /// <summary>Only a break at least this long brings the cover back; shorter gaps keep it docked.</summary>
+    internal const float LongBreakSeconds = 4f;
 
     /// <summary>Focal plane height as a fraction of the stage: centre-lower, like the reference.</summary>
     internal const float FocalYFraction = 0.58f;
@@ -54,6 +63,7 @@ public sealed partial class LyricFlowStyleRenderer :
 
     private readonly LyricFlowTunnel _tunnel = new();
     private readonly FlowWordCache _wordCache = new();
+    private readonly FlowWordCache _labelCache = new();
     private readonly WarpStreakField _streaks = new();
     private readonly ReactiveVisualIconRenderer? _icons;
 
@@ -62,6 +72,7 @@ public sealed partial class LyricFlowStyleRenderer :
     private float _dockVelocity;
     private float _sinceVocal = float.PositiveInfinity;
     private float _beamPhase;
+    private float _travel;
     private float _bass;
     private float _lastBeat;
     private int _lastActiveKey = -1;
@@ -116,10 +127,12 @@ public sealed partial class LyricFlowStyleRenderer :
         EnsureCover(packet);
         var frame = _tunnel.Sample(packet);
 
-        // Dock while vocals run; drift back to centre after a long break, on pause, or on a new track.
+        // Dock while vocals run, starting a beat early; drift back to centre only on a long break, a pause or a new track.
         var vocal = frame.Active is not null || frame.Departing is not null;
         _sinceVocal = vocal ? 0f : _sinceVocal + dt;
-        var target = playing && _sinceVocal < UndockDelaySeconds ? 1f : 0f;
+        var vocalSoon = frame.NextStartIn <= DockLeadSeconds;
+        var shortGap = _sinceVocal < UndockDelaySeconds || frame.NextStartIn < LongBreakSeconds;
+        var target = playing && (vocal || vocalSoon || (_dock > 0.5f && shortGap)) ? 1f : 0f;
         var dockMoving = StepDock(target, dt, reduced);
 
         var audio = packet.EffectiveAudioMetrics;
@@ -134,6 +147,13 @@ public sealed partial class LyricFlowStyleRenderer :
         {
             FireBursts(frame, playing, audio.BeatPulse, bass);
             _streaks.Step(dt, playing, bass);
+
+            // The tunnel rings ride the same camera as the words, with a slow idle drift while playing.
+            _travel += dt * ((playing ? 0.07f : 0f) + Math.Clamp(frame.CursorSpeed, 0f, 6f));
+            if (_travel > 4096f)
+            {
+                _travel -= 4096f;
+            }
             var settings = packet.PlaybackSnapshot?.Settings ?? AppSettings.Default;
             if (settings.EdgeGlowAnimation != EdgeGlowAnimationMode.Still)
             {
@@ -197,6 +217,7 @@ public sealed partial class LyricFlowStyleRenderer :
 
         EnsureCover(packet);
         DrawAtmosphere(context.Canvas, packet);
+        DrawRings(context.Canvas, packet);
     }
 
     void IStageCompositeStyle.RenderStageForeground(in StyleRenderContext context, in LifecycleFrameState lifecycle)
@@ -211,7 +232,7 @@ public sealed partial class LyricFlowStyleRenderer :
         TrackDocument(packet);
         EnsureCover(packet);
         var canvas = context.Canvas;
-        DrawCover(canvas, packet);
+        DrawCover(canvas, in context);
         if (!packet.ReducedMotion)
         {
             DrawStreaks(canvas, packet);
@@ -235,6 +256,7 @@ public sealed partial class LyricFlowStyleRenderer :
 
         _disposed = true;
         _wordCache.Dispose();
+        _labelCache.Dispose();
         _icons?.Dispose();
         DisposeStage();
     }

@@ -8,7 +8,7 @@ using LyricPulse.Rendering.Host;
 namespace LyricPulse.Rendering.Styles.LyricFlow;
 
 /// <summary>One word on the depth conveyor: which word, where it sits in depth, and how it leans left or right.</summary>
-/// <param name="Depth">0 is the focal plane, 1..3 recede into the mist; departing words use <paramref name="Depart"/>.</param>
+/// <param name="Depth">0 is the focal plane, 1..5 recede into the mist (fractional while the camera dollies); a departing word keeps the depth it left from.</param>
 /// <param name="Stagger">-1..1 left/right lean of upcoming words; repeated words alternate and lean further.</param>
 /// <param name="Fade">0..1 extra fade for words still far ahead in time.</param>
 /// <param name="Depart">0..1 progress of a word rushing past the camera, or -1 for a word not departing.</param>
@@ -26,19 +26,25 @@ internal readonly record struct TunnelWord(
 }
 
 /// <summary>
-/// Everything the tunnel draws on one frame: the word rushing out past the camera, the focal word, and up to three
-/// upcoming words floating back in depth. A fixed-size value with no collections, so sampling allocates nothing.
+/// Everything the tunnel draws on one frame: the word rushing out past the camera, the focal word, and up to four
+/// upcoming words travelling in from the far mist. A fixed-size value with no collections, so sampling allocates nothing.
 /// </summary>
+/// <param name="CursorSpeed">How fast the camera is dollying forward, in depth slots per second.</param>
+/// <param name="NextStartIn">Seconds until the next word starts, or infinity when none is near.</param>
 internal readonly record struct TunnelFrame(
     TunnelWord? Departing,
     TunnelWord? Active,
     TunnelWord? Up1,
     TunnelWord? Up2,
     TunnelWord? Up3,
+    TunnelWord? Up4,
     float ActiveAge,
-    float PreviousDwell)
+    float PreviousDwell,
+    float CursorSpeed,
+    float NextStartIn)
 {
-    public static TunnelFrame Empty { get; } = new(null, null, null, null, null, 0f, float.PositiveInfinity);
+    public static TunnelFrame Empty { get; } =
+        new(null, null, null, null, null, null, 0f, float.PositiveInfinity, 0f, float.PositiveInfinity);
 
     public bool IsEmpty => Departing is null && Active is null && Up1 is null;
 }
@@ -49,11 +55,26 @@ internal readonly record struct TunnelFrame(
 /// </summary>
 internal sealed class LyricFlowTunnel
 {
-    /// <summary>Time the next word takes to glide from the first depth slot onto the focal plane.</summary>
-    public const float ArriveSeconds = 0.24f;
+    /// <summary>
+    /// Longest the camera takes to dolly one slot forward when a word starts. Fast words get a shorter move so the
+    /// dolly always finishes before the next word lands.
+    /// </summary>
+    public const float ArriveSeconds = 0.5f;
 
     /// <summary>Time a finished word takes to rush forward past the camera.</summary>
-    public const float DepartSeconds = 0.42f;
+    public const float DepartSeconds = 0.62f;
+
+    /// <summary>While a word holds, the camera keeps creeping forward up to this fraction of a slot.</summary>
+    public const float CreepAmount = 0.12f;
+
+    /// <summary>Time constant of the slow creep.</summary>
+    public const float CreepSeconds = 1.6f;
+
+    /// <summary>Extra depth the next word travels in from when it flies out of a break.</summary>
+    public const float GapPull = 2.4f;
+
+    /// <summary>Upcoming words shown, nearest first.</summary>
+    public const int UpcomingCount = 4;
 
     /// <summary>A word holds the focal plane through a pause up to this long before it departs on its own.</summary>
     public const float HoldSeconds = 1.4f;
@@ -65,7 +86,7 @@ internal sealed class LyricFlowTunnel
     public const float PreviewSeconds = 2.6f;
 
     /// <summary>Before the first lyric and in breaks, upcoming words appear only this close to their start.</summary>
-    public const float GapPreviewSeconds = 0.9f;
+    public const float GapPreviewSeconds = 1.6f;
 
     /// <summary>The longest a single word holds focus before it lingers out.</summary>
     public const float MaxWordSeconds = 3.5f;
@@ -106,7 +127,10 @@ internal sealed class LyricFlowTunnel
             return TunnelFrame.Empty;
         }
 
+        var reduced = packet.ReducedMotion;
+
         // The active word is the last one started whose display window still covers the position.
+        var cursorIndex = -1;
         var activeIndex = -1;
         var departingIndex = -1;
         var departProgress = 0f;
@@ -117,6 +141,7 @@ internal sealed class LyricFlowTunnel
                 break;
             }
 
+            cursorIndex = i;
             var displayEnd = DisplayEnd(i, count);
             if (position < displayEnd)
             {
@@ -133,49 +158,124 @@ internal sealed class LyricFlowTunnel
             }
         }
 
+        // The camera cursor: word i sits at depth i - cursor. It dollies one slot forward as each word starts, then
+        // keeps creeping while the word holds, so the whole tunnel is always gently moving toward the viewer.
+        var firstUpcoming = cursorIndex >= 0 ? cursorIndex + 1 : FirstAfter(position, count);
+        var nextStartIn = firstUpcoming >= 0 && firstUpcoming < count
+            ? (float)(_tokens[firstUpcoming].Start - position).TotalSeconds
+            : float.PositiveInfinity;
+        var (cursor, speed) = cursorIndex >= 0 ? Cursor(cursorIndex, count, position, reduced) : (-1f, 0f);
+        var inGap = activeIndex < 0;
+        if (inGap && !reduced && float.IsFinite(nextStartIn))
+        {
+            // Out of a break, the next word flies in from deep in the mist as its entry nears.
+            var q = Math.Clamp(nextStartIn / GapPreviewSeconds, 0f, 1f);
+            cursor -= GapPull * q * q;
+            speed += GapPull * 2f * q / GapPreviewSeconds;
+        }
+
         TunnelWord? active = null;
         var activeAge = 0f;
-        var arrival = 1f;
         if (activeIndex >= 0)
         {
             var token = _tokens[activeIndex];
             activeAge = (float)(position - token.Start).TotalSeconds;
-            arrival = packet.ReducedMotion ? 1f : EaseOutCubic(Math.Clamp(activeAge / ArriveSeconds, 0f, 1f));
-            active = Make(token, depth: 1f - arrival, depart: -1f, fade: 1f, previous: activeIndex > 0 ? _tokens[activeIndex - 1] : null);
+            active = Make(token, depth: activeIndex - cursor, depart: -1f, fade: 1f, previous: activeIndex > 0 ? _tokens[activeIndex - 1] : null);
         }
 
         TunnelWord? departing = null;
-        if (departingIndex >= 0 && departingIndex != activeIndex && !packet.ReducedMotion)
+        if (departingIndex >= 0 && departingIndex != activeIndex && !reduced)
         {
+            // It leaves from wherever the creep had carried it, so the hand-off never pops.
             var token = _tokens[departingIndex];
-            departing = Make(token, depth: 0f, depart: departProgress, fade: 1f,
+            var held = (float)(DisplayEnd(departingIndex, count) - token.Start).TotalSeconds - ArriveWindow(departingIndex, count);
+            departing = Make(token, depth: -Creep(held), depart: departProgress, fade: 1f,
                 previous: departingIndex > 0 ? _tokens[departingIndex - 1] : null);
         }
 
-        // Upcoming words: the next three after the active word (or after the position, in a gap).
-        var firstUpcoming = activeIndex >= 0 ? activeIndex + 1 : FirstAfter(position, count);
-        var lift = activeIndex >= 0 ? 1f - arrival : 0f;
-        Span<TunnelWord?> upcoming = [null, null, null];
-        for (var rank = 0; rank < 3 && firstUpcoming >= 0 && firstUpcoming + rank < count; rank++)
+        Span<TunnelWord?> upcoming = [null, null, null, null];
+        for (var rank = 0; rank < UpcomingCount && firstUpcoming >= 0 && firstUpcoming + rank < count; rank++)
         {
             var index = firstUpcoming + rank;
             var token = _tokens[index];
             var ahead = (float)(token.Start - position).TotalSeconds;
-            // In a gap the cover owns centre stage, so words only drift in just before the vocal returns.
-            var window = activeIndex >= 0 ? PreviewSeconds : GapPreviewSeconds;
-            var fade = Math.Clamp((window - ahead) / 0.5f, 0f, 1f);
+            // In a break the cover owns centre stage, so words only appear as the vocal is about to return.
+            var window = inGap ? GapPreviewSeconds : PreviewSeconds;
+            var fade = Math.Clamp((window - ahead) / 0.45f, 0f, 1f);
             if (fade <= 0f)
             {
                 break;
             }
 
-            upcoming[rank] = Make(token, depth: rank + 1 + lift, depart: -1f, fade: fade, previous: index > 0 ? _tokens[index - 1] : null);
+            var depth = index - cursor;
+            if (depth >= TunnelProjection.FarDepth)
+            {
+                break;
+            }
+
+            upcoming[rank] = Make(token, depth: depth, depart: -1f, fade: fade, previous: index > 0 ? _tokens[index - 1] : null);
         }
 
         var previousDwell = activeIndex > 0
             ? (float)(_tokens[activeIndex].Start - _tokens[activeIndex - 1].Start).TotalSeconds
             : float.PositiveInfinity;
-        return new TunnelFrame(departing, active, upcoming[0], upcoming[1], upcoming[2], activeAge, previousDwell);
+        return new TunnelFrame(departing, active, upcoming[0], upcoming[1], upcoming[2], upcoming[3], activeAge, previousDwell,
+            reduced ? 0f : speed, nextStartIn);
+    }
+
+    /// <summary>Camera position and speed while word <paramref name="k"/> is the latest one started.</summary>
+    private (float Cursor, float Speed) Cursor(int k, int count, TimeSpan position, bool reduced)
+    {
+        if (reduced)
+        {
+            return (k, 0f);
+        }
+
+        var sinceStart = (float)(position - _tokens[k].Start).TotalSeconds;
+        var arrive = ArriveWindow(k, count);
+        var from = k - 1f;
+        if (k > 0)
+        {
+            var previousHeld = (float)(_tokens[k].Start - _tokens[k - 1].Start).TotalSeconds - ArriveWindow(k - 1, count);
+            from += Creep(previousHeld);
+        }
+
+        if (sinceStart < arrive)
+        {
+            var u = Math.Max(0f, sinceStart / arrive);
+            return (from + ((k - from) * Ease(u)), (k - from) * EaseSlope(u) / arrive);
+        }
+
+        var held = sinceStart - arrive;
+        return (k + Creep(held), CreepAmount / CreepSeconds * MathF.Exp(-held / CreepSeconds));
+    }
+
+    private float ArriveWindow(int index, int count)
+    {
+        if (index + 1 >= count)
+        {
+            return ArriveSeconds;
+        }
+
+        var gap = (float)(_tokens[index + 1].Start - _tokens[index].Start).TotalSeconds;
+        return Math.Clamp(0.92f * gap, 0.06f, ArriveSeconds);
+    }
+
+    private static float Creep(float held) => held <= 0f ? 0f : CreepAmount * (1f - MathF.Exp(-held / CreepSeconds));
+
+    /// <summary>A soft ease-out: half smoothstep, half cubic, so the dolly launches gently and settles long.</summary>
+    internal static float Ease(float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        var u = 1f - t;
+        return 0.5f * ((t * t * (3f - (2f * t))) + (1f - (u * u * u)));
+    }
+
+    private static float EaseSlope(float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        var u = 1f - t;
+        return 0.5f * ((6f * t * u) + (3f * u * u));
     }
 
     /// <summary>Words of a line with display-only speaker cues stripped and bracketed backing vocals grouped.</summary>
@@ -336,12 +436,6 @@ internal sealed class LyricFlowTunnel
         }
     }
 
-    private static float EaseOutCubic(float t)
-    {
-        var u = 1f - t;
-        return 1f - (u * u * u);
-    }
-
     private static ImmutableArray<LyricWord> GroupBracketedPhrases(ImmutableArray<LyricWord> words)
     {
         var brackets = new Stack<char>();
@@ -401,43 +495,84 @@ internal sealed class LyricFlowTunnel
 /// </summary>
 internal static class TunnelProjection
 {
-    /// <summary>Perspective strength: depth 1 is 0.68x, depth 3 about 0.41x.</summary>
+    /// <summary>Perspective strength: depth 1 is 0.68x, depth 3 about 0.40x, depth 5 about 0.24x.</summary>
     public const float Perspective = 0.47f;
 
+    /// <summary>Depth at which a word is lost in the mist.</summary>
+    public const float FarDepth = 5f;
+
     /// <summary>Scale a departing word reaches as it passes the camera.</summary>
-    public const float DepartScale = 1.8f;
+    public const float DepartScale = 2.4f;
 
-    public static float Scale(float depth) => 1f / (1f + (Perspective * Math.Max(0f, depth)));
-
-    /// <summary>Opacity at a depth: 1 at focus, ~52% one slot back, ~22% three slots back, gone past 3.6.</summary>
-    public static float Opacity(float depth)
+    /// <summary>
+    /// Projected scale. Past two slots the falloff steepens, so the farthest words read as distant specks; slightly
+    /// negative depths (the creep in front of the focal plane) give a gentle push past 1x.
+    /// </summary>
+    public static float Scale(float depth)
     {
-        if (depth <= 1f)
-        {
-            return 1f - (0.48f * Math.Max(0f, depth));
-        }
-
-        var far = Math.Max(0f, 0.52f - (0.15f * (depth - 1f)));
-        return far * Math.Clamp((3.6f - depth) / 0.6f, 0f, 1f);
+        var d = Math.Max(-0.5f, depth);
+        var far = Math.Max(0f, d - 2f);
+        return 1f / (1f + (Perspective * d) + (0.09f * far * far));
     }
 
-    /// <summary>Focal-relative offset of an upcoming word, in viewport fractions.</summary>
+    /// <summary>Opacity at a depth: 1 at focus, ~52% one slot back, ~22% three slots back, fading out by FarDepth.</summary>
+    public static float Opacity(float depth)
+    {
+        if (depth <= 0f)
+        {
+            return 1f;
+        }
+
+        if (depth <= 1f)
+        {
+            return 1f - (0.48f * depth);
+        }
+
+        if (depth <= 3f)
+        {
+            return 0.52f - (0.15f * (depth - 1f));
+        }
+
+        return 0.22f * Smooth(FarDepth, 3f, depth);
+    }
+
+    /// <summary>0 near the camera, 1 deep in the mist: drives blur and atmospheric tint.</summary>
+    public static float Fog(float depth) => Smooth(1.1f, 4.2f, depth);
+
+    /// <summary>
+    /// Focal-relative offset of an upcoming word, in viewport fractions. Words lean out to their side as they near
+    /// and converge on the vanishing point far away, so each travels a gentle arc toward the viewer.
+    /// </summary>
     public static (float X, float Y) Offset(float depth, float stagger)
     {
         var shrink = 1f - Scale(depth);
-        var lean = Math.Min(1f, shrink / 0.32f);
+        var lean = Math.Min(1f, shrink / 0.32f) * (1f - (0.75f * Smooth(2.4f, FarDepth, depth)));
         return (stagger * 0.11f * lean, -0.36f * shrink);
     }
 
-    /// <summary>Departing word: scale, downward travel (viewport fraction) and opacity at progress 0..1.</summary>
+    /// <summary>
+    /// Departing word at progress 0..1: the camera passes it, so it grows with true perspective (accelerating) and fades
+    /// as it comes forward, while it slides down out of the focal zone quickly so the arriving word reads clean.
+    /// </summary>
     public static (float Scale, float Drop, float Opacity) Depart(float progress)
     {
         var p = Math.Clamp(progress, 0f, 1f);
-        var accel = p * p;
-        return (1f + ((DepartScale - 1f) * accel), 0.55f * accel, MathF.Pow(1f - p, 1.5f));
+        var e = MathF.Pow(p, 1.35f);
+        var scale = 1f / (1f - ((1f - (1f / DepartScale)) * e));
+        var clear = 1f - ((1f - p) * (1f - p));
+        return (scale, 0.3f * clear, MathF.Pow(1f - p, 2.2f));
     }
 
-    /// <summary>Downward speed of a departing word in viewport heights per second.</summary>
-    public static float DepartSpeed(float progress) =>
-        0.55f * 2f * Math.Clamp(progress, 0f, 1f) / LyricFlowTunnel.DepartSeconds;
+    /// <summary>Apparent speed of a departing word in viewport heights per second, for its motion blur.</summary>
+    public static float DepartSpeed(float progress)
+    {
+        var p = Math.Clamp(progress, 0f, 1f);
+        return ((0.6f * (1f - p)) + (0.35f * p)) / LyricFlowTunnel.DepartSeconds;
+    }
+
+    private static float Smooth(float from, float to, float x)
+    {
+        var t = Math.Clamp((x - from) / (to - from), 0f, 1f);
+        return t * t * (3f - (2f * t));
+    }
 }
