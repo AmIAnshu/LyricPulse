@@ -1,26 +1,73 @@
-using System.Collections.Immutable;
-using System.Text;
-using LyricPulse.Core.Lyrics;
 using LyricPulse.Core.Models;
 using LyricPulse.Core.Runtime;
 using LyricPulse.Rendering.Color;
-using LyricPulse.Rendering.Fonts;
 using LyricPulse.Rendering.Host;
-using LyricPulse.Rendering.Shaders;
+using LyricPulse.Rendering.Styles.LyricFlow;
 using SkiaSharp;
 
 namespace LyricPulse.Rendering.Styles;
 
-public sealed class LyricFlowStyleRenderer : IKineticStyleRenderer
+/// <summary>
+/// Lyric Flow: a cinematic depth tunnel lit by the playing cover.
+/// <para>
+/// Before the first lyric, and through pauses and long instrumental breaks, the cover sits as a card dead centre,
+/// lit from behind by an album-tinted volumetric glow. When vocals start it swoops on a lightly under-damped
+/// spring into a small thumbnail docked in the lower-right corner. Lyrics ride a depth conveyor toward the viewer:
+/// upcoming words float small and dim behind the focal plane, the spoken word lands crisp at the focal sweet spot,
+/// and the finished word rushes forward past the camera through the directional motion blur shader. Vocal bursts
+/// and bass kicks fire radial warp streaks; an album-matched neon beam chases the perimeter.
+/// </para>
+/// <para>
+/// Every transform reaching the canvas is affine (translate, uniform scale, and axis rotations for the rim strips);
+/// paints, mask filters, paths and shaders are cached, and words are shaped once into text blobs. Reduced Motion
+/// shows a still composition; the desktop overlay draws only the words, with a dark halo, inside a 5% inset.
+/// </para>
+/// <para>
+/// <c>LyricFlowVisual</c> draws the matched semantic icon inline beside each word.
+/// </para>
+/// </summary>
+public sealed partial class LyricFlowStyleRenderer :
+    IKineticStyleRenderer, IStageCompositeStyle, IOwnsInstrumentalPresentation, IOwnsPerimeterGlow
 {
-    private static readonly TimeSpan WordLinger = TimeSpan.FromMilliseconds(240);
-    internal readonly record struct WordFrame(string Text, float Zoom, float Tilt, float Lens,
-        float PulsePhase, float PulseOpacity, WordVisualMatch? Visual);
+    /// <summary>Centred cover card side as a fraction of the stage height.</summary>
+    internal const float CoverCenterFraction = 0.34f;
 
-    private readonly Dictionary<LyricLine, ImmutableArray<LyricWord>> _words = [];
-    private readonly SKPaint _pulsePaint = new() { IsAntialias = true, Style = SKPaintStyle.Stroke };
+    /// <summary>Docked thumbnail side in DIPs on the full stage.</summary>
+    internal const float DockSizeDip = 50f;
 
+    /// <summary>Dock spring: settles in roughly 0.6 s with a touch of overshoot.</summary>
+    internal const float DockOmega = 9.5f;
+
+    internal const float DockZeta = 0.80f;
+
+    /// <summary>After the last vocal the cover waits this long before gliding back to centre.</summary>
+    internal const float UndockDelaySeconds = 1.2f;
+
+    /// <summary>Focal plane height as a fraction of the stage: centre-lower, like the reference.</summary>
+    internal const float FocalYFraction = 0.58f;
+
+    /// <summary>Shutter for the departing word's directional blur.</summary>
+    internal const float DepartShutter = 0.55f;
+
+    /// <summary>The overlay keeps everything inside this inset so the window corners stay transparent.</summary>
+    internal const float OverlayInsetFraction = 0.05f;
+
+    private readonly LyricFlowTunnel _tunnel = new();
+    private readonly FlowWordCache _wordCache = new();
+    private readonly WarpStreakField _streaks = new();
     private readonly ReactiveVisualIconRenderer? _icons;
+
+    private LyricsDocument? _document;
+    private float _dock;
+    private float _dockVelocity;
+    private float _sinceVocal = float.PositiveInfinity;
+    private float _beamPhase;
+    private float _bass;
+    private float _lastBeat;
+    private int _lastActiveKey = -1;
+    private bool _initialized;
+    private int _burstCount;
+    private bool _disposed;
 
     public LyricFlowStyleRenderer(bool withVisuals = false)
     {
@@ -29,148 +76,109 @@ public sealed class LyricFlowStyleRenderer : IKineticStyleRenderer
 
     public OverlayStyleId StyleId => _icons is null ? OverlayStyleId.LyricFlow : OverlayStyleId.LyricFlowVisual;
 
-    public void ResetState() => _words.Clear();
+    /// <summary>0 = cover centred, 1 = docked (may overshoot slightly while the spring settles).</summary>
+    internal float DockProgress => _dock;
 
-    public void Dispose()
+    internal WarpStreakField Streaks => _streaks;
+
+    internal LyricFlowTint Tint => _tint;
+
+    internal int BurstCount => _burstCount;
+
+    internal bool HasCoverTexture => _cover is not null;
+
+    internal float BeamPhase => _beamPhase;
+
+    public void ResetState()
     {
-        ResetState();
-        _pulsePaint.Dispose();
-        _icons?.Dispose();
+        _tunnel.Reset();
+        _streaks.Clear();
+        _dock = 0f;
+        _dockVelocity = 0f;
+        _sinceVocal = float.PositiveInfinity;
+        _lastActiveKey = -1;
+        _lastBeat = 0f;
+        _initialized = false;
+        _document = null;
     }
 
-    public bool Advance(in FrameRenderPacket packet, in LifecycleFrameState lifecycle) =>
-        !packet.ReducedMotion && packet.SceneSnapshot.PlaybackState == MediaPlaybackState.Playing;
+    /// <summary>Samples the tunnel at the packet's position (for tests and both render paths).</summary>
+    internal TunnelFrame SampleTunnel(FrameRenderPacket packet) => _tunnel.Sample(packet);
+
+    public bool Advance(in FrameRenderPacket packet, in LifecycleFrameState lifecycle)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var dt = float.IsFinite(packet.DeltaSeconds) ? Math.Clamp(packet.DeltaSeconds, 0f, 0.1f) : 0f;
+        var reduced = packet.ReducedMotion;
+        var playing = packet.SceneSnapshot.PlaybackState == MediaPlaybackState.Playing;
+
+        TrackDocument(packet);
+        EnsureCover(packet);
+        var frame = _tunnel.Sample(packet);
+
+        // Dock while vocals run; drift back to centre after a long break, on pause, or on a new track.
+        var vocal = frame.Active is not null || frame.Departing is not null;
+        _sinceVocal = vocal ? 0f : _sinceVocal + dt;
+        var target = playing && _sinceVocal < UndockDelaySeconds ? 1f : 0f;
+        var dockMoving = StepDock(target, dt, reduced);
+
+        var audio = packet.EffectiveAudioMetrics;
+        var bass = Math.Clamp(audio.BassEnergy, 0f, 1.5f);
+        _bass += (bass - _bass) * Math.Min(1f, dt * 6f);
+
+        if (reduced)
+        {
+            _streaks.Clear();
+        }
+        else
+        {
+            FireBursts(frame, playing, audio.BeatPulse, bass);
+            _streaks.Step(dt, playing, bass);
+            var settings = packet.PlaybackSnapshot?.Settings ?? AppSettings.Default;
+            if (settings.EdgeGlowAnimation != EdgeGlowAnimationMode.Still)
+            {
+                var surge = settings.EdgeGlowAnimation == EdgeGlowAnimationMode.MusicSync ? 0.16f * Math.Clamp(audio.BeatPulse, 0f, 1f) : 0f;
+                _beamPhase = (_beamPhase + (dt * (0.055f + surge))) % 1f;
+            }
+        }
+
+        _lastActiveKey = frame.Active?.Key ?? -1;
+        _lastBeat = audio.BeatPulse;
+        _initialized = true;
+
+        if (reduced)
+        {
+            return dockMoving;
+        }
+
+        return playing || dockMoving || _streaks.LiveCount > 0 || frame.Departing is not null;
+    }
 
     public void Render(in StyleRenderContext context, in LifecycleFrameState lifecycle)
     {
+        // The non-composite path: the desktop overlay, or a stage drawn without a backdrop. Words only.
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var packet = context.Packet;
-        var width = packet.ViewportWidthDip;
-        var height = packet.ViewportHeightDip;
-        if (width <= 0f || height <= 0f || SampleFrame(packet) is not { } frame)
+        if (packet.ViewportWidthDip <= 0f || packet.ViewportHeightDip <= 0f)
         {
             return;
         }
 
-        var compact = packet.IsCompactCard || packet.SurfaceMode == StageRenderSurfaceMode.DesktopOverlay;
-        var (anchorX, anchorY) = StyleLayoutHelper.ComputeAnchorPoint(packet, 0.50f, 0.50f);
-        var x = Math.Clamp(anchorX, width * 0.22f, width * 0.78f);
-        var y = Math.Clamp(anchorY, height * 0.23f, height * 0.77f);
-        var roomX = 2f * Math.Min(x, width - x);
-        var roomY = 2f * Math.Min(y, height - y);
-        if (frame.PulseOpacity > 0.002f)
-        {
-            var radiusX = roomX * (0.18f + 0.19f * frame.PulsePhase);
-            var radiusY = roomY * (0.095f + 0.15f * frame.PulsePhase);
-            _pulsePaint.Color = packet.Palette.AccentColor3.ToSkColorWithAlpha(frame.PulseOpacity * 0.30f);
-            _pulsePaint.StrokeWidth = compact ? 4f : 7f;
-            context.Canvas.DrawOval(x, y, radiusX, radiusY, _pulsePaint);
-            _pulsePaint.Color = packet.Palette.AccentColor2.ToSkColorWithAlpha(frame.PulseOpacity);
-            _pulsePaint.StrokeWidth = compact ? 1f : 1.8f;
-            context.Canvas.DrawOval(x, y, radiusX, radiusY, _pulsePaint);
-        }
-
-        if (frame.Text is ['(', ..] && frame.Text.Contains(')') ||
-            frame.Text is ['[', ..] && frame.Text.Contains(']'))
-        {
-            DrawBracketedPhrase(context, frame, x, y, roomX, roomY, compact);
-            return;
-        }
-
-        var size = Math.Clamp(Math.Min(width * 0.17f, height * 0.31f) *
-            Math.Clamp(packet.EffectiveHeroFontSizeDip / 44f, 0.78f, 1.25f), 12f, compact ? 55f : 150f);
-        var font = context.Fonts.GetOrCreateFont(packet.ActiveFontId, size, enforceMinOverlayFloor: false);
-        var textWidth = Math.Max(1f, TextShaperService.MeasureWidth(frame.Text, font, context.Fonts));
-        var textHeight = font.Metrics.Descent - font.Metrics.Ascent;
-        // Keep enough room for the peak zoom so long words can still grow into place.
-        var peak = packet.ReducedMotion ? 1f : 1.18f;
-        var fit = Math.Min(1f, Math.Min(roomX * 0.83f / textWidth,
-            roomY * 0.70f / (textHeight + textWidth * 0.12f)) / peak) * frame.Zoom;
-        DrawWord(context, frame, font, new SKPoint(x, y), fit, textWidth, textHeight);
-        if (_icons is not null && frame.Visual is { } visual)
-        {
-            var iconSize = Math.Clamp(size * fit * 0.44f, 10f, compact ? 24f : 53f);
-            var iconY = Math.Min(y + textHeight * fit * 0.53f + iconSize * 0.68f, height - iconSize * 0.65f);
-            _icons.DrawVisual(in context, visual, x, iconY, iconSize, 0.96f, isActive: true);
-        }
-    }
-
-    private void DrawBracketedPhrase(in StyleRenderContext context, WordFrame frame, float x, float y,
-        float roomX, float roomY, bool compact)
-    {
-        var packet = context.Packet;
-        var size = Math.Clamp(Math.Min(packet.ViewportWidthDip * 0.074f, packet.ViewportHeightDip * 0.145f) *
-            Math.Clamp(packet.EffectiveHeroFontSizeDip / 44f, 0.8f, 1.25f), 12f, compact ? 31f : 62f);
-        var font = context.Fonts.GetOrCreateFont(packet.ActiveFontId, size, enforceMinOverlayFloor: false);
-        var maxTextWidth = Math.Max(size, roomX * 0.79f);
-        var textLines = new List<string>();
-        var current = string.Empty;
-        var widest = 0f;
-        foreach (var word in frame.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var candidate = current.Length == 0 ? word : current + " " + word;
-            if (current.Length != 0 && TextShaperService.MeasureWidth(candidate, font, context.Fonts) > maxTextWidth)
-            {
-                textLines.Add(current);
-                widest = Math.Max(widest, TextShaperService.MeasureWidth(current, font, context.Fonts));
-                current = word;
-            }
-            else
-            {
-                current = candidate;
-            }
-        }
-
-        textLines.Add(current);
-        widest = Math.Max(widest, TextShaperService.MeasureWidth(current, font, context.Fonts));
-        if (textLines.Count == 2)
-        {
-            // Avoid a single short word dangling on the second row when a more even break fits.
-            var split = textLines[0].LastIndexOf(' ');
-            while (split > 0)
-            {
-                var upper = textLines[0][..split];
-                var lower = textLines[0][(split + 1)..] + " " + textLines[1];
-                var balancedWidth = Math.Max(TextShaperService.MeasureWidth(upper, font, context.Fonts),
-                    TextShaperService.MeasureWidth(lower, font, context.Fonts));
-                if (balancedWidth >= widest)
-                {
-                    break;
-                }
-
-                textLines[0] = upper;
-                textLines[1] = lower;
-                widest = balancedWidth;
-                split = upper.LastIndexOf(' ');
-            }
-        }
-
-        var lineHeight = size * 1.18f;
-        var iconSize = _icons is not null && frame.Visual is not null ? size * 0.82f : 0f;
-        var iconGap = iconSize > 0f ? size * 0.32f : 0f;
-        var height = lineHeight * textLines.Count + iconSize + iconGap;
-        var settle = Math.Clamp((frame.Zoom - 0.84f) / 0.16f, 0f, 1f);
-        var scale = Math.Min(1f, Math.Min(roomX * 0.82f / widest, roomY * 0.73f / height)) * (0.94f + settle * 0.06f);
-        var opacity = 0.88f + settle * 0.12f;
+        TrackDocument(packet);
+        EnsureCover(packet);
+        var frame = _tunnel.Sample(packet);
+        var overlay = packet.SurfaceMode == StageRenderSurfaceMode.DesktopOverlay;
         var canvas = context.Canvas;
         var save = canvas.Save();
         try
         {
-            canvas.Translate(x, y);
-            canvas.Scale(scale);
-            var baseline = (-height + lineHeight - font.Metrics.Ascent - font.Metrics.Descent) * 0.5f;
-            var textColor = StyleLayoutHelper.BlendSrgb(new RgbColor(248, 246, 255), packet.Palette.AccentColor1, 0.30f);
-            var halo = packet.SurfaceMode == StageRenderSurfaceMode.DesktopOverlay || packet.HighContrastScrim;
-            foreach (var line in textLines)
+            if (overlay)
             {
-                context.Legibility.DrawLegibleText(canvas, line, 0f, baseline, SKTextAlign.Center, font,
-                    packet.ActiveFontId, textColor, opacity, fonts: context.Fonts, includeStrokeHalo: halo);
-                baseline += lineHeight;
+                var inset = Math.Min(packet.ViewportWidthDip, packet.ViewportHeightDip) * OverlayInsetFraction;
+                canvas.ClipRect(new SKRect(inset, inset, packet.ViewportWidthDip - inset, packet.ViewportHeightDip - inset));
             }
 
-            if (_icons is not null && frame.Visual is { } visual)
-            {
-                _icons.DrawVisual(in context, visual, 0f, (height - iconSize) * 0.5f, iconSize, opacity, isActive: true);
-            }
+            DrawTunnel(canvas, in context, frame, 1f, overlay);
         }
         finally
         {
@@ -178,278 +186,141 @@ public sealed class LyricFlowStyleRenderer : IKineticStyleRenderer
         }
     }
 
-    internal WordFrame? SampleFrame(FrameRenderPacket packet)
+    void IStageCompositeStyle.RenderStageBackdrop(in StyleRenderContext context)
     {
-        var slice = StyleLayoutHelper.ResolveSlice(packet);
-        if (slice is { IsInInstrumentalGap: true } || slice.CurrentLine is not { IsInstrumentalBreak: false } line)
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var packet = context.Packet;
+        if (packet.ViewportWidthDip <= 0f || packet.ViewportHeightDip <= 0f)
         {
-            return null;
+            return;
         }
 
-        var position = packet.PlaybackSnapshot?.EffectivePosition ?? packet.SceneSnapshot.EffectivePosition;
+        EnsureCover(packet);
+        DrawAtmosphere(context.Canvas, packet);
+    }
+
+    void IStageCompositeStyle.RenderStageForeground(in StyleRenderContext context, in LifecycleFrameState lifecycle)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var packet = context.Packet;
+        if (packet.ViewportWidthDip <= 0f || packet.ViewportHeightDip <= 0f)
+        {
+            return;
+        }
+
+        TrackDocument(packet);
+        EnsureCover(packet);
+        var canvas = context.Canvas;
+        DrawCover(canvas, packet);
+        if (!packet.ReducedMotion)
+        {
+            DrawStreaks(canvas, packet);
+        }
+
+        var lyricsOpacity = Math.Max(lifecycle.ContentOpacity, lifecycle.ShowInstrumentalIndicator ? lifecycle.InstrumentalOpacity : 0f);
+        if (lyricsOpacity > 0.004f)
+        {
+            DrawTunnel(canvas, in context, _tunnel.Sample(packet), lyricsOpacity, overlay: false);
+        }
+
+        DrawPerimeter(canvas, packet);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _wordCache.Dispose();
+        _icons?.Dispose();
+        DisposeStage();
+    }
+
+    private void TrackDocument(FrameRenderPacket packet)
+    {
         var document = packet.SceneSnapshot.Document ?? packet.PlaybackSnapshot?.Document;
-        var messages = document is null ? [] : MessageThread.ForDocument(document);
-        var lineIndex = slice.ActiveLineIndex;
-        var haveMessage = (uint)lineIndex < (uint)messages.Length;
-        var message = haveMessage ? messages[lineIndex] : default;
-        var words = GetWords(line, haveMessage ? message.Text : line.RawText);
-        // For timed lyrics, use the same active token as Fisheye.
-        var index = line.Words.IsDefaultOrEmpty
-            ? FindWord(words, position)
-            : Math.Max(0, slice.ActiveWordIndex);
-        // A new token takes over at its original start time, even during this visual hold.
-        if ((uint)index >= (uint)words.Length || string.IsNullOrWhiteSpace(words[index].Text) ||
-            position > words[index].EndTime + WordLinger)
+        if (!ReferenceEquals(document, _document))
         {
-            return null;
+            _document = document;
+            _tunnel.Reset();
+            _lastActiveKey = -1;
         }
-
-        var word = words[index];
-        // Bracketed phrases share one display cue while keeping the provider's token indexes.
-        while (index > 0 && ReferenceEquals(words[index - 1], word))
-        {
-            index--;
-        }
-
-        var nextIndex = index + 1;
-        while (nextIndex < words.Length && ReferenceEquals(words[nextIndex], word))
-        {
-            nextIndex++;
-        }
-
-        if (packet.ReducedMotion)
-        {
-            return new WordFrame(word.Text, 1f, 0f, 0f, 0f, 0f, word.Visual);
-        }
-
-        var duration = (float)(word.EndTime - word.StartTime).TotalSeconds;
-        var dwell = nextIndex < words.Length ? (float)(words[nextIndex].StartTime - word.StartTime).TotalSeconds : duration;
-        var age = (float)(position - word.StartTime).TotalSeconds;
-        var entryDuration = Math.Clamp(dwell * 0.38f, 0.022f, 0.11f);
-        var entry = Math.Clamp(age / entryDuration, 0f, 1f);
-        var remaining = 1f - entry;
-        var snap = 1f - remaining * remaining * remaining;
-        var bounce = entry * remaining * remaining * 0.55f;
-        var hold = Math.Clamp((Math.Min(duration, dwell) - 0.30f) / 0.55f, 0f, 1f);
-        var heldProgress = Math.Clamp((age - entryDuration) / Math.Max(0.01f, duration - entryDuration), 0f, 1f);
-        var sustain = MathF.Sin(heldProgress * MathF.PI) * hold;
-        var zoom = 0.84f + snap * 0.16f + bounce + sustain * 0.15f;
-        var lens = 0.11f + remaining * 0.19f + sustain * 0.025f;
-        var firstVisibleWord = words.First(item => !string.IsNullOrWhiteSpace(item.Text));
-        var lineAge = (float)(position - firstVisibleWord.StartTime).TotalSeconds;
-        var roll = slice.PreviousLine is null ? 0f : 1f - Math.Clamp(lineAge / 0.24f, 0f, 1f);
-        var tilt = (line.Index % 2 == 0 ? 8f : -8f) * roll * roll;
-        var cue = lineAge < 0.72f && (message.SpeakerChanged || message.StartsReply) ? 0.20f : 0f;
-        var cueAge = lineAge;
-        if (cue == 0f)
-        {
-            for (var i = index; i >= 0; i--)
-            {
-                cueAge = (float)(position - words[i].StartTime).TotalSeconds;
-                if (cueAge >= 0.46f)
-                {
-                    break;
-                }
-
-                var previousEnd = i > 0 ? words[i - 1].EndTime :
-                    slice.PreviousLine is { IsInstrumentalBreak: false } previous ? previous.EndTime : (TimeSpan?)null;
-                if ((words[i].StartTime - previousEnd)?.TotalSeconds is >= 0.28 and <= 2.8)
-                {
-                    cue = 0.11f;
-                    break;
-                }
-            }
-        }
-
-        var pulseDuration = cue > 0.11f ? 0.72f : 0.46f;
-        if (cue == 0f && lineAge < 0.40f)
-        {
-            cue = 0.085f;
-            cueAge = lineAge;
-            pulseDuration = 0.40f;
-        }
-
-        var phase = Math.Clamp(cueAge / pulseDuration, 0f, 1f);
-        var pulse = cue * Math.Clamp(phase * 12f, 0f, 1f) * (1f - phase);
-        return new WordFrame(word.Text, zoom, tilt, lens + pulse * 0.30f, phase, pulse, word.Visual);
     }
 
-    private static int FindWord(ImmutableArray<LyricWord> words, TimeSpan position)
+    private bool StepDock(float target, float dt, bool reduced)
     {
-        var low = 0;
-        var high = words.Length;
-        while (low < high)
+        if (reduced || !_initialized)
         {
-            var middle = low + ((high - low) / 2);
-            if (words[middle].StartTime <= position)
-            {
-                low = middle + 1;
-            }
-            else
-            {
-                high = middle;
-            }
+            var moved = Math.Abs(_dock - target) > 0.0005f;
+            _dock = target;
+            _dockVelocity = 0f;
+            return moved && !reduced;
         }
 
-        return low - 1;
+        const float Step = 1f / 120f;
+        var remaining = dt;
+        while (remaining > 1e-5f)
+        {
+            var h = Math.Min(Step, remaining);
+            var accel = (DockOmega * DockOmega * (target - _dock)) - (2f * DockZeta * DockOmega * _dockVelocity);
+            _dockVelocity += accel * h;
+            _dock += _dockVelocity * h;
+            remaining -= h;
+        }
+
+        if (!float.IsFinite(_dock) || !float.IsFinite(_dockVelocity))
+        {
+            _dock = target;
+            _dockVelocity = 0f;
+        }
+
+        var resting = Math.Abs(_dock - target) < 0.0005f && Math.Abs(_dockVelocity) < 0.001f;
+        if (resting)
+        {
+            _dock = target;
+            _dockVelocity = 0f;
+        }
+
+        return !resting;
     }
 
-    private ImmutableArray<LyricWord> GetWords(LyricLine line, string? visibleText)
+    private void FireBursts(TunnelFrame frame, bool playing, float beat, float bass)
     {
-        if (_words.TryGetValue(line, out var words))
+        if (!playing)
         {
-            return words;
+            return;
         }
 
-        if (_words.Count >= 8)
+        if (beat > 0.55f && _lastBeat <= 0.45f)
         {
-            _words.Clear();
+            _streaks.Burst(8, 0.55f + (0.35f * Math.Min(1f, bass)));
+            _burstCount++;
         }
 
-        if (string.IsNullOrWhiteSpace(visibleText))
+        var key = frame.Active?.Key ?? -1;
+        if (!_initialized || key < 0 || key == _lastActiveKey)
         {
-            words = [];
+            return;
         }
-        else if (line.Words.IsDefaultOrEmpty)
+
+        if (_lastActiveKey < 0)
         {
-            words = WordTimingInterpolator.SynthesizeWords(visibleText, line.StartTime, line.EndTime, line.EndTime, out _);
+            // Word one slams in from the quiet.
+            _streaks.Burst(18, 1f);
+            _burstCount++;
+        }
+        else if (frame.PreviousDwell < 0.32f)
+        {
+            // A rapid vocal burst.
+            _streaks.Burst(12, 0.85f);
+            _burstCount++;
         }
         else
         {
-            var raw = line.RawText.Trim();
-            var prefix = raw[..Math.Max(0, raw.Length - visibleText.Length)].Count(c => !char.IsWhiteSpace(c));
-            if (prefix == 0)
-            {
-                words = line.Words;
-            }
-            else
-            {
-                // Remove display-only speaker/section cues without moving the remaining
-                // words onto newly interpolated timestamps or changing their indexes.
-                var visible = ImmutableArray.CreateBuilder<LyricWord>(line.Words.Length);
-                foreach (var word in line.Words)
-                {
-                    var start = 0;
-                    while (start < word.Text.Length && prefix > 0)
-                    {
-                        if (!char.IsWhiteSpace(word.Text[start++]))
-                        {
-                            prefix--;
-                        }
-                    }
-
-                    visible.Add(start == 0 ? word : word with { Text = word.Text[start..].TrimStart() });
-                }
-
-                words = visible.MoveToImmutable();
-            }
+            _streaks.Burst(4, 0.4f);
         }
-
-        words = GroupBracketedPhrases(words);
-        _words.Add(line, words);
-        return words;
-    }
-
-    private static ImmutableArray<LyricWord> GroupBracketedPhrases(ImmutableArray<LyricWord> words)
-    {
-        var brackets = new Stack<char>();
-        ImmutableArray<LyricWord>.Builder? grouped = null;
-        var first = -1;
-        for (var i = 0; i < words.Length; i++)
-        {
-            foreach (var character in words[i].Text)
-            {
-                if (character is '(' or '[')
-                {
-                    if (brackets.Count == 0)
-                    {
-                        first = i;
-                    }
-
-                    brackets.Push(character == '(' ? ')' : ']');
-                }
-                else if (character is ')' or ']' && brackets.Count > 0)
-                {
-                    if (brackets.Pop() != character)
-                    {
-                        brackets.Clear();
-                        first = -1;
-                    }
-                    else if (brackets.Count == 0 && first < i)
-                    {
-                        grouped ??= words.ToBuilder();
-                        var text = new StringBuilder(words[first].Text);
-                        for (var j = first + 1; j <= i; j++)
-                        {
-                            if (words[j - 1].IsSpaceSeparated)
-                            {
-                                text.Append(' ');
-                            }
-
-                            text.Append(words[j].Text);
-                        }
-
-                        var phrase = words[first] with { Text = text.ToString(), EndTime = words[i].EndTime };
-                        for (var j = first; j <= i; j++)
-                        {
-                            grouped[j] = phrase;
-                        }
-                    }
-                }
-            }
-        }
-
-        return grouped?.MoveToImmutable() ?? words;
-    }
-
-    private static void DrawWord(in StyleRenderContext context, WordFrame frame, SKFont font, SKPoint center, float fit,
-        float wordWidth, float wordHeight)
-    {
-        var canvas = context.Canvas;
-        var saved = canvas.Save();
-        try
-        {
-            canvas.Translate(center.X, center.Y);
-            canvas.RotateDegrees(frame.Tilt);
-            canvas.Scale(fit);
-            var useLens = frame.Lens > 0f && context.Shaders.IsBulgeReady && (context.ShadersEnabled || context.AllowCpuShaders);
-            if (!useLens)
-            {
-                canvas.Scale(1f + frame.Lens * 0.30f, 1f + frame.Lens * 0.16f);
-                DrawGlyph(canvas, context, frame, font);
-                return;
-            }
-
-            var layerW = wordWidth * 1.75f + font.Size * 0.36f;
-            var layerH = wordHeight * 1.88f;
-            var dpi = Math.Clamp(context.Packet.RenderScaling * fit, 0.5f, 2.5f);
-            dpi = Math.Min(dpi, OffscreenSurfacePool.MaxSurfaceDimensionPx / Math.Max(layerW, layerH));
-            var physW = (int)MathF.Ceiling(layerW * dpi);
-            var physH = (int)MathF.Ceiling(layerH * dpi);
-            var layer = context.SurfacePool.RentSurface(OffscreenSurfaceSlot.Bulge, context.GrContext, physW, physH);
-            layer.Canvas.Clear(SKColors.Transparent);
-            var offSave = layer.Canvas.Save();
-            layer.Canvas.Translate(physW * 0.5f, physH * 0.5f);
-            layer.Canvas.Scale(dpi);
-            DrawGlyph(layer.Canvas, context, frame, font);
-            layer.Canvas.RestoreToCount(offSave);
-
-            var halfW = physW / (2f * dpi);
-            var halfH = physH / (2f * dpi);
-            context.Shaders.ApplyEllipticalBulge(canvas, layer, new SKRect(-halfW, -halfH, halfW, halfH), physW, physH,
-                dpi, frame.Lens, isGpuBackend: context.IsGpuBackend, allowCpuForTesting: context.AllowCpuShaders);
-        }
-        finally
-        {
-            canvas.RestoreToCount(saved);
-        }
-    }
-
-    private static void DrawGlyph(SKCanvas canvas, in StyleRenderContext context, WordFrame frame, SKFont font)
-    {
-        var color = StyleLayoutHelper.BlendSrgb(new RgbColor(250, 248, 255), context.Packet.Palette.AccentColor1, 0.23f);
-        var baseline = -(font.Metrics.Ascent + font.Metrics.Descent) * 0.5f;
-        context.Legibility.DrawLegibleText(canvas, frame.Text, 0f, baseline, SKTextAlign.Center, font,
-            context.Packet.ActiveFontId, color, fonts: context.Fonts);
     }
 }

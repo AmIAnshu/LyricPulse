@@ -48,10 +48,10 @@ public static class StyleCatalog
             "Phrases scatter across a glowing spotlit grid seen through a dome lens as a whip-pan camera chases every word.", false, 31.4),
         new(OverlayStyleId.DomeGridVisual, "Dome Grid Visual", "3D Stage", "Stickers + Ink FX",
             "The Dome Grid stage with animated die-cut stickers and hand-drawn ink swooshes, bursts and sparkles riding every phrase.", false, 31.4),
-        new(OverlayStyleId.LyricFlow, "Lyric Flow", "3D Stage", "Perspective Sweep",
-            "One word at a time snaps into focus, with lens pulses on replies and pauses.", false, 7.8),
+        new(OverlayStyleId.LyricFlow, "Lyric Flow", "3D Stage", "Depth Tunnel",
+            "Words rush toward you down a depth tunnel lit by the cover, which docks to the corner once vocals start.", false, 7.8),
         new(OverlayStyleId.LyricFlowVisual, "Lyric Flow Visual", "3D Stage", "Visual Icons",
-            "Lyric Flow with semantic icons matched to the active word.", true, 3.8),
+            "The Lyric Flow depth tunnel with a glowing icon inline beside each matched word.", true, 3.8),
         new(OverlayStyleId.CodeGlow, "Code Glow", "Monospace", "Motion Blur",
             "Each sung character types into a tilted OLED code editor in glowing syntax colours as the camera chases the caret.", false, 15.2)
     ];

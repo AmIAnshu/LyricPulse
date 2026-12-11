@@ -170,7 +170,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
         packet.ShouldDrawStageBackdrop
         && packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas
         && packet.StageBackdrop != StageBackdropMode.AlbumArtBlur
-        && packet.EffectiveStyle is not (OverlayStyleId.VinylGroove or OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual or OverlayStyleId.CodeGlow)
+        && packet.EffectiveStyle is not (OverlayStyleId.VinylGroove or OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual or OverlayStyleId.CodeGlow or OverlayStyleId.LyricFlow or OverlayStyleId.LyricFlowVisual)
         && (packet.PlaybackSnapshot?.Settings.EdgeGlowMode ?? AppSettings.Default.EdgeGlowMode) == EdgeGlowMode.NeonRush;
 
     public void Render(in StyleRenderContext context)
@@ -220,7 +220,11 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
 
             // Layer 0.5: Audio-reactive background visualizer & perimeter Edges Glow
             _visualizer.Render(in context);
-            _edgeGlow.Render(in context);
+            // A style that lights its own perimeter replaces the global rim on its stage.
+            if (!(compositeStageMode && resolvedStyle is IOwnsPerimeterGlow))
+            {
+                _edgeGlow.Render(in context);
+            }
 
             var ownsInstrumental = resolvedStyle is IOwnsInstrumentalPresentation;
             if (compositeStageMode && resolvedStyle is IStageCompositeStyle compositeForeground)
