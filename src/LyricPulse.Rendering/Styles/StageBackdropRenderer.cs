@@ -58,8 +58,6 @@ public sealed class StageBackdropRenderer : IDisposable
         {
             OverlayStyleId.Fisheye => new AlbumAccentPalette(new RgbColor(0xEC, 0x48, 0x99), new RgbColor(0xFB, 0x71, 0x85), new RgbColor(0xA8, 0x55, 0xF7), new RgbColor(0x16, 0x0B, 0x1A), false, albumPalette.SourceAlbumHash),
             OverlayStyleId.FisheyeVisual => new AlbumAccentPalette(new RgbColor(0xF9, 0x73, 0x16), new RgbColor(0xEC, 0x48, 0x99), new RgbColor(0xFB, 0xBF, 0x24), new RgbColor(0x1B, 0x0D, 0x14), false, albumPalette.SourceAlbumHash),
-            OverlayStyleId.Codestyle => new AlbumAccentPalette(new RgbColor(0x38, 0xBD, 0xF8), new RgbColor(0xF4, 0x3F, 0x5E), new RgbColor(0x81, 0x8C, 0xF8), new RgbColor(0x0B, 0x10, 0x1E), false, albumPalette.SourceAlbumHash),
-            OverlayStyleId.CodestyleVisual => new AlbumAccentPalette(new RgbColor(0xA8, 0x55, 0xF7), new RgbColor(0xEC, 0x48, 0x99), new RgbColor(0x38, 0xBD, 0xF8), new RgbColor(0x13, 0x0B, 0x20), false, albumPalette.SourceAlbumHash),
             OverlayStyleId.VisualStack => new AlbumAccentPalette(new RgbColor(0x10, 0xB9, 0x81), new RgbColor(0xF5, 0x9E, 0x0B), new RgbColor(0x34, 0xD3, 0x99), new RgbColor(0x09, 0x16, 0x12), false, albumPalette.SourceAlbumHash),
             OverlayStyleId.Constellation => new AlbumAccentPalette(new RgbColor(0x63, 0x66, 0xF1), new RgbColor(0xC0, 0x84, 0xFC), new RgbColor(0x81, 0x8C, 0xF8), new RgbColor(0x0D, 0x0C, 0x22), false, albumPalette.SourceAlbumHash),
             OverlayStyleId.SpidersWeb => new AlbumAccentPalette(new RgbColor(0xF5, 0x9E, 0x0B), new RgbColor(0xEA, 0x58, 0x0C), new RgbColor(0xFD, 0xBA, 0x74), new RgbColor(0x1C, 0x0F, 0x08), false, albumPalette.SourceAlbumHash),
@@ -69,7 +67,7 @@ public sealed class StageBackdropRenderer : IDisposable
             OverlayStyleId.VinylGroove => new AlbumAccentPalette(new RgbColor(0xFE, 0xE2, 0xE2), new RgbColor(0xF5, 0x9E, 0x0B), new RgbColor(0xEC, 0x48, 0x99), new RgbColor(0x16, 0x0C, 0x14), false, albumPalette.SourceAlbumHash),
             OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual => new AlbumAccentPalette(new RgbColor(0xC9, 0xA4, 0xF4), new RgbColor(0x7A, 0x60, 0xBC), new RgbColor(0xA4, 0x82, 0xDC), new RgbColor(0x1C, 0x1B, 0x34), false, albumPalette.SourceAlbumHash),
             OverlayStyleId.LyricFlow or OverlayStyleId.LyricFlowVisual => new AlbumAccentPalette(new RgbColor(0xC4, 0xB5, 0xFD), new RgbColor(0x5E, 0xEA, 0xD4), new RgbColor(0xF9, 0xA8, 0xD4), new RgbColor(0x11, 0x10, 0x20), false, albumPalette.SourceAlbumHash),
-            OverlayStyleId.CodeGlow or OverlayStyleId.CodeGlowVisual => new AlbumAccentPalette(new RgbColor(0xF5, 0xF1, 0xE8), new RgbColor(0xF7, 0xB7, 0x33), new RgbColor(0xFF, 0x6B, 0x35), new RgbColor(0x07, 0x06, 0x0A), false, albumPalette.SourceAlbumHash),
+            OverlayStyleId.CodeGlow => new AlbumAccentPalette(new RgbColor(0xF5, 0xF1, 0xE8), new RgbColor(0xF7, 0xB7, 0x33), new RgbColor(0xFF, 0x6B, 0x35), new RgbColor(0x07, 0x06, 0x0A), false, albumPalette.SourceAlbumHash),
             _ => albumPalette
         };
     }

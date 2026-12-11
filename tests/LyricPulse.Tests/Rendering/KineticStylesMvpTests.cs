@@ -16,25 +16,6 @@ namespace LyricPulse.Tests.Rendering;
 
 public sealed class KineticStylesMvpTests
 {
-    [Theory]
-    [InlineData("let go")]
-    [InlineData("你好 world")]
-    public void CodestyleStyles_RespectTrailingSpaceOnTimedWords(string text)
-    {
-        var words = WordTimingInterpolator.SynthesizeWords(text, TimeSpan.Zero, null, TimeSpan.FromSeconds(4), out var end);
-        var line = new LyricLine(0, text, TimeSpan.Zero, end, words);
-        using var fonts = new FontAssetRegistry();
-        using var font = new SKFont(SKTypeface.Default, 24);
-        var renderer = new CodestyleStyleRenderer();
-
-        renderer.BuildFullLineText(line).Should().Be(text);
-
-        var expectedWidth = words.Sum(word => TextShaperService.MeasureWidth(word.Text, font, fonts)) +
-                            TextShaperService.MeasureWidth(" ", font, fonts);
-        CodestyleVisualStyleRenderer.MeasureLineWithChips(string.Empty, line, font, fonts)
-            .Should().BeApproximately(expectedWidth, 0.01f);
-    }
-
     [Fact]
     public async Task AllThreeMvpStyles_RenderDistinctNonEmptyFramesAcrossFull36sNeonHorizonTimeline()
     {
@@ -49,11 +30,11 @@ public sealed class KineticStylesMvpTests
         using var legibility = new LegibilityPipeline();
 
         var fisheye = new FisheyeStyleRenderer { AllowCpuShadersForTesting = true };
-        var codestyle = new CodestyleStyleRenderer();
+        var constellation = new ConstellationStyleRenderer();
         var visualStack = new VisualStackStyleRenderer { AllowCpuShadersForTesting = true };
-        using var router = new LyricStyleRouter([fisheye, codestyle, visualStack]);
+        using var router = new LyricStyleRouter([fisheye, constellation, visualStack]);
 
-        var mvpStyles = new[] { OverlayStyleId.Fisheye, OverlayStyleId.Codestyle, OverlayStyleId.VisualStack };
+        var mvpStyles = new[] { OverlayStyleId.Fisheye, OverlayStyleId.Constellation, OverlayStyleId.VisualStack };
         var sampleSeconds = new[] { 0.35, 1.55, 3.90, 7.50, 14.60, 15.65, 21.60, 29.80, 33.70 };
         var comparisonHashes = new Dictionary<OverlayStyleId, string>();
         var info = new SKImageInfo(720, 320, SKColorType.Bgra8888, SKAlphaType.Premul);
@@ -96,14 +77,14 @@ public sealed class KineticStylesMvpTests
         }
 
         // All 3 styles at identical timestamp t=1.55s ("star" line) must render visually distinct output
-        comparisonHashes.Values.Distinct().Should().HaveCount(3, "Fisheye, Codestyle, and VisualStack must render distinct outputs");
+        comparisonHashes.Values.Distinct().Should().HaveCount(3, "Fisheye, Constellation, and VisualStack must render distinct outputs");
     }
 
     [Theory]
     [InlineData(OverlayStyleId.Fisheye, true, false)]
     [InlineData(OverlayStyleId.Fisheye, false, true)]
-    [InlineData(OverlayStyleId.Codestyle, true, false)]
-    [InlineData(OverlayStyleId.Codestyle, false, true)]
+    [InlineData(OverlayStyleId.Constellation, true, false)]
+    [InlineData(OverlayStyleId.Constellation, false, true)]
     [InlineData(OverlayStyleId.VisualStack, true, false)]
     [InlineData(OverlayStyleId.VisualStack, false, true)]
     public async Task MvpStyles_RenderCleanlyUnderReducedMotionAndHighContrastScrimOverWhiteAndDarkBackdrops(
@@ -162,16 +143,16 @@ public sealed class KineticStylesMvpTests
     {
         using var router = new LyricStyleRouter();
 
-        router.RegisteredStyles.Should().HaveCount(17);
+        router.RegisteredStyles.Should().HaveCount(14);
         router.RegisteredStyles.Should().Contain(Enum.GetValues<OverlayStyleId>());
         router.ResolveRenderer(OverlayStyleId.Constellation).StyleId.Should().Be(OverlayStyleId.Constellation);
         router.ResolveRenderer((OverlayStyleId)999).StyleId.Should().Be(OverlayStyleId.Fisheye);
-        router.ResolveRenderer(OverlayStyleId.Codestyle).StyleId.Should().Be(OverlayStyleId.Codestyle);
+        router.ResolveRenderer(OverlayStyleId.Constellation).StyleId.Should().Be(OverlayStyleId.Constellation);
         router.ResolveRenderer(OverlayStyleId.VisualStack).StyleId.Should().Be(OverlayStyleId.VisualStack);
 
         var doc = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
         var snap1 = BuildDemoSnapshot(doc, TimeSpan.FromSeconds(1.5), AppSettings.Default, trackGeneration: 1);
-        var snap2 = BuildDemoSnapshot(doc, TimeSpan.FromSeconds(1.5), AppSettings.Default with { ActiveStyle = OverlayStyleId.Codestyle }, trackGeneration: 2);
+        var snap2 = BuildDemoSnapshot(doc, TimeSpan.FromSeconds(1.5), AppSettings.Default with { ActiveStyle = OverlayStyleId.Constellation }, trackGeneration: 2);
 
         var p1 = OverlayFrameAdapter.FromPlaybackSnapshot(snap1, 640, 240, 1f, 1.5, 1f / 60f);
         router.AdvancePhysics(in p1).Should().BeTrue();
@@ -179,7 +160,7 @@ public sealed class KineticStylesMvpTests
 
         var p2 = OverlayFrameAdapter.FromPlaybackSnapshot(snap2, 640, 240, 1f, 1.6, 1f / 60f);
         router.AdvancePhysics(in p2).Should().BeTrue();
-        router.StyleId.Should().Be(OverlayStyleId.Codestyle);
+        router.StyleId.Should().Be(OverlayStyleId.Constellation);
     }
 
     [Fact]

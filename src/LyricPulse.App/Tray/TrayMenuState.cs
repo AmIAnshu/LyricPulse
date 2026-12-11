@@ -221,8 +221,6 @@ public sealed record TrayMenuState(
     {
         OverlayStyleId.Fisheye => "Fisheye",
         OverlayStyleId.FisheyeVisual => "Fisheye Visual",
-        OverlayStyleId.Codestyle => "Codestyle",
-        OverlayStyleId.CodestyleVisual => "Codestyle Visual",
         OverlayStyleId.VisualStack => "Visual Stack",
         OverlayStyleId.Constellation => "Constellation",
         OverlayStyleId.SpidersWeb => "Spider's Web",
@@ -235,7 +233,6 @@ public sealed record TrayMenuState(
         OverlayStyleId.LyricFlow => "Lyric Flow",
         OverlayStyleId.LyricFlowVisual => "Lyric Flow Visual",
         OverlayStyleId.CodeGlow => "Code Glow",
-        OverlayStyleId.CodeGlowVisual => "Code Glow Visual",
         _ => styleId.ToString()
     };
 

@@ -1,13 +1,11 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
-using System.Linq;
 using AwesomeAssertions;
 using LyricPulse.App.Tray;
 using LyricPulse.Core.Audio;
 using LyricPulse.Core.Lyrics;
 using LyricPulse.Core.Models;
 using LyricPulse.Core.Runtime;
-using LyricPulse.Core.Visuals;
 using LyricPulse.Rendering.Color;
 using LyricPulse.Rendering.Fonts;
 using LyricPulse.Rendering.Host;
@@ -625,10 +623,10 @@ public sealed class CodeGlowStyleTests
     // ---------------------------------------------------------------- registration
 
     [Fact]
-    public void Registration_IsStyleFifteen_AcrossRouterCatalogTrayAndDemo()
+    public void Registration_IsCodeGlow_AcrossRouterCatalogTrayAndDemo()
     {
         ((int)OverlayStyleId.CodeGlow).Should().Be(15);
-        Enum.GetValues<OverlayStyleId>().Should().HaveCount(17);
+        Enum.GetValues<OverlayStyleId>().Should().HaveCount(14);
 
         using var router = new LyricStyleRouter();
         router.ResolveRenderer(OverlayStyleId.CodeGlow).Should().BeOfType<CodeGlowStyleRenderer>();
@@ -636,324 +634,6 @@ public sealed class CodeGlowStyleTests
         TrayMenuState.GetStyleDisplayName(OverlayStyleId.CodeGlow).Should().Be("Code Glow");
         DemoSongProvider.GetGalleryPreviewPhaseOffset(OverlayStyleId.CodeGlow).TotalSeconds
             .Should().Be(StyleLayoutHelper.GetGalleryPreviewPhaseOffsetSeconds(OverlayStyleId.CodeGlow));
-    }
-
-    [Fact]
-    public void Registration_IsStyleSixteenVisual_AcrossRouterCatalogTrayAndDemo()
-    {
-        ((int)OverlayStyleId.CodeGlowVisual).Should().Be(16);
-        using var router = new LyricStyleRouter();
-        router.RegisteredStyles.Should().Contain(OverlayStyleId.CodeGlowVisual);
-        router.ResolveRenderer(OverlayStyleId.CodeGlowVisual).Should().BeOfType<CodeGlowStyleRenderer>()
-            .Which.StyleId.Should().Be(OverlayStyleId.CodeGlowVisual);
-        router.ResolveRenderer(OverlayStyleId.CodeGlow).StyleId.Should().Be(OverlayStyleId.CodeGlow);
-
-        var metadata = StyleCatalog.All.Single(s => s.StyleId == OverlayStyleId.CodeGlowVisual);
-        metadata.HasVisualIcons.Should().BeTrue();
-        metadata.DisplayName.Should().Be("Code Glow Visual");
-        TrayMenuState.GetStyleDisplayName(OverlayStyleId.CodeGlowVisual).Should().Be("Code Glow Visual");
-        DemoSongProvider.GetGalleryPreviewPhaseOffset(OverlayStyleId.CodeGlowVisual)
-            .Should().Be(DemoSongProvider.GetGalleryPreviewPhaseOffset(OverlayStyleId.CodeGlow));
-    }
-
-    // ---------------------------------------------------------------- visual chips
-
-    [Fact]
-    public void VisualVariant_ReservesChipSlotsDuringLayout_BeforeTypingStarts()
-    {
-        var doc = CreateVisualDocument();
-        doc.Lines[0].Words.Single(w => w.Text == "fire").Visual.Should().NotBeNull("the starter lexicon maps 'fire' to a semantic icon");
-        doc.Lines[1].Words.Single(w => w.Text == "moon").Visual.Should().NotBeNull();
-
-        using var visual = new RenderHarness { Document = doc, StyleOverride = OverlayStyleId.CodeGlowVisual };
-        using var plain = new RenderHarness { Document = doc };
-        var settings = StageSettings();
-        visual.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 4.0, frames: 2);
-        plain.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 4.0, frames: 2);
-
-        visual.LastCaret.Line.Should().NotBeNull();
-        plain.LastCaret.Line.Should().NotBeNull();
-        var visLine = visual.LastCaret.Line!;
-        var plainLine = plain.LastCaret.Line!;
-        visLine.LineIndex.Should().Be(0);
-        var slot = visual.LastCaret.FontSize * CodeGlowStyleRenderer.VisualChipSlotEm;
-
-        var visTokens = visLine.Tokens;
-        var plainTokens = plainLine.Tokens;
-        visTokens.Length.Should().Be(plainTokens.Length, "the codifier is identical for both variants");
-        plainTokens.Should().AllSatisfy(t => t.HasChip.Should().BeFalse("the plain Code Glow layout never reserves a chip slot"));
-
-        // Walking left to right, every token keeps the plain X until a chip is reserved after it - the slot is
-        // added after the chipped word, so the chip's own word caret never moves.
-        var chips = 0;
-        for (var i = 0; i < visTokens.Length; i++)
-        {
-            var expected = plainTokens[i].X + (chips * slot);
-            visTokens[i].X.Should().BeApproximately(expected, 0.25f, $"token {i} '{visTokens[i].Spec.Text}' reads its baked position");
-            if (visTokens[i].HasChip)
-            {
-                chips++;
-                visTokens[i].Spec.WordIndex.Should().BeInRange(0, visLine.Source.Words.Length - 1);
-                visLine.Source.Words[visTokens[i].Spec.WordIndex].Visual.Should().NotBeNull("only words carrying a semantic visual get a chip");
-            }
-        }
-
-        chips.Should().BeInRange(1, CodeGlowStyleRenderer.VisualChipLimit, "'fire' and 'tonight' resolve in the starter lexicon");
-        (visLine.Width - plainLine.Width).Should().BeApproximately(chips * slot, 0.5f, "every reserved slot widens the line once, at build time");
-    }
-
-    [Fact]
-    public void VisualVariant_CaretOffsetIsAlwaysWholeReservedSlots_WhileTyping()
-    {
-        var doc = CreateVisualDocument();
-        using var visual = new RenderHarness { Document = doc, StyleOverride = OverlayStyleId.CodeGlowVisual };
-        using var plain = new RenderHarness { Document = doc };
-        var settings = StageSettings();
-
-        // Line 0 is typed from 1.0 s to about 4.6 s, straight through the "fire" chip pop.
-        var samples = new List<(int Row, int Slots)>();
-        var slot = 0f;
-        foreach (var seconds in Enumerable.Range(10, 35).Select(i => 1.0 + (i * 0.1)))
-        {
-            visual.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, seconds, frames: 1);
-            plain.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, seconds, frames: 1);
-
-            visual.LastCaret.Line.Should().NotBeNull();
-            plain.LastCaret.Line.Should().NotBeNull();
-            visual.LastCaret.Row.Should().Be(plain.LastCaret.Row);
-            visual.LastCaret.Cursor.Should().Be(plain.LastCaret.Cursor, "chip planning must not change the typing clock");
-
-            slot = visual.LastCaret.FontSize * CodeGlowStyleRenderer.VisualChipSlotEm;
-            var offset = visual.LastCaret.X - plain.LastCaret.X;
-            offset.Should().BeGreaterThanOrEqualTo(0f, $"the visual layout is never narrower at {seconds:0.0}s");
-            var wholeSlots = (int)Math.Round(offset / slot);
-            wholeSlots.Should().BeInRange(0, CodeGlowStyleRenderer.VisualChipLimit);
-            offset.Should().BeApproximately(wholeSlots * slot, 0.5f, $"caret at {seconds:0.0}s reads baked TokenLayout.X, never an inserted gap");
-            samples.Add((visual.LastCaret.Row, wholeSlots));
-        }
-
-        samples.Select(s => s.Slots).Max().Should().BeInRange(1, CodeGlowStyleRenderer.VisualChipLimit, "the caret passes at least one reserved slot while singing the line");
-
-        // Within one line the offset only ever steps up, at token boundaries - never mid-word, so the camera never lurches.
-        var previousRow = -1;
-        var previousSlots = 0;
-        foreach (var (row, slots) in samples)
-        {
-            if (row != previousRow)
-            {
-                previousRow = row;
-                previousSlots = slots;
-                continue;
-            }
-
-            slots.Should().BeGreaterThanOrEqualTo(previousSlots, $"row {row}: reserved slots are behind the caret, never ahead of it");
-            previousSlots = slots;
-        }
-    }
-
-    [Fact]
-    public void VisualVariant_DrawsNoChipsForPlainDocuments_WithoutWordVisuals()
-    {
-        using var harness = new RenderHarness
-        {
-            Document = Document(Line(0, "Merry christmas", 10.0, 1.0)),
-            StyleOverride = OverlayStyleId.CodeGlowVisual
-        };
-        harness.RenderSequence(StageSettings(), StageRenderSurfaceMode.StageCanvas, 11.5, frames: 2);
-
-        harness.LastCaret.Line.Should().NotBeNull();
-        harness.LastCaret.Line!.Tokens.Should().AllSatisfy(t => t.HasChip.Should().BeFalse());
-    }
-
-    [Fact]
-    public void DesktopOverlay_WithVisualChips_KeepsFourCornersTransparent_AndStillGlows()
-    {
-        using var harness = new RenderHarness
-        {
-            Document = CreateVisualDocument(),
-            StyleOverride = OverlayStyleId.CodeGlowVisual
-        };
-        var settings = StageSettings();
-
-        // 3.6 s and 8.55 s sit inside the sung "fire" and "moon" chips' windows.
-        foreach (var seconds in new[] { 3.6, 8.55 })
-        {
-            using var bmp = harness.RenderSequence(settings, StageRenderSurfaceMode.DesktopOverlay, seconds);
-            CountWarmGlyphPixels(bmp).Should().BeGreaterThan(40, $"sung code still glows at {seconds}s");
-            bmp.GetPixel(0, 0).Alpha.Should().Be(0);
-            bmp.GetPixel(bmp.Width - 1, 0).Alpha.Should().Be(0);
-            bmp.GetPixel(0, bmp.Height - 1).Alpha.Should().Be(0);
-            bmp.GetPixel(bmp.Width - 1, bmp.Height - 1).Alpha.Should().Be(0);
-        }
-    }
-
-    [Fact]
-    public void VisualVariant_ReducedMotion_IsByteIdenticalAcrossPipelines()
-    {
-        using var plain = new RenderHarness
-        {
-            Document = CreateVisualDocument(),
-            StyleOverride = OverlayStyleId.CodeGlowVisual,
-            ReducedMotion = true
-        };
-        using var shaded = new RenderHarness
-        {
-            Document = CreateVisualDocument(),
-            StyleOverride = OverlayStyleId.CodeGlowVisual,
-            ReducedMotion = true,
-            UseShaderPipeline = true
-        };
-        var settings = StageSettings();
-
-        using var a = plain.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 8.5, frames: 4);
-        using var b = shaded.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 8.5, frames: 4);
-        a.Bytes.AsSpan().SequenceEqual(b.Bytes).Should().BeTrue("chips sit at rest in Reduced Motion, so no motion blur is applied");
-    }
-
-    [Fact]
-    public void VisualVariant_PaintsChipBodyInk_InsideTheReservedSlots_ThePlainVariantLeavesThemEmpty()
-    {
-        var doc = CreateVisualDocument();
-        using var visual = new RenderHarness { Document = doc, StyleOverride = OverlayStyleId.CodeGlowVisual, ReducedMotion = true };
-        using var plain = new RenderHarness { Document = doc, ReducedMotion = true };
-        var settings = StageSettings();
-
-        // 4.3 s: the first line, "fire" already popped and "tonight"'s chip on the way. 8.6 s: "silver"/"moon", both at rest.
-        foreach (var seconds in new[] { 4.3, 8.6 })
-        {
-            using var visBmp = visual.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, seconds, frames: 6);
-            using var plainBmp = plain.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, seconds, frames: 6);
-
-            var slots = ChipScreenRects(visual, StageRenderSurfaceMode.StageCanvas);
-            slots.Should().NotBeEmpty($"{seconds}s should be typing a line whose words reserve chip slots");
-
-            // RectBounds clips to the canvas, so slots the camera has scrolled away simply drop out of the count.
-            var visualInk = CountBand(visBmp, slots, IsChipBodyInk);
-            var plainInk = CountBand(plainBmp, slots, IsChipBodyInk);
-            visualInk.Should().BeGreaterThan(400, $"popped chips should paint their dark warm body across the on-canvas slots at {seconds}s");
-            visualInk.Should().BeGreaterThan(
-                plainInk + 300,
-                $"the plain variant must leave those slots empty at {seconds}s: visual {visualInk}, plain {plainInk}");
-        }
-    }
-
-    [Fact]
-    public void VisualVariant_PaintsSemanticInlayIconInk_ThePlainVariantHasNoneAnywhere()
-    {
-        var doc = CreateVisualDocument();
-        using var visual = new RenderHarness { Document = doc, StyleOverride = OverlayStyleId.CodeGlowVisual, ReducedMotion = true };
-        using var plain = new RenderHarness { Document = doc, ReducedMotion = true };
-        var settings = StageSettings();
-
-        using var visBmp = visual.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 8.6, frames: 6);
-        using var plainBmp = plain.RenderSequence(settings, StageRenderSurfaceMode.StageCanvas, 8.6, frames: 6);
-
-        // The mint/teal glyphs come from the resolved semantic visuals of "silver" and "moon", which the plain variant never draws.
-        CountBand(visBmp, IsInlayIconInk).Should().BeGreaterThan(200, "both chips on the 'silver moon' line should carry their inlay glyph");
-        CountBand(plainBmp, IsInlayIconInk).Should().Be(0, "no mint inlay ink may appear when the plain variant draws the same document");
-    }
-
-    /// <summary>
-    /// Chip body ink: the renderer's warm dark <c>ChipFillInk</c> (#2C2214) composited over the pitch-black editor,
-    /// which reads as red &gt; green &gt; blue in a narrow dim band. Plain syntax glyphs are either fully bright or
-    /// fully grey, so they only bleed into this band as faint antialiasing at the edges.
-    /// </summary>
-    private static bool IsChipBodyInk(SKColor p) =>
-        p.Alpha > 200 && p.Red is >= 0x1E and <= 0x38 && p.Green is >= 0x18 and <= 0x2C && p.Blue is >= 0x12 and <= 0x22
-        && p.Red > p.Green && p.Green >= p.Blue;
-
-    /// <summary>Bright mint/teal inlay icon ink (palette-accent tint): green clearly leads red, blue leads red.</summary>
-    private static bool IsInlayIconInk(SKColor p) =>
-        p.Alpha > 200 && p.Green >= 140 && p.Green > p.Red + 20 && p.Blue > p.Red;
-
-    /// <summary>Counts band pixels inside the given rects, clipped to the canvas - slots off-canvas contribute nothing.</summary>
-    private static int CountBand(SKBitmap bitmap, IReadOnlyList<SKRect> rects, Func<SKColor, bool> band)
-    {
-        var count = 0;
-        foreach (var (x0, y0, x1, y1) in RectBounds(bitmap, rects))
-        {
-            for (var y = y0; y < y1; y++)
-            {
-                for (var x = x0; x < x1; x++)
-                {
-                    if (band(bitmap.GetPixel(x, y))) { count++; }
-                }
-            }
-        }
-
-        return count;
-    }
-
-    private static int CountBand(SKBitmap bitmap, Func<SKColor, bool> band)
-    {
-        var count = 0;
-        for (var y = 0; y < bitmap.Height; y++)
-        {
-            for (var x = 0; x < bitmap.Width; x++)
-            {
-                if (band(bitmap.GetPixel(x, y))) { count++; }
-            }
-        }
-
-        return count;
-    }
-
-    private static IEnumerable<(int X0, int Y0, int X1, int Y1)> RectBounds(SKBitmap bmp, IReadOnlyList<SKRect> rects)
-    {
-        foreach (var rect in rects)
-        {
-            var x0 = (int)MathF.Ceiling(MathF.Max(0, rect.Left));
-            var y0 = (int)MathF.Ceiling(MathF.Max(0, rect.Top));
-            var x1 = (int)MathF.Floor(MathF.Min(bmp.Width, rect.Right));
-            var y1 = (int)MathF.Floor(MathF.Min(bmp.Height, rect.Bottom));
-            if (x1 > x0 && y1 > y0)
-            {
-                yield return (x0, y0, x1, y1);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Maps every slot the visual layout reserved for an inlay-hint chip onto stage pixels. Reduced Motion pins the
-    /// camera exactly on <see cref="CodeGlowStyleRenderer.CameraTarget"/> and drops the intro scale, glide and sway, so
-    /// the editor-to-screen transform is just the anchor translate plus the fixed tilt - the same affine the renderer
-    /// applies to the chip rect itself in <c>DrawVisualChip</c>, whose geometry <see cref="CodeGlowStyleRenderer"/>
-    /// builds from the reserved-slot centre the layout baked into <see cref="TokenLayout"/>.
-    /// </summary>
-    private static List<SKRect> ChipScreenRects(RenderHarness harness, StageRenderSurfaceMode mode)
-    {
-        harness.LastCaret.Line.Should().NotBeNull();
-        var caret = harness.LastCaret;
-        var s = caret.FontSize;
-        var viewportW = harness.Width;
-        var viewportH = harness.Height;
-        var desktop = mode is StageRenderSurfaceMode.DesktopOverlay or StageRenderSurfaceMode.ObsBroadcast;
-        var anchor = new SKPoint(viewportW * CodeGlowStyleRenderer.CaretAnchorX, viewportH * (desktop ? 0.58f : CodeGlowStyleRenderer.CaretAnchorY));
-        var camera = harness.CodeGlowVisual.Camera.Position;
-        var radians = CodeGlowStyleRenderer.TiltDegrees * (MathF.PI / 180f);
-        var cos = MathF.Cos(radians);
-        var sin = MathF.Sin(radians);
-
-        var rects = new List<SKRect>();
-        foreach (var token in caret.Line!.Tokens)
-        {
-            if (!token.HasChip)
-            {
-                continue;
-            }
-
-            var chipW = s * 1.06f;
-            var chipH = s * 1.02f;
-            var centerX = token.X + token.Width + ((CodeGlowStyleRenderer.VisualChipSlotEm * s) * 0.5f);
-            var centerY = caret.BaselineY - (chipH * 0.34f);
-            var dx = centerX - camera.X;
-            var dy = centerY - camera.Y;
-            var screenX = anchor.X + ((dx * cos) - (dy * sin));
-            var screenY = anchor.Y + ((dx * sin) + (dy * cos));
-            rects.Add(new SKRect(screenX - (chipW * 0.5f), screenY - (chipH * 0.5f), screenX + (chipW * 0.5f), screenY + (chipH * 0.5f)));
-        }
-
-        return rects;
     }
 
     // ---------------------------------------------------------------- helpers
@@ -990,20 +670,6 @@ public sealed class CodeGlowStyleTests
         const string lrc = "[00:08.00]Yeah, ah\n[00:11.00]I keep on walking down this road tonight\n[00:14.00]Nothing gonna stop me now\n[00:26.00]Back again we ride\n";
         var track = new TitleNormalizer().CreateIdentity("Gap Song", "Tester", "Album", TimeSpan.FromSeconds(40));
         return new LyricsParser().ParseLrc(track, lrc, LyricsSourceKind.Demo, "Test", isFromCache: false);
-    }
-
-    /// <summary>
-    /// Plain LRC annotated by the embedded starter lexicon so "fire" / "moon" carry semantic visuals -
-    /// the only document shape in which Code Glow Visual draws chips (the demo document has no visuals).
-    /// </summary>
-    private static LyricsDocument CreateVisualDocument()
-    {
-        const string lrc = "[00:01.00]We keep setting fire tonight\n[00:05.00]Under the silver moon\n";
-        var track = new TitleNormalizer().CreateIdentity("Visual Song", "Tester", "Album", TimeSpan.FromSeconds(20));
-        var doc = new LyricsParser().ParseLrc(track, lrc, LyricsSourceKind.Demo, "Test", isFromCache: false);
-        using var matcher = new StarterLexiconVisualMatcher();
-        matcher.InitializeAsync().GetAwaiter().GetResult();
-        return matcher.AnnotateDocument(doc);
     }
 
     /// <summary>Pixels in the glowing syntax inks (amber, orange, warm white, rose): saturated warm and bright.</summary>
@@ -1080,14 +746,6 @@ public sealed class CodeGlowStyleTests
 
         public CodeGlowStyleRenderer CodeGlow => (CodeGlowStyleRenderer)_router.ResolveRenderer(OverlayStyleId.CodeGlow);
 
-        public CodeGlowStyleRenderer CodeGlowVisual => (CodeGlowStyleRenderer)_router.ResolveRenderer(OverlayStyleId.CodeGlowVisual);
-
-        /// <summary>
-        /// When set, the router's physics and render pass run this style for the whole sequence, so the
-        /// camera, chip spring and caret follow the variant's own (chip-aware) layout.
-        /// </summary>
-        public OverlayStyleId? StyleOverride { get; init; }
-
         public CodeGlowStyleRenderer.CaretState LastCaret { get; private set; }
 
         public FrameRenderPacket LastPacket { get; private set; } = null!;
@@ -1111,8 +769,7 @@ public sealed class CodeGlowStyleTests
 
                 last?.Dispose();
                 last = RenderFrame(packet);
-                var activeStyle = (CodeGlowStyleRenderer)_router.ResolveRenderer(StyleOverride ?? OverlayStyleId.CodeGlow);
-                LastCaret = activeStyle.ResolveCaret(packet, StyleLayoutHelper.ResolveSlice(packet), _fonts);
+                LastCaret = CodeGlow.ResolveCaret(packet, StyleLayoutHelper.ResolveSlice(packet), _fonts);
             }
 
             return last!;
@@ -1165,8 +822,7 @@ public sealed class CodeGlowStyleTests
                 renderScaling: 1.0f,
                 renderTimeSeconds: renderTime,
                 deltaSeconds: Dt,
-                surfaceMode: mode,
-                styleOverride: StyleOverride);
+                surfaceMode: mode);
         }
 
         public void Dispose()

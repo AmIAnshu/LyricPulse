@@ -39,8 +39,7 @@ LyricPulse supports timed LRC and YRC lyrics, local LRC overrides, and translati
 | --- | --- |
 | Fisheye | Animates a stack of words through a spherical lens. |
 | Fisheye Visual | Adds semantic icons to the lens effect. |
-| Codestyle | Types lyrics into a syntax-highlighted code display. |
-| Codestyle Visual | Adds inline icons to the code display. |
+| Code Glow | Types lyrics into a glowing code editor that swings on a camera rig. |
 | Visual Stack | Pairs kinetic words with semantic visuals in a vertical stack. |
 | Constellation | Connects words with glowing lines and points. |
 | Spider's Web | Fans lyrics outward across a geometric web. |

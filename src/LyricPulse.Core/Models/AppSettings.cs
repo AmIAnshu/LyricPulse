@@ -157,7 +157,7 @@ public sealed record AppSettings
     /// Canonical v1.0 4-style pinned set per ROADMAP.md; user-saved pins are preserved cleanly on upgrade.
     /// </summary>
     public ImmutableArray<OverlayStyleId> PinnedStyles { get; init; } =
-        [OverlayStyleId.FisheyeVisual, OverlayStyleId.Codestyle, OverlayStyleId.Constellation, OverlayStyleId.KineticWall];
+        [OverlayStyleId.FisheyeVisual, OverlayStyleId.CodeGlow, OverlayStyleId.Constellation, OverlayStyleId.KineticWall];
 
     public string FontFamily { get; init; } = "Jost";
     public double FontScale { get; init; } = 1.00;

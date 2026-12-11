@@ -141,7 +141,7 @@ public sealed class Phase4BRenderingTests
         var doc = annotated with { Lines = bilingualLines };
 
         using var router = new LyricStyleRouter();
-        router.RegisteredStyles.Should().HaveCount(17);
+        router.RegisteredStyles.Should().HaveCount(14);
         router.BackdropRenderer.AllowCpuShadersForTesting = true;
 
         var allStyles = Enum.GetValues<OverlayStyleId>();
@@ -302,7 +302,7 @@ public sealed class Phase4BRenderingTests
         var doc = new LyricsDocument(track, LyricsSourceKind.Demo, "Demo", TimingKind.WordNative, [longLine, wordlessLine], TimeSpan.Zero, false);
 
         var info = new SKImageInfo(640, 360, SKColorType.Bgra8888, SKAlphaType.Premul);
-        foreach (var styleId in new[] { OverlayStyleId.NodeLine, OverlayStyleId.Messages, OverlayStyleId.CodestyleVisual, OverlayStyleId.Constellation, OverlayStyleId.SpidersWeb, OverlayStyleId.KineticWall })
+        foreach (var styleId in new[] { OverlayStyleId.NodeLine, OverlayStyleId.Messages, OverlayStyleId.Constellation, OverlayStyleId.SpidersWeb, OverlayStyleId.KineticWall })
         {
             var settings = AppSettings.Default with { ActiveStyle = styleId };
             // 3.85s triggers Messages TimeUntilNextLine <= 450ms typing indicator + NodeLine activeIdx=9 camera pan!

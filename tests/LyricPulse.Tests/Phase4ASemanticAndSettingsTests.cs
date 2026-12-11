@@ -50,7 +50,7 @@ public sealed class Phase4ASemanticAndSettingsTests : IDisposable
         defaults.DesktopOverlayEnabled.Should().BeFalse();
         defaults.PinnedStyles.Should().Equal(
             OverlayStyleId.FisheyeVisual,
-            OverlayStyleId.Codestyle,
+            OverlayStyleId.CodeGlow,
             OverlayStyleId.Constellation,
             OverlayStyleId.KineticWall);
 
@@ -91,7 +91,7 @@ public sealed class Phase4ASemanticAndSettingsTests : IDisposable
             PartyEnergyLevel = 1.35f,
             FullscreenStageScale = 2.25f,
             DesktopOverlayEnabled = true,
-            PinnedStyles = [OverlayStyleId.Fisheye, OverlayStyleId.Codestyle, OverlayStyleId.VisualStack]
+            PinnedStyles = [OverlayStyleId.Fisheye, OverlayStyleId.CodeGlow, OverlayStyleId.VisualStack]
         };
 
         await store.SaveAsync(custom);
@@ -104,7 +104,7 @@ public sealed class Phase4ASemanticAndSettingsTests : IDisposable
         reloaded.DesktopOverlayEnabled.Should().BeTrue();
         reloaded.PinnedStyles.Should().Equal(
             OverlayStyleId.Fisheye,
-            OverlayStyleId.Codestyle,
+            OverlayStyleId.CodeGlow,
             OverlayStyleId.VisualStack);
 
         // Verify camelCase string enum output via compact AOT JsonContext

@@ -166,8 +166,6 @@ internal static class StyleLayoutHelper
     {
         OverlayStyleId.Fisheye => 0.2,
         OverlayStyleId.FisheyeVisual => 3.0,
-        OverlayStyleId.Codestyle => 14.4,
-        OverlayStyleId.CodestyleVisual => 17.3,
         OverlayStyleId.VisualStack => 5.9,
         OverlayStyleId.Constellation => 8.8,
         OverlayStyleId.SpidersWeb => 11.7,
@@ -178,7 +176,7 @@ internal static class StyleLayoutHelper
         OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual => 31.4,
         OverlayStyleId.LyricFlow => 7.8,
         OverlayStyleId.LyricFlowVisual => 3.8,
-        OverlayStyleId.CodeGlow or OverlayStyleId.CodeGlowVisual => 15.2,
+        OverlayStyleId.CodeGlow => 15.2,
         _ => 0.2
     };
 

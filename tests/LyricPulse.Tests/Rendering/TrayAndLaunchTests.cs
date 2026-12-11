@@ -39,7 +39,7 @@ public sealed class TrayAndLaunchTests
             ActivePalette: AlbumAccentPalette.Default,
             TargetPalette: AlbumAccentPalette.Default,
             TimingOffset: new TimingOffsetState("k1", TimeSpan.FromSeconds(-0.5), true),
-            Settings: AppSettings.Default with { ActiveStyle = OverlayStyleId.Codestyle },
+            Settings: AppSettings.Default with { ActiveStyle = OverlayStyleId.CodeGlow },
             IsPlaying: true,
             IsDemoMode: false,
             IsFullscreenHidden: false,
@@ -68,7 +68,7 @@ public sealed class TrayAndLaunchTests
 
         // Pinned radio sync + structural equality (4 canonical v1.0 pins)
         liveMenu.PinnedStyles.Should().HaveCount(4);
-        liveMenu.PinnedStyles.Single(p => p.IsActive).StyleId.Should().Be(OverlayStyleId.Codestyle);
+        liveMenu.PinnedStyles.Single(p => p.IsActive).StyleId.Should().Be(OverlayStyleId.CodeGlow);
         liveMenu.Equals(TrayMenuState.FromSnapshot(liveSnap)).Should().BeTrue();
 
         // 2. Demo Mode

@@ -304,10 +304,10 @@ public sealed class OverlayRuntimeControllerTests : IDisposable
 
         await controller.StartAsync();
 
-        // Cycle pinned styles: v1.0 canonical defaults [FisheyeVisual, Codestyle, Constellation, KineticWall]
+        // Cycle pinned styles: v1.0 canonical defaults [FisheyeVisual, CodeGlow, Constellation, KineticWall]
         controller.Settings.ActiveStyle.Should().Be(OverlayStyleId.Fisheye);
         (await controller.CyclePinnedStyleAsync()).Should().Be(OverlayStyleId.FisheyeVisual);
-        (await controller.CyclePinnedStyleAsync()).Should().Be(OverlayStyleId.Codestyle);
+        (await controller.CyclePinnedStyleAsync()).Should().Be(OverlayStyleId.CodeGlow);
         (await controller.CyclePinnedStyleAsync()).Should().Be(OverlayStyleId.Constellation);
         (await controller.CyclePinnedStyleAsync()).Should().Be(OverlayStyleId.KineticWall);
         (await controller.CyclePinnedStyleAsync()).Should().Be(OverlayStyleId.FisheyeVisual);

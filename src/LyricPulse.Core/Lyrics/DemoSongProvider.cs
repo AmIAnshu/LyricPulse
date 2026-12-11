@@ -31,8 +31,6 @@ public sealed class DemoSongProvider
     {
         OverlayStyleId.Fisheye => TimeSpan.FromSeconds(0.2),
         OverlayStyleId.FisheyeVisual => TimeSpan.FromSeconds(3.0),
-        OverlayStyleId.Codestyle => TimeSpan.FromSeconds(14.4),
-        OverlayStyleId.CodestyleVisual => TimeSpan.FromSeconds(17.3),
         OverlayStyleId.VisualStack => TimeSpan.FromSeconds(5.9),
         OverlayStyleId.Constellation => TimeSpan.FromSeconds(8.8),
         OverlayStyleId.SpidersWeb => TimeSpan.FromSeconds(11.7),
@@ -43,7 +41,7 @@ public sealed class DemoSongProvider
         OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual => TimeSpan.FromSeconds(31.4),
         OverlayStyleId.LyricFlow => TimeSpan.FromSeconds(7.8),
         OverlayStyleId.LyricFlowVisual => TimeSpan.FromSeconds(3.8),
-        OverlayStyleId.CodeGlow or OverlayStyleId.CodeGlowVisual => TimeSpan.FromSeconds(15.2),
+        OverlayStyleId.CodeGlow => TimeSpan.FromSeconds(15.2),
         _ => TimeSpan.FromSeconds(0.2)
     };
 

@@ -1,14 +1,16 @@
+using System.Text.Json.Serialization;
+using LyricPulse.Core.Serialization;
+
 namespace LyricPulse.Core.Models;
 
 /// <summary>
-/// Canonical identifiers for the 17 kinetic desktop lyric overlay styles.
+/// Canonical identifiers for the 14 kinetic desktop lyric overlay styles.
 /// </summary>
+[JsonConverter(typeof(OverlayStyleIdJsonConverter))]
 public enum OverlayStyleId
 {
     Fisheye = 0,
     FisheyeVisual = 1,
-    Codestyle = 2,
-    CodestyleVisual = 3,
     VisualStack = 4,
     Constellation = 5,
     SpidersWeb = 6,
@@ -20,6 +22,5 @@ public enum OverlayStyleId
     DomeGridVisual = 12,
     LyricFlow = 13,
     LyricFlowVisual = 14,
-    CodeGlow = 15,
-    CodeGlowVisual = 16
+    CodeGlow = 15
 }

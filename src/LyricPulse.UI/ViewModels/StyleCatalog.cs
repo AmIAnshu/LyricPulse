@@ -19,7 +19,7 @@ public sealed record ColorPresetOption(
     RgbColor Accent3);
 
 /// <summary>
-/// Canonical 17-style catalog and curated studio palettes matching
+/// Canonical 16-style catalog and curated studio palettes matching
 /// <c>design-system/lyricpulse/pages/gallery.md</c> and <c>settings.md</c>.
 /// </summary>
 public static class StyleCatalog
@@ -30,10 +30,6 @@ public static class StyleCatalog
             "Tight 3-word stack bulging outward through a spherical SkSL lens distortion.", false, 0.2),
         new(OverlayStyleId.FisheyeVisual, "Fisheye Visual", "Kinetic type", "Visual Icons",
             "Spherical Fisheye typography paired with offline semantic icons beside matching words.", true, 3.0),
-        new(OverlayStyleId.Codestyle, "Codestyle", "Monospace", "Monospace",
-            "Lyrics typed out live as syntax-highlighted code beneath a blinking red cursor.", false, 14.4),
-        new(OverlayStyleId.CodestyleVisual, "Codestyle Visual", "Monospace", "Visual Icons",
-            "Live syntax-highlighted code lyrics enhanced with inline semantic word icons.", true, 17.3),
         new(OverlayStyleId.VisualStack, "Visual Stack", "Visuals", "Visual Icons",
             "Centered kinetic word column pairing every matching lyric word with an expressive icon.", true, 5.9),
         new(OverlayStyleId.Constellation, "Constellation", "Geometry", "Vector Path",
@@ -57,9 +53,7 @@ public static class StyleCatalog
         new(OverlayStyleId.LyricFlowVisual, "Lyric Flow Visual", "3D Stage", "Visual Icons",
             "Lyric Flow with semantic icons matched to the active word.", true, 3.8),
         new(OverlayStyleId.CodeGlow, "Code Glow", "Monospace", "Motion Blur",
-            "Each sung character types into a tilted OLED code editor in glowing syntax colours as the camera chases the caret.", false, 15.2),
-        new(OverlayStyleId.CodeGlowVisual, "Code Glow Visual", "Monospace", "Visual Icons",
-            "Code Glow with glowing inlay chips: the most resonant sung words pop a semantic icon in place as the caret passes.", true, 15.2)
+            "Each sung character types into a tilted OLED code editor in glowing syntax colours as the camera chases the caret.", false, 15.2)
     ];
 
     public static ImmutableArray<ColorPresetOption> StudioPresets { get; } =

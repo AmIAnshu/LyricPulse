@@ -254,63 +254,6 @@ public sealed class Milestone1ARemediationTests
     }
 
     [Fact]
-    public void CodestyleRenderer_RemainsVerticallyStableOnGhostNextLineAndHandlesScrimsPlainLinesAndGraphemes()
-    {
-        using var fonts = new FontAssetRegistry();
-        using var shaders = new ShaderLibrary();
-        using var pool = new OffscreenSurfacePool();
-        using var legibility = new LegibilityPipeline();
-        using var codestyle = new CodestyleStyleRenderer();
-
-        var track = new TrackIdentity("Grapheme Test", "Dev", "Alb", "grapheme", "dev", TimeSpan.FromSeconds(20), "gt");
-        var longPrev = new LyricLine(0, "This is an extraordinarily long previous comment line that must fit cleanly without hard mid-glyph clipping inside the code card", TimeSpan.Zero, TimeSpan.FromSeconds(4), []);
-        var active = new LyricLine(1, "Fire 🔥✨ test", TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), [
-            new LyricWord("Fire", TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(5), true),
-            new LyricWord("🔥✨", TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(7), true),
-            new LyricWord("test", TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(8), true)
-        ]);
-        var next = new LyricLine(2, "Next ghost line preview", TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(12), []);
-        var doc = new LyricsDocument(track, LyricsSourceKind.Demo, "Test", TimingKind.WordNative, [longPrev, active, next], TimeSpan.Zero, false);
-
-        var life = new LifecycleFrameState(1f, false, 0f, 0f, null, 0f, true);
-        var info = new SKImageInfo(720, 320, SKColorType.Bgra8888, SKAlphaType.Premul);
-
-        // Exercise all ScrimIntensity branches + ghost line at LineProgress >= 0.68 + cursor blink-off
-        foreach (var scrim in new[] { ScrimIntensity.Off, ScrimIntensity.Subtle, ScrimIntensity.Balanced, ScrimIntensity.Strong })
-        {
-            var snap = BuildSnapshot(doc, TimeSpan.FromSeconds(7.6), AppSettings.Default with { ActiveStyle = OverlayStyleId.Codestyle, ScrimIntensity = scrim });
-            var packet = OverlayFrameAdapter.FromPlaybackSnapshot(snap, 720, 320, 1f, 7.6, 0.03f);
-            for (var i = 0; i < 25; i++)
-            {
-                codestyle.Advance(in packet, in life);
-            }
-
-            using var surface = SKSurface.Create(info);
-            surface.Canvas.Clear(SKColors.Transparent);
-            var ctx = new StyleRenderContext(surface.Canvas, null, fonts, shaders, pool, legibility, packet, false, false);
-            codestyle.Render(in ctx, in life);
-            using var bmp = SKBitmap.FromImage(surface.Snapshot());
-            CountLitPixels(bmp, 0, 720).Should().BeGreaterThan(80);
-        }
-
-        // Empty-words line renders raw text cleanly without throwing
-        var emptyWordLine = new LyricLine(0, "Raw plain fallback line", TimeSpan.Zero, TimeSpan.FromSeconds(5), []);
-        var emptyWordDoc = new LyricsDocument(track, LyricsSourceKind.Demo, "Test", TimingKind.LineSynced, [emptyWordLine], TimeSpan.Zero, false);
-        var plainSnap = BuildSnapshot(emptyWordDoc, TimeSpan.FromSeconds(1.0), AppSettings.Default with { ActiveStyle = OverlayStyleId.Codestyle });
-        var plainPacket = OverlayFrameAdapter.FromPlaybackSnapshot(plainSnap, 720, 320, 1f, 1.0, 0.016f);
-        codestyle.Advance(in plainPacket, in life);
-        using var plainSurface = SKSurface.Create(info);
-        var plainCtx = new StyleRenderContext(plainSurface.Canvas, null, fonts, shaders, pool, legibility, plainPacket, false, false);
-        codestyle.Render(in plainCtx, in life);
-
-        // Grapheme-safe slicing never splits surrogate pair emoji
-        var sliced = StyleLayoutHelper.SliceByGraphemes("🔥✨A", 1);
-        sliced.Should().Be("🔥");
-        StyleLayoutHelper.SliceByGraphemes("🔥✨A", 2).Should().Be("🔥✨");
-        StyleLayoutHelper.SliceByGraphemes("🔥✨A", 0).Should().BeEmpty();
-    }
-
-    [Fact]
     public void LyricStyleRouter_PreservesVelocityOnOffsetNudgeAndRendersInstrumentalDots()
     {
         using var fonts = new FontAssetRegistry();

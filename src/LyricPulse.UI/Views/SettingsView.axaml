@@ -325,7 +325,7 @@
                 </StackPanel>
               </Button>
             </Grid>
-            <TextBlock Classes="caption" Text="Codestyle always uses a monospace face, and Messages uses your system chat font."/>
+            <TextBlock Classes="caption" Text="Code Glow always uses a monospace face, and Messages uses your system chat font."/>
           </StackPanel>
 
           <Border Classes="divider"/>
