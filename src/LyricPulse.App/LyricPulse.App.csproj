@@ -14,10 +14,10 @@
     <Authors>LyricPulse Contributors</Authors>
     <Copyright>Copyright (c) 2026 LyricPulse Contributors</Copyright>
     <Description>Real-time synced lyrics and ambient stage visualizer for Windows 11 &amp; Windows 10</Description>
-    <Version>2.1.0</Version>
-    <AssemblyVersion>2.1.0.0</AssemblyVersion>
-    <FileVersion>2.1.0.0</FileVersion>
-    <InformationalVersion>2.1.0</InformationalVersion>
+    <Version>2.2.0</Version>
+    <AssemblyVersion>2.2.0.0</AssemblyVersion>
+    <FileVersion>2.2.0.0</FileVersion>
+    <InformationalVersion>2.2.0</InformationalVersion>
     <!-- Startup: precompile to native code so the first frames skip the JIT. Size: ship English satellite resources only. -->
     <PublishReadyToRun>true</PublishReadyToRun>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
