@@ -27,7 +27,7 @@ namespace LyricPulse.Rendering.Styles;
 /// </para>
 /// </summary>
 public sealed partial class LyricFlowStyleRenderer :
-    IKineticStyleRenderer, IStageCompositeStyle, IOwnsInstrumentalPresentation, IOwnsPerimeterGlow
+    IKineticStyleRenderer, IStageCompositeStyle, IOwnsInstrumentalPresentation
 {
     /// <summary>Centred cover card side as a fraction of the stage height.</summary>
     internal const float CoverCenterFraction = 0.34f;
@@ -71,7 +71,6 @@ public sealed partial class LyricFlowStyleRenderer :
     private float _dock;
     private float _dockVelocity;
     private float _sinceVocal = float.PositiveInfinity;
-    private float _beamPhase;
     private float _travel;
     private float _bass;
     private float _lastBeat;
@@ -98,7 +97,6 @@ public sealed partial class LyricFlowStyleRenderer :
 
     internal bool HasCoverTexture => _cover is not null;
 
-    internal float BeamPhase => _beamPhase;
 
     public void ResetState()
     {
@@ -153,12 +151,6 @@ public sealed partial class LyricFlowStyleRenderer :
             if (_travel > 4096f)
             {
                 _travel -= 4096f;
-            }
-            var settings = packet.PlaybackSnapshot?.Settings ?? AppSettings.Default;
-            if (settings.EdgeGlowAnimation != EdgeGlowAnimationMode.Still)
-            {
-                var surge = settings.EdgeGlowAnimation == EdgeGlowAnimationMode.MusicSync ? 0.16f * Math.Clamp(audio.BeatPulse, 0f, 1f) : 0f;
-                _beamPhase = (_beamPhase + (dt * (0.055f + surge))) % 1f;
             }
         }
 
@@ -244,7 +236,6 @@ public sealed partial class LyricFlowStyleRenderer :
             DrawTunnel(canvas, in context, _tunnel.Sample(packet), lyricsOpacity, overlay: false);
         }
 
-        DrawPerimeter(canvas, packet);
     }
 
     public void Dispose()

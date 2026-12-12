@@ -220,11 +220,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
 
             // Layer 0.5: Audio-reactive background visualizer & perimeter Edges Glow
             _visualizer.Render(in context);
-            // A style that lights its own perimeter replaces the global rim on its stage.
-            if (!(compositeStageMode && resolvedStyle is IOwnsPerimeterGlow))
-            {
-                _edgeGlow.Render(in context);
-            }
+            _edgeGlow.Render(in context);
 
             var ownsInstrumental = resolvedStyle is IOwnsInstrumentalPresentation;
             if (compositeStageMode && resolvedStyle is IStageCompositeStyle compositeForeground)

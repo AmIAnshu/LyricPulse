@@ -296,6 +296,63 @@ public sealed class Phase4V2EffectsTests
     }
 
     [Fact]
+    public void EdgeGlowRenderer_EveryMode_DrawsALitFilamentOnTheBezel_AndNeonRushSendsCometsAroundIt()
+    {
+        using var fonts = new FontAssetRegistry();
+        using var shaders = new ShaderLibrary();
+        using var pool = new OffscreenSurfacePool();
+        using var legibility = new LegibilityPipeline();
+        var info = new SKImageInfo(640, 360, SKColorType.Bgra8888, SKAlphaType.Premul);
+        var audio = CreateLiveAudioMetrics();
+
+        SKBitmap RenderMode(EdgeGlowMode mode, AudioFrameMetrics? metrics = null)
+        {
+            using var edgeGlow = new EdgeGlowRenderer();
+            using var surf = SKSurface.Create(info);
+            surf.Canvas.Clear(SKColors.Black);
+            var pkt = CreatePacket(AppSettings.Default with { EdgeGlowMode = mode, EdgeGlowIntensity = 1.0f },
+                StageRenderSurfaceMode.StageCanvas, metrics ?? audio, bottomFadeToBlack: false);
+            var ctx = new StyleRenderContext(surf.Canvas, null, fonts, shaders, pool, legibility, pkt, false, false);
+            edgeGlow.Render(in ctx);
+            return SKBitmap.FromImage(surf.Snapshot());
+        }
+
+        static int Luma(SKColor c) => ((c.Red * 3) + (c.Green * 6) + c.Blue) / 10;
+
+        foreach (var mode in new[] { EdgeGlowMode.SoftAmbient, EdgeGlowMode.BeatPulse, EdgeGlowMode.NeonRim, EdgeGlowMode.NeonRush })
+        {
+            using var bmp = RenderMode(mode);
+            // A bright line right on the bezel, much brighter than a few pixels in: a lit edge, not just a haze.
+            var edge = Luma(bmp.GetPixel(200, 0));
+            var inside = Luma(bmp.GetPixel(200, 24));
+            edge.Should().BeGreaterThan(mode == EdgeGlowMode.SoftAmbient ? 70 : 120, $"{mode} lights the bezel");
+            edge.Should().BeGreaterThan(inside + 40, $"{mode} glow decays inward from the filament");
+            Luma(bmp.GetPixel(320, 180)).Should().Be(0);
+        }
+
+        // NeonRush in a quiet passage: brightness varies around the rim (travelling comets) but never drops to dark.
+        // Sampled just inside the bezel, where the light is not clipped to white.
+        var quietBands = ImmutableArray.Create(Enumerable.Repeat(0.05f, AudioFrameMetrics.BandCount).ToArray());
+        var quiet = new AudioFrameMetrics(0.06f, 0.05f, 0.04f, 0.05f, 0.0f, true, quietBands);
+        using var rush = RenderMode(EdgeGlowMode.NeonRush, quiet);
+        var samples = new List<int>();
+        for (var x = 40; x < 600; x += 8)
+        {
+            samples.Add(Luma(rush.GetPixel(x, 4)));
+            samples.Add(Luma(rush.GetPixel(x, 355)));
+        }
+
+        for (var y = 40; y < 320; y += 8)
+        {
+            samples.Add(Luma(rush.GetPixel(4, y)));
+            samples.Add(Luma(rush.GetPixel(635, y)));
+        }
+
+        samples.Min().Should().BeGreaterThan(30, "the whole rim stays lit");
+        (samples.Max() - samples.Min()).Should().BeGreaterThan(40, "bright comets travel round the rim");
+    }
+
+    [Fact]
     public void EdgeGlowRenderer_NeonRush_HasZeroVisibleStripRidgeAndSmoothInwardFalloff()
     {
         using var edgeGlow = new EdgeGlowRenderer();

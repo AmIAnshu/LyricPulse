@@ -24,6 +24,9 @@ public sealed class EdgeGlowRenderer : IDisposable
     private readonly SKPath _spillPath = new();
     private readonly SKPath _counterPath = new();
     private readonly SKPath _velvetPath = new();
+    private readonly SKPath _filamentPath = new();
+    private readonly SKColor[] _filamentColors = new SKColor[49];
+    private readonly float[] _filamentStops = BuildEvenStops(49);
 
     private readonly SKColor[] _twoColorSweep = new SKColor[5];
     private readonly float[] _twoColorStops = [0.00f, 0.28f, 0.54f, 0.80f, 1.00f];
@@ -44,6 +47,10 @@ public sealed class EdgeGlowRenderer : IDisposable
     private float _cachedCounterSigma = -1f;
     private SKMaskFilter? _velvetMaskFilter;
     private float _cachedVelvetSigma = -1f;
+    private SKMaskFilter? _haloMaskFilter;
+    private float _cachedHaloSigma = -1f;
+    private SKMaskFilter? _bleedMaskFilter;
+    private float _cachedBleedSigma = -1f;
 
     private double _lastRenderTimeSec = -1.0;
     private double _rushPhase;
@@ -228,6 +235,25 @@ public sealed class EdgeGlowRenderer : IDisposable
                     break;
             }
 
+            // The lit-screen filament on the bezel, over the soft spill: the look of the reference stage.
+            var filamentStrength = mode switch
+            {
+                EdgeGlowMode.SoftAmbient => 0.42f,
+                EdgeGlowMode.BeatPulse => isAnimated
+                    ? LayoutMath.Clamp(0.3f + (_beatEnvelope * 0.8f) + (_smoothedBass * 0.4f) + (_dropSurge * 0.3f), 0.3f, 1.25f)
+                    : 0.6f,
+                EdgeGlowMode.NeonRim => 0.95f,
+                _ => 1f,
+            };
+            DrawNeonFilament(
+                canvas, w, h, cornerRadius, primaryColor, secondaryColor,
+                settings.EdgeGlowTwoColorGradient,
+                filamentStrength * intensity * scale,
+                thicknessMult,
+                beatImpact,
+                travellingComets: mode == EdgeGlowMode.NeonRush && isAnimated,
+                packet.RenderScaling);
+
             if (packet.BottomFadeToBlack)
             {
                 var fadeStartY = Math.Max(0f, h - LayoutMath.Clamp(h * 0.15f, 30f, 68f));
@@ -268,6 +294,11 @@ public sealed class EdgeGlowRenderer : IDisposable
         _counterMaskFilter = null;
         _velvetMaskFilter?.Dispose();
         _velvetMaskFilter = null;
+        _haloMaskFilter?.Dispose();
+        _haloMaskFilter = null;
+        _bleedMaskFilter?.Dispose();
+        _bleedMaskFilter = null;
+        _filamentPath.Dispose();
         _outerClipPath.Dispose();
         _spillPath.Dispose();
         _counterPath.Dispose();
@@ -486,8 +517,9 @@ public sealed class EdgeGlowRenderer : IDisposable
         var maxDipBlurSigma = 64f / Math.Max(renderScaling, 1f);
 
         // Pass 1: Wide Off-Bezel Atmospheric Aurora Spill (pushed outside the viewport so ONLY smooth inward falloff enters)
-        var spillAlpha = LayoutMath.Clamp(0.54f * spillStrength * autoIntensity, 0f, 0.90f);
-        var spillStrokeWidth = LayoutMath.Clamp(minSide * 0.086f * spillMult * thicknessReach * autoReach, MathF.Min(16f, minSide * 0.23f), minSide * 0.23f);
+        // Quieter than before: a soft atmosphere behind the filament, not the main event.
+        var spillAlpha = LayoutMath.Clamp(0.32f * spillStrength * autoIntensity, 0f, 0.6f);
+        var spillStrokeWidth = LayoutMath.Clamp(minSide * 0.064f * spillMult * thicknessReach * autoReach, MathF.Min(16f, minSide * 0.23f), minSide * 0.23f);
         if (spillAlpha > 0.01f)
         {
             var spillOutset = spillStrokeWidth * 0.34f;
@@ -519,7 +551,7 @@ public sealed class EdgeGlowRenderer : IDisposable
         }
 
         // Pass 2: Counter-Orbiting Harmonic Plasma Stream (opposing phase creates living liquid interference swells)
-        var counterAlpha = LayoutMath.Clamp(0.42f * counterStrength * autoIntensity, 0f, 0.78f);
+        var counterAlpha = LayoutMath.Clamp(0.26f * counterStrength * autoIntensity, 0f, 0.5f);
         if (counterAlpha > 0.01f)
         {
             var counterWidth = LayoutMath.Clamp(spillStrokeWidth * 0.68f, MathF.Min(12f, minSide * 0.165f), minSide * 0.165f);
@@ -552,7 +584,8 @@ public sealed class EdgeGlowRenderer : IDisposable
         }
 
         // Pass 3: Strip-Free Velvet Rim Radiance (replaces hard neon strip — pushed behind bezel with soft Gaussian feather)
-        var velvetAlpha = LayoutMath.Clamp(0.78f * velvetStrength * LayoutMath.Clamp(autoIntensity, 0.64f, 1.55f), 0f, 0.96f);
+        // Softer than before: the filament now carries the rim, the velvet only feathers it.
+        var velvetAlpha = LayoutMath.Clamp(0.36f * velvetStrength * LayoutMath.Clamp(autoIntensity, 0.64f, 1.55f), 0f, 0.96f);
         if (velvetAlpha > 0.01f)
         {
             var velvetWidth = LayoutMath.Clamp(
@@ -588,7 +621,7 @@ public sealed class EdgeGlowRenderer : IDisposable
         }
 
         // Pass 4: Travelling Off-Bezel Plasma Orbs & Beat-Surge Corner Light Pools (zero hard edge, pure volumetric depth)
-        var orbAlpha = LayoutMath.Clamp(0.38f * orbStrength * LayoutMath.Clamp(autoIntensity, 0.65f, 1.65f), 0f, 0.72f);
+        var orbAlpha = LayoutMath.Clamp(0.22f * orbStrength * LayoutMath.Clamp(autoIntensity, 0.65f, 1.65f), 0f, 0.72f);
         if (orbAlpha > 0.015f)
         {
             var orbRadius = LayoutMath.Clamp(
@@ -624,6 +657,133 @@ public sealed class EdgeGlowRenderer : IDisposable
                     DrawSoftRadialPool(canvas, -cornerOffset, h + cornerOffset, cornerRad, secondaryColor, cornerAlpha);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// The neon filament: a crisp, near-white line sitting on the bezel with a tight album-tinted halo, like a lit
+    /// screen edge. Its brightness varies along the perimeter: comets of light travel round it in NeonRush, a slow
+    /// shimmer otherwise. It never goes fully dark, and the whole rim flares on beats. The brightest pixel is always on
+    /// the bezel itself, so the glow only ever decays inward.
+    /// </summary>
+    private void DrawNeonFilament(
+        SKCanvas canvas,
+        float w,
+        float h,
+        float cornerRadius,
+        RgbColor primaryColor,
+        RgbColor secondaryColor,
+        bool twoColorGradient,
+        float strength,
+        float thicknessMult,
+        float beatImpact,
+        bool travellingComets,
+        float renderScaling)
+    {
+        if (strength <= 0.01f)
+        {
+            return;
+        }
+
+        var minSide = MathF.Min(w, h);
+        var flare = LayoutMath.Clamp(beatImpact, 0f, 1.4f);
+        var maxDipBlurSigma = 64f / Math.Max(renderScaling, 1f);
+        var white = new RgbColor(255, 255, 255);
+        var coreA = StyleLayoutHelper.BlendSrgb(primaryColor, white, 0.78f);
+        var coreB = twoColorGradient ? StyleLayoutHelper.BlendSrgb(secondaryColor, white, 0.78f) : coreA;
+        var haloA = StyleLayoutHelper.BlendSrgb(primaryColor, white, 0.38f);
+        var haloB = twoColorGradient ? StyleLayoutHelper.BlendSrgb(secondaryColor, white, 0.38f) : haloA;
+
+        var coreWidth = LayoutMath.Clamp(minSide * 0.005f, 1.8f, 4.2f) * (0.75f + (0.25f * thicknessMult)) * (1f + (0.22f * flare));
+        _filamentPath.Reset();
+        _filamentPath.AddRoundRect(new SKRect(0f, 0f, w, h), cornerRadius, cornerRadius);
+        var cx = w * 0.5f;
+        var cy = h * 0.5f;
+        var phase = (float)_rushPhase;
+
+        // Tight halo: a wide stroke centred on the bezel, so only its inner half shows and it fades inward.
+        var haloWidth = LayoutMath.Clamp(minSide * 0.034f, 8f, 30f) * thicknessMult * (1f + (0.4f * flare));
+        var haloSigma = Math.Min(haloWidth * 0.36f, maxDipBlurSigma);
+        var haloAlpha = LayoutMath.Clamp(0.8f * strength * (0.85f + (0.35f * flare)), 0f, 0.95f);
+        using (var haloShader = BuildFilamentShader(cx, cy, phase, haloA, haloB, haloAlpha, travellingComets, flare, floor: 0.5f))
+        {
+            _strokePaint.Shader = haloShader;
+            _strokePaint.Color = SKColors.White;
+            _strokePaint.StrokeWidth = haloWidth;
+            _strokePaint.MaskFilter = GetOrCreateCachedBlur(ref _haloMaskFilter, ref _cachedHaloSigma, haloSigma);
+            canvas.DrawPath(_filamentPath, _strokePaint);
+            _strokePaint.MaskFilter = null;
+        }
+
+        // The filament itself: a soft bleed, then the crisp core.
+        var coreAlpha = LayoutMath.Clamp(strength * (0.95f + (0.3f * flare)), 0f, 1f);
+        using (var coreShader = BuildFilamentShader(cx, cy, phase, coreA, coreB, coreAlpha, travellingComets, flare, floor: 0.66f))
+        {
+            _strokePaint.Shader = coreShader;
+            _strokePaint.StrokeWidth = coreWidth * 4.5f;
+            _strokePaint.MaskFilter = GetOrCreateCachedBlur(ref _bleedMaskFilter, ref _cachedBleedSigma, Math.Min(coreWidth * 1.8f, maxDipBlurSigma));
+            canvas.DrawPath(_filamentPath, _strokePaint);
+            _strokePaint.MaskFilter = null;
+            _strokePaint.StrokeWidth = coreWidth * 2f;
+            canvas.DrawPath(_filamentPath, _strokePaint);
+        }
+
+        _strokePaint.Shader = null;
+    }
+
+    /// <summary>
+    /// Sweep shader for the filament: colour and brightness around the perimeter. A floor keeps the whole rim lit;
+    /// travelling comets add two bright arcs with soft tails; the lower edge burns a little brighter.
+    /// </summary>
+    private SKShader BuildFilamentShader(
+        float cx,
+        float cy,
+        float phase,
+        RgbColor colorA,
+        RgbColor colorB,
+        float alpha,
+        bool travellingComets,
+        float flare,
+        float floor)
+    {
+        var n = _filamentColors.Length - 1;
+        var lift = LayoutMath.Clamp(floor + (0.2f * flare), 0f, 0.9f);
+        for (var i = 0; i <= n; i++)
+        {
+            var t = i / (float)n;
+            float glow;
+            if (travellingComets)
+            {
+                var c1 = Comet(t, phase);
+                var c2 = Comet(t, phase + 0.5f) * 0.8f;
+                glow = lift + ((1f - lift) * MathF.Max(c1, c2));
+            }
+            else
+            {
+                var shimmer = 0.5f + (0.5f * MathF.Sin(MathF.Tau * ((2f * t) + phase)));
+                glow = lift + ((1f - lift) * 0.55f * shimmer);
+            }
+
+            // Sweep angle 0 is the right edge, increasing clockwise: a quarter turn is the bottom edge.
+            var bottom = MathF.Max(0f, MathF.Sin(MathF.Tau * t));
+            glow = MathF.Min(1f, glow * (0.9f + (0.22f * bottom)));
+            var mix = 0.5f - (0.5f * MathF.Cos(MathF.Tau * t));
+            var color = StyleLayoutHelper.BlendSrgb(colorA, colorB, mix);
+            color = StyleLayoutHelper.BlendSrgb(color, new RgbColor(255, 255, 255), 0.5f * MathF.Max(0f, glow - lift));
+            _filamentColors[i] = color.ToSkColorWithAlpha(alpha * glow);
+        }
+
+        return SKShader.CreateSweepGradient(new SKPoint(cx, cy), _filamentColors, _filamentStops);
+
+        static float Comet(float t, float head)
+        {
+            // Distance behind the head, wrapped to 0..1: a sharp leading edge and a long fading tail.
+            var behind = head - t;
+            behind -= MathF.Floor(behind);
+            var ahead = 1f - behind;
+            var tail = MathF.Exp(-behind / 0.11f);
+            var lead = MathF.Exp(-ahead / 0.018f);
+            return MathF.Max(tail, lead);
         }
     }
 
@@ -770,6 +930,17 @@ public sealed class EdgeGlowRenderer : IDisposable
 
     private SKMaskFilter GetOrCreateVelvetBlur(float sigma) =>
         GetOrCreateCachedBlur(ref _velvetMaskFilter, ref _cachedVelvetSigma, sigma);
+
+    private static float[] BuildEvenStops(int count)
+    {
+        var stops = new float[count];
+        for (var i = 0; i < count; i++)
+        {
+            stops[i] = i / (float)(count - 1);
+        }
+
+        return stops;
+    }
 
     private static SKMaskFilter GetOrCreateCachedBlur(ref SKMaskFilter? field, ref float cachedSigma, float sigma)
     {

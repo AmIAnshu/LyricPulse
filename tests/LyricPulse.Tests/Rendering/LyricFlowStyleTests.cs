@@ -261,25 +261,10 @@ public sealed class LyricFlowStyleTests
         ((int)tint.Rim.R).Should().BeGreaterThan(tint.Rim.G + 25);
         ((int)tint.Glow.R).Should().BeGreaterThan(tint.Glow.B + 20);
 
-        // The perimeter neon on the stage carries the cover's hue.
+        // The stage light carries the cover's hue.
         using var frame = red.RenderStage(1.0);
         var edge = frame.GetPixel(red.Width / 2, red.Height - 2);
         ((int)edge.Red).Should().BeGreaterThan(edge.Blue + 20);
-    }
-
-    [Fact]
-    public void Perimeter_RespectsEdgeGlowOff_AndReplacesTheGlobalRim()
-    {
-        using var on = new FlowHarness();
-        on.Run(0.0, 0.5);
-        using var lit = on.RenderStage(0.5);
-
-        using var off = new FlowHarness { Settings = AppSettings.Default with { EdgeGlowMode = EdgeGlowMode.Off } };
-        off.Run(0.0, 0.5);
-        using var dark = off.RenderStage(0.5);
-
-        Luma(lit.GetPixel(on.Width / 2, on.Height - 2)).Should().BeGreaterThan(Luma(dark.GetPixel(off.Width / 2, off.Height - 2)) + 40);
-        (on.Renderer is IOwnsPerimeterGlow).Should().BeTrue();
     }
 
     [Fact]

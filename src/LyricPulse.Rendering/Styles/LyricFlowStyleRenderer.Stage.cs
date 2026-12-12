@@ -17,13 +17,11 @@ public sealed partial class LyricFlowStyleRenderer
     private readonly SKPaint _bloom = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private readonly SKPaint _shadow = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private readonly SKPaint _stroke = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round };
-    private readonly SKPaint _beam = new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round };
     private readonly SKPaint _image = new() { IsAntialias = true };
     private readonly SKMaskFilter _bloomBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 13f);
     private readonly SKMaskFilter _shadowBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 6f);
     private readonly SKMaskFilter _unitSoftBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 0.035f);
     private readonly SKMaskFilter _cardShadowBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 0.07f);
-    private readonly SKMaskFilter _beamBlur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 5f);
 
     // Depth-of-field levels for distant words, in the 96-unit word space (they shrink with the word).
     private readonly SKMaskFilter[] _fogBlurs =
@@ -38,12 +36,7 @@ public sealed partial class LyricFlowStyleRenderer
 
     // Geometry: unit-space shapes drawn under affine transforms, and the perimeter cached per viewport size.
     private readonly SKPath _cone = BuildCone();
-    private readonly SKPath _perimeter = new();
-    private readonly SKPath _segment = new();
-    private readonly SKPathMeasure _measure = new();
     private readonly SKRoundRect _cardRect = new();
-    private SKSize _perimeterSize;
-    private float _perimeterLength;
 
     // Album look: decoded once per cover, shaders rebuilt only when the tint changes.
     private SKImage? _cover;
@@ -57,7 +50,6 @@ public sealed partial class LyricFlowStyleRenderer
     private SKShader? _auraShader;
     private SKShader? _horizonShader;
     private SKShader? _coneShader;
-    private SKShader? _edgeShader;
     private SKShader? _baseShader;
     private SKShader? _fallbackCoverShader;
     private SKShader? _vignetteShader;
@@ -136,8 +128,6 @@ public sealed partial class LyricFlowStyleRenderer
             [t.Horizon.ToSkColorWithAlpha(1f), t.Horizon.ToSkColorWithAlpha(0.3f), t.Horizon.ToSkColorWithAlpha(0f)], [0f, 0.45f, 1f], SKShaderTileMode.Clamp);
         _coneShader = SKShader.CreateLinearGradient(SKPoint.Empty, new SKPoint(0f, 1f),
             [t.Glow.ToSkColorWithAlpha(0.62f), t.Glow.ToSkColorWithAlpha(0.20f), t.Glow.ToSkColorWithAlpha(0.06f)], [0f, 0.5f, 1f], SKShaderTileMode.Clamp);
-        _edgeShader = SKShader.CreateLinearGradient(SKPoint.Empty, new SKPoint(0f, 1f),
-            [t.Rim.ToSkColorWithAlpha(1f), t.Rim.ToSkColorWithAlpha(0.22f), t.Rim.ToSkColorWithAlpha(0f)], [0f, 0.28f, 1f], SKShaderTileMode.Clamp);
         var top = StyleLayoutHelper.BlendSrgb(t.Base, t.Glow, 0.07f);
         var bottom = StyleLayoutHelper.BlendSrgb(t.Base, new RgbColor(0, 0, 0), 0.35f);
         _baseShader = SKShader.CreateLinearGradient(SKPoint.Empty, new SKPoint(0f, 1f),
@@ -448,115 +438,6 @@ public sealed partial class LyricFlowStyleRenderer
         }
     }
 
-    // ---- Perimeter neon -------------------------------------------------------------------------------------
-
-    private void DrawPerimeter(SKCanvas canvas, FrameRenderPacket packet)
-    {
-        var settings = packet.PlaybackSnapshot?.Settings ?? AppSettings.Default;
-        if (settings.EdgeGlowMode == EdgeGlowMode.Off)
-        {
-            return;
-        }
-
-        var w = packet.ViewportWidthDip;
-        var h = packet.ViewportHeightDip;
-        var intensity = float.IsFinite(settings.EdgeGlowIntensity) ? Math.Clamp(settings.EdgeGlowIntensity, 0.1f, 1.5f) : 0.9f;
-        var beat = packet.ReducedMotion ? 0f : Math.Clamp(packet.EffectiveAudioMetrics.BeatPulse, 0f, 1f);
-        var compact = packet.IsCompactCard;
-        var depth = Math.Min(w, h) * (compact ? 0.06f : 0.075f);
-        var bloom = (0.20f + (0.14f * beat)) * intensity;
-
-        // Wide soft inward bloom on every edge; the bottom edge burns brightest, like the reference screen.
-        DrawEdge(canvas, 0f, 0f, w, depth, 0f, bloom * 0.8f);
-        DrawEdge(canvas, w, h, w, depth * 1.25f, 180f, bloom * 1.35f);
-        DrawEdge(canvas, 0f, h, h, depth, 270f, bloom);
-        DrawEdge(canvas, w, 0f, h, depth, 90f, bloom);
-
-        EnsurePerimeter(w, h, compact);
-        _beam.Shader = null;
-        _beam.MaskFilter = null;
-        _beam.StrokeWidth = compact ? 1f : 1.6f;
-        _beam.Color = _tint.Rim.ToSkColorWithAlpha(Math.Clamp((0.42f + (0.2f * beat)) * intensity, 0f, 1f));
-        canvas.DrawPath(_perimeter, _beam);
-
-        if (packet.ReducedMotion || settings.EdgeGlowAnimation == EdgeGlowAnimationMode.Still || _perimeterLength <= 0f)
-        {
-            return;
-        }
-
-        // The chasing beam: a bright head with a fading tail, bloomed wide and cored thin.
-        var head = _beamPhase * _perimeterLength;
-        var length = _perimeterLength * 0.16f;
-        for (var part = 0; part < 4; part++)
-        {
-            var fade = 1f - (part * 0.24f);
-            var stop = head - (length * part * 0.25f);
-            var start = stop - (length * 0.25f);
-            _beam.MaskFilter = _beamBlur;
-            _beam.StrokeWidth = compact ? 3f : 6f;
-            _beam.Color = _tint.Rim.ToSkColorWithAlpha(Math.Clamp(0.75f * fade * intensity * (0.85f + (0.3f * beat)), 0f, 1f));
-            DrawPerimeterSegment(canvas, start, stop);
-            _beam.MaskFilter = null;
-            _beam.StrokeWidth = compact ? 1.1f : 2f;
-            _beam.Color = StyleLayoutHelper.BlendSrgb(_tint.Rim, new RgbColor(255, 255, 255), 0.5f).ToSkColorWithAlpha(Math.Clamp(0.95f * fade * intensity, 0f, 1f));
-            DrawPerimeterSegment(canvas, start, stop);
-        }
-    }
-
-    private void DrawEdge(SKCanvas canvas, float x, float y, float length, float depth, float degrees, float alpha)
-    {
-        var save = canvas.Save();
-        try
-        {
-            canvas.Translate(x, y);
-            canvas.RotateDegrees(degrees);
-            canvas.Scale(length, depth);
-            _fill.Shader = _edgeShader;
-            _fill.Color = SKColors.White.WithAlpha(ToByte(alpha));
-            canvas.DrawRect(0f, 0f, 1f, 1f, _fill);
-        }
-        finally
-        {
-            canvas.RestoreToCount(save);
-            _fill.Shader = null;
-        }
-    }
-
-    private void EnsurePerimeter(float w, float h, bool compact)
-    {
-        if (_perimeterSize.Width == w && _perimeterSize.Height == h)
-        {
-            return;
-        }
-
-        _perimeterSize = new SKSize(w, h);
-        var inset = compact ? 1f : 1.5f;
-        var radius = compact ? 6f : 12f;
-        _perimeter.Reset();
-        _perimeter.AddRoundRect(new SKRect(inset, inset, w - inset, h - inset), radius, radius);
-        _measure.SetPath(_perimeter, true);
-        _perimeterLength = _measure.Length;
-    }
-
-    private void DrawPerimeterSegment(SKCanvas canvas, float start, float stop)
-    {
-        var length = _perimeterLength;
-        start = ((start % length) + length) % length;
-        stop = ((stop % length) + length) % length;
-        _segment.Reset();
-        if (stop >= start)
-        {
-            _measure.GetSegment(start, stop, _segment, true);
-        }
-        else
-        {
-            _measure.GetSegment(start, length, _segment, true);
-            _measure.GetSegment(0f, stop, _segment, true);
-        }
-
-        canvas.DrawPath(_segment, _beam);
-    }
-
     // ---- Depth tunnel ---------------------------------------------------------------------------------------
 
     private void DrawTunnel(SKCanvas canvas, in StyleRenderContext context, TunnelFrame frame, float opacity, bool overlay)
@@ -835,11 +716,10 @@ public sealed partial class LyricFlowStyleRenderer
         _auraShader?.Dispose();
         _horizonShader?.Dispose();
         _coneShader?.Dispose();
-        _edgeShader?.Dispose();
         _baseShader?.Dispose();
         _fallbackCoverShader?.Dispose();
         _vignetteShader?.Dispose();
-        _auraShader = _horizonShader = _coneShader = _edgeShader = _baseShader = _fallbackCoverShader = _vignetteShader = null;
+        _auraShader = _horizonShader = _coneShader = _baseShader = _fallbackCoverShader = _vignetteShader = null;
     }
 
     private void DisposeStage()
@@ -847,7 +727,7 @@ public sealed partial class LyricFlowStyleRenderer
         DisposeShaders();
         _cover?.Dispose();
         _cover = null;
-        foreach (var paint in (ReadOnlySpan<SKPaint>)[_fill, _softFill, _text, _bloom, _shadow, _stroke, _beam, _image])
+        foreach (var paint in (ReadOnlySpan<SKPaint>)[_fill, _softFill, _text, _bloom, _shadow, _stroke, _image])
         {
             paint.Dispose();
         }
@@ -856,16 +736,12 @@ public sealed partial class LyricFlowStyleRenderer
         _shadowBlur.Dispose();
         _unitSoftBlur.Dispose();
         _cardShadowBlur.Dispose();
-        _beamBlur.Dispose();
         foreach (var blur in _fogBlurs)
         {
             blur.Dispose();
         }
 
         _cone.Dispose();
-        _perimeter.Dispose();
-        _segment.Dispose();
-        _measure.Dispose();
         _cardRect.Dispose();
     }
 }
