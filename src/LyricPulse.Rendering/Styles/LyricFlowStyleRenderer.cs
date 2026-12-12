@@ -22,9 +22,6 @@ namespace LyricPulse.Rendering.Styles;
 /// paints, mask filters, paths and shaders are cached, and words are shaped once into text blobs. Reduced Motion
 /// shows a still composition; the desktop overlay draws only the words, with a dark halo, inside a 5% inset.
 /// </para>
-/// <para>
-/// <c>LyricFlowVisual</c> draws the matched semantic icon inline beside each word.
-/// </para>
 /// </summary>
 public sealed partial class LyricFlowStyleRenderer :
     IKineticStyleRenderer, IStageCompositeStyle, IOwnsInstrumentalPresentation
@@ -65,7 +62,6 @@ public sealed partial class LyricFlowStyleRenderer :
     private readonly FlowWordCache _wordCache = new();
     private readonly FlowWordCache _labelCache = new();
     private readonly WarpStreakField _streaks = new();
-    private readonly ReactiveVisualIconRenderer? _icons;
 
     private LyricsDocument? _document;
     private float _dock;
@@ -79,12 +75,7 @@ public sealed partial class LyricFlowStyleRenderer :
     private int _burstCount;
     private bool _disposed;
 
-    public LyricFlowStyleRenderer(bool withVisuals = false)
-    {
-        _icons = withVisuals ? new ReactiveVisualIconRenderer() : null;
-    }
-
-    public OverlayStyleId StyleId => _icons is null ? OverlayStyleId.LyricFlow : OverlayStyleId.LyricFlowVisual;
+    public OverlayStyleId StyleId => OverlayStyleId.LyricFlow;
 
     /// <summary>0 = cover centred, 1 = docked (may overshoot slightly while the spring settles).</summary>
     internal float DockProgress => _dock;
@@ -248,7 +239,6 @@ public sealed partial class LyricFlowStyleRenderer :
         _disposed = true;
         _wordCache.Dispose();
         _labelCache.Dispose();
-        _icons?.Dispose();
         DisposeStage();
     }
 

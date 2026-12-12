@@ -4,7 +4,7 @@ using LyricPulse.Core.Serialization;
 namespace LyricPulse.Core.Models;
 
 /// <summary>
-/// Canonical identifiers for the 14 kinetic desktop lyric overlay styles.
+/// Canonical identifiers for the 13 kinetic desktop lyric overlay styles.
 /// </summary>
 [JsonConverter(typeof(OverlayStyleIdJsonConverter))]
 public enum OverlayStyleId
@@ -21,6 +21,5 @@ public enum OverlayStyleId
     DomeGrid = 11,
     DomeGridVisual = 12,
     LyricFlow = 13,
-    LyricFlowVisual = 14,
     CodeGlow = 15
 }

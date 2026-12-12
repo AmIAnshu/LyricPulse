@@ -50,8 +50,6 @@ public static class StyleCatalog
             "The Dome Grid stage with animated die-cut stickers and hand-drawn ink swooshes, bursts and sparkles riding every phrase.", false, 31.4),
         new(OverlayStyleId.LyricFlow, "Lyric Flow", "3D Stage", "Depth Tunnel",
             "Words rush toward you down a depth tunnel lit by the cover, which docks to the corner once vocals start.", false, 7.8),
-        new(OverlayStyleId.LyricFlowVisual, "Lyric Flow Visual", "3D Stage", "Visual Icons",
-            "The Lyric Flow depth tunnel with a glowing icon inline beside each matched word.", true, 3.8),
         new(OverlayStyleId.CodeGlow, "Code Glow", "Monospace", "Motion Blur",
             "Each sung character types into a tilted OLED code editor in glowing syntax colours as the camera chases the caret.", false, 15.2)
     ];

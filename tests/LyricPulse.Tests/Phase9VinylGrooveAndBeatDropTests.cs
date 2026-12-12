@@ -310,7 +310,7 @@ public sealed class Phase9VinylGrooveAndBeatDropTests
     [Fact]
     public async Task VinylGrooveCatalogWiring_AndSettingsBackCompat_WorkEndToEnd()
     {
-        StyleCatalog.All.Should().HaveCount(14);
+        StyleCatalog.All.Should().HaveCount(13);
         StyleCatalog.GetMetadata(OverlayStyleId.VinylGroove).DisplayName.Should().Be("Glass Stage");
         TrayMenuState.GetStyleDisplayName(OverlayStyleId.VinylGroove).Should().Be("Glass Stage");
         DemoSongProvider.GetGalleryPreviewPhaseOffset(OverlayStyleId.VinylGroove).Should().Be(TimeSpan.FromSeconds(25.7));
@@ -343,7 +343,7 @@ public sealed class Phase9VinylGrooveAndBeatDropTests
             var vm = new StageViewModel(controller);
             vm.ApplySnapshot(snap);
             vm.ActiveStyle.Should().Be(OverlayStyleId.VinylGroove);
-            vm.GalleryCountCaption.Should().StartWith("14 styles");
+            vm.GalleryCountCaption.Should().StartWith("13 styles");
 
             await controller.SetActiveStyleAsync(OverlayStyleId.LyricFlow);
             (await store.LoadAsync()).ActiveStyle.Should().Be(OverlayStyleId.LyricFlow);

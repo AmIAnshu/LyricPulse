@@ -7,10 +7,10 @@ namespace LyricPulse.Rendering.Styles;
 
 /// <summary>
 /// Authoritative <see cref="ILyricSceneRenderer"/> coordinating <see cref="StageBackdropRenderer"/>,
-/// <see cref="PlaybackLifecycleChoreographer"/>, and all 14 registered kinetic lyric styles
+/// <see cref="PlaybackLifecycleChoreographer"/>, and all 13 registered kinetic lyric styles
 /// (<c>Fisheye</c>, <c>FisheyeVisual</c>, <c>VisualStack</c>,
 /// <c>Constellation</c>, <c>SpidersWeb</c>, <c>NodeLine</c>, <c>KineticWall</c>, <c>Messages</c>, <c>VinylGroove</c>,
-/// <c>DomeGrid</c>, <c>DomeGridVisual</c>, <c>LyricFlow</c>, <c>LyricFlowVisual</c>, <c>CodeGlow</c>).
+/// <c>DomeGrid</c>, <c>DomeGridVisual</c>, <c>LyricFlow</c>, <c>CodeGlow</c>).
 /// Synchronizes cross-thread Advance/Render/Dispose, honors per-frame <c>StyleOverride</c> for
 /// simultaneous Gallery previews, and preserves spring velocity across timing offset nudges.
 /// </summary>
@@ -30,6 +30,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
     private long _lastOffsetGeneration = -1;
     private TimeSpan _lastEffectivePos = TimeSpan.Zero;
     private LifecycleFrameState _lastLifecycle;
+    private readonly AlbumCoverDock _coverDock = new();
     private bool _disposed;
 
     public LyricStyleRouter(
@@ -67,7 +68,6 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             _styles[OverlayStyleId.DomeGrid] = new DomeGridStyleRenderer();
             _styles[OverlayStyleId.DomeGridVisual] = new DomeGridStyleRenderer(withVisuals: true);
             _styles[OverlayStyleId.LyricFlow] = new LyricFlowStyleRenderer();
-            _styles[OverlayStyleId.LyricFlowVisual] = new LyricFlowStyleRenderer(withVisuals: true);
             _styles[OverlayStyleId.CodeGlow] = new CodeGlowStyleRenderer();
         }
 
@@ -92,6 +92,9 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
     }
 
     public IReadOnlyCollection<OverlayStyleId> RegisteredStyles => _styles.Keys;
+
+    /// <summary>The shared cover intro's dock progress: 0 centred, 1 docked (for tests).</summary>
+    internal float CoverDockProgress => _coverDock.DockProgress;
 
     /// <summary>
     /// Returns the canonical staggered Neon Horizon phase offset (in seconds) for a Gallery live preview card
@@ -132,6 +135,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             if (styleChanged || trackChanged || hardSeek)
             {
                 renderer.ResetState();
+                _coverDock.Reset();
             }
 
             if (trackChanged)
@@ -162,7 +166,8 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
                                      !isNeonRushStage &&
                                      renderer is IStageCompositeStyle;
             var styleActive = (_lastLifecycle.ShouldRenderLyrics || compositeStageMode) && renderer.Advance(in packet, in _lastLifecycle);
-            return backdropActive || _lastLifecycle.IsAnimating || styleActive || edgeGlowAnimating;
+            var coverMoving = AlbumCoverDock.AppliesTo(in packet) && _coverDock.Advance(in packet);
+            return backdropActive || _lastLifecycle.IsAnimating || styleActive || edgeGlowAnimating || coverMoving;
         }
     }
 
@@ -170,7 +175,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
         packet.ShouldDrawStageBackdrop
         && packet.SurfaceMode == StageRenderSurfaceMode.StageCanvas
         && packet.StageBackdrop != StageBackdropMode.AlbumArtBlur
-        && packet.EffectiveStyle is not (OverlayStyleId.VinylGroove or OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual or OverlayStyleId.CodeGlow or OverlayStyleId.LyricFlow or OverlayStyleId.LyricFlowVisual)
+        && packet.EffectiveStyle is not (OverlayStyleId.VinylGroove or OverlayStyleId.DomeGrid or OverlayStyleId.DomeGridVisual or OverlayStyleId.CodeGlow or OverlayStyleId.LyricFlow)
         && (packet.PlaybackSnapshot?.Settings.EdgeGlowMode ?? AppSettings.Default.EdgeGlowMode) == EdgeGlowMode.NeonRush;
 
     public void Render(in StyleRenderContext context)
@@ -223,9 +228,13 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             _edgeGlow.Render(in context);
 
             var ownsInstrumental = resolvedStyle is IOwnsInstrumentalPresentation;
+
+            // The shared cover intro: the style's lyrics fade in as the cover glides to the corner, and out as it returns.
+            var coverIntro = AlbumCoverDock.AppliesTo(in packet);
+            var lyricsVisibility = coverIntro ? _coverDock.LyricsVisibility : 1f;
             if (compositeStageMode && resolvedStyle is IStageCompositeStyle compositeForeground)
             {
-                var opacitySave = context.Legibility.BeginGlobalOpacityLayer(canvas, LayoutMath.Clamp(packet.GlobalOpacity, 0f, 1f));
+                var opacitySave = context.Legibility.BeginGlobalOpacityLayer(canvas, LayoutMath.Clamp(packet.GlobalOpacity * lyricsVisibility, 0f, 1f));
                 try
                 {
                     compositeForeground.RenderStageForeground(in context, in lifecycle);
@@ -240,7 +249,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
                 var contentOpacity = ownsInstrumental
                     ? MathF.Max(lifecycle.ContentOpacity, lifecycle.InstrumentalOpacity)
                     : lifecycle.ContentOpacity;
-                var effectiveOpacity = LayoutMath.Clamp(packet.GlobalOpacity * contentOpacity, 0f, 1f);
+                var effectiveOpacity = LayoutMath.Clamp(packet.GlobalOpacity * contentOpacity * lyricsVisibility, 0f, 1f);
                 if (effectiveOpacity > 0.004f)
                 {
                     var opacitySave = context.Legibility.BeginGlobalOpacityLayer(canvas, effectiveOpacity);
@@ -255,11 +264,16 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
                 }
             }
 
+            if (coverIntro)
+            {
+                _coverDock.Render(in context);
+            }
+
             if (PlaybackLifecycleChoreographer.ShouldShowMissingLyricsNote(packet))
             {
                 _lifecycle.DrawMissingLyricsNote(in context);
             }
-            else if (lifecycle.ShowInstrumentalIndicator && !ownsInstrumental)
+            else if (lifecycle.ShowInstrumentalIndicator && !ownsInstrumental && !(coverIntro && _coverDock.HoldsCentre))
             {
                 _lifecycle.DrawInstrumentalIndicator(in context, in lifecycle);
             }
@@ -291,6 +305,7 @@ public sealed class LyricStyleRouter : ILyricSceneRenderer, IDisposable
             _edgeGlow.Dispose();
             _backdrop.Dispose();
             _lifecycle.Dispose();
+            _coverDock.Dispose();
         }
     }
 }

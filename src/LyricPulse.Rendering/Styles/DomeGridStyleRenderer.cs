@@ -79,6 +79,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
     private DomeGridLayout? _layout;
     private LyricsDocument? _layoutDocument;
     private float _layoutEm;
+    private LyricFontId _layoutFont = LyricFontId.Jost;
     private bool _layoutProvisional;
     private FontAssetRegistry? _measureFonts;
 
@@ -807,7 +808,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         var packet = context.Packet;
         var em = _layout?.EmSize ?? 48f;
         var fontSize = em * word.Scale;
-        var font = context.Fonts.GetOrCreateFont(LyricFontId.Jost, fontSize, enforceMinOverlayFloor: false);
+        var font = context.Fonts.GetOrCreateFont(packet.ActiveFontId, fontSize, enforceMinOverlayFloor: false);
         var fontScale = fontSize / MathF.Max(font.Size, 1f);
 
         var viewPoint = view.MapPoint(word.Center);
@@ -856,7 +857,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
                 baseline,
                 SKTextAlign.Center,
                 font,
-                LyricFontId.Jost,
+                packet.ActiveFontId,
                 ink,
                 opacity: alpha,
                 includeStrokeHalo: desktopHalo,
@@ -1299,10 +1300,12 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         var document = packet.SceneSnapshot.Document ?? packet.PlaybackSnapshot?.Document;
         var em = MathF.Round(StyleLayoutHelper.ResolveStyleFontSize(packet, FontSizeMultiplier) * 0.5f) * 2f;
         var provisional = fonts is null;
+        var fontId = packet.ActiveFontId;
 
         if (_layout is not null &&
             ReferenceEquals(document, _layoutDocument) &&
             MathF.Abs(em - _layoutEm) < 0.5f &&
+            fontId == _layoutFont &&
             (_layoutProvisional == provisional || !_layoutProvisional))
         {
             return _layout;
@@ -1311,7 +1314,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         var lines = document?.Lines ?? [];
         Func<string, float, float> measure = fonts is null
             ? static (text, size) => text.Length * size * 0.58f
-            : (text, size) => TextShaperService.MeasureWidth(text, fonts.GetOrCreateFont(LyricFontId.Jost, size, enforceMinOverlayFloor: false), fonts);
+            : (text, size) => TextShaperService.MeasureWidth(text, fonts.GetOrCreateFont(fontId, size, enforceMinOverlayFloor: false), fonts);
 
         if (!ReferenceEquals(document, _layoutDocument))
         {
@@ -1322,6 +1325,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         _layoutDocument = document;
         _decorations = _withVisuals ? PlanDecorations(_layout, lines) : ImmutableArray<ImmutableArray<DomeDecoration>>.Empty;
         _layoutEm = em;
+        _layoutFont = fontId;
         _layoutProvisional = provisional;
 
         return _layout;

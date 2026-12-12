@@ -54,6 +54,16 @@ public sealed class RetiredStyleSettingsTests : IDisposable
         loaded.ReducedMotion.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData("\"LyricFlowVisual\"")]
+    [InlineData("14")]
+    public void RetiredLyricFlowVisual_ByNameOrNumber_LoadsAsLyricFlow(string saved)
+    {
+        var settings = JsonSerializer.Deserialize($$"""{"activeStyle":{{saved}}}""", LyricPulseJsonContext.Secure.AppSettings);
+
+        settings!.ValidateAndNormalize().ActiveStyle.Should().Be(OverlayStyleId.LyricFlow);
+    }
+
     [Fact]
     public void UnknownStyleName_ReadsAsUndefined_AndActiveStyleFallsBackToFisheye()
     {

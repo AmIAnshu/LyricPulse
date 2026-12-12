@@ -168,7 +168,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
         var headerH = isFloatingDesktop ? 42f : 0f;
         var bodyFontSize = isCompact ? 11.5f : LayoutMath.Clamp(16f * heroMult, 14f, 25f);
         var metaFontSize = isCompact ? 8.5f : LayoutMath.Clamp(11.5f * heroMult, 10f, 15f);
-        var bodyFont = context.Fonts.GetOrCreateFont(LyricFontId.SystemUi, bodyFontSize, enforceMinOverlayFloor: false);
+        var bodyFont = context.Fonts.GetOrCreateFont(context.Packet.ActiveFontId, bodyFontSize, enforceMinOverlayFloor: false);
         var metaFont = context.Fonts.GetOrCreateFont(LyricFontId.SystemUi, metaFontSize, enforceMinOverlayFloor: false);
 
         var clipSave = context.Canvas.Save();
@@ -456,7 +456,7 @@ public sealed class MessagesStyleRenderer : IKineticStyleRenderer
                     textY,
                     SKTextAlign.Left,
                     bodyFont,
-                    LyricFontId.SystemUi,
+                    context.Packet.ActiveFontId,
                     textRgb,
                     opacity: textAlpha,
                     includeStrokeHalo: false,

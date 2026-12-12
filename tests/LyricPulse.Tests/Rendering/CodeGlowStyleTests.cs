@@ -626,7 +626,7 @@ public sealed class CodeGlowStyleTests
     public void Registration_IsCodeGlow_AcrossRouterCatalogTrayAndDemo()
     {
         ((int)OverlayStyleId.CodeGlow).Should().Be(15);
-        Enum.GetValues<OverlayStyleId>().Should().HaveCount(14);
+        Enum.GetValues<OverlayStyleId>().Should().HaveCount(13);
 
         using var router = new LyricStyleRouter();
         router.ResolveRenderer(OverlayStyleId.CodeGlow).Should().BeOfType<CodeGlowStyleRenderer>();

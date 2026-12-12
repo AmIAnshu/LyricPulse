@@ -484,8 +484,7 @@ public sealed partial class LyricFlowStyleRenderer
         var h = packet.ViewportHeightDip;
         var reduced = packet.ReducedMotion;
         var shaped = _wordCache.Get(context.Fonts, packet.ActiveFontId, word.Key, word.Text);
-        var iconExtent = _icons is not null && word.Visual is not null ? FlowWordCache.ReferenceSize * 0.95f : 0f;
-        var fullWidth = shaped.Width + iconExtent;
+        var fullWidth = shaped.Width;
         var baseScale = size / FlowWordCache.ReferenceSize;
         var maxWidth = w * 0.84f;
         if (fullWidth * baseScale > maxWidth)
@@ -557,13 +556,12 @@ public sealed partial class LyricFlowStyleRenderer
     private void DrawWord(SKCanvas canvas, in StyleRenderContext context, FlowWord shaped, TunnelWord word,
         float x, float y, float k, float alpha, float focus, float fog, bool overlay)
     {
-        var iconExtent = _icons is not null && word.Visual is not null ? FlowWordCache.ReferenceSize * 0.95f : 0f;
         var save = canvas.Save();
         try
         {
             canvas.Translate(x, y);
             canvas.Scale(k);
-            canvas.Translate(-(shaped.Width + iconExtent) * 0.5f, -(shaped.Ascent + shaped.Descent) * 0.5f);
+            canvas.Translate(-shaped.Width * 0.5f, -(shaped.Ascent + shaped.Descent) * 0.5f);
             if (shaped.Blob is { } blob)
             {
                 // Atmospheric perspective: far words take on the light's colour and soften into the haze.
@@ -590,13 +588,6 @@ public sealed partial class LyricFlowStyleRenderer
                     _text.Color = core.ToSkColorWithAlpha(alpha);
                     canvas.DrawText(blob, 0f, 0f, _text);
                 }
-            }
-
-            if (iconExtent > 0f && word.Visual is { } visual)
-            {
-                var capCenter = shaped.Ascent * 0.36f;
-                _icons!.DrawVisual(canvas, in context, visual, shaped.Width + (iconExtent * 0.55f), capCenter,
-                    FlowWordCache.ReferenceSize * 0.6f, alpha * (1f - (0.6f * fog)), isActive: focus > 0.5f);
             }
         }
         finally
@@ -677,9 +668,8 @@ public sealed partial class LyricFlowStyleRenderer
 
         var packet = context.Packet;
         var speedDip = TunnelProjection.DepartSpeed(word.Depart) * viewportHeight;
-        var iconExtent = _icons is not null && word.Visual is not null ? FlowWordCache.ReferenceSize * 0.95f : 0f;
         var pad = 36f;
-        var halfW = ((shaped.Width + iconExtent) * 0.5f * k) + pad;
+        var halfW = (shaped.Width * 0.5f * k) + pad;
         var halfH = ((shaped.Descent - shaped.Ascent) * 0.5f * k) + pad;
         var dpi = Math.Clamp(packet.RenderScaling, 0.5f, 2.5f);
         dpi = Math.Min(dpi, OffscreenSurfacePool.MaxSurfaceDimensionPx / Math.Max(1f, 2f * Math.Max(halfW, halfH)));

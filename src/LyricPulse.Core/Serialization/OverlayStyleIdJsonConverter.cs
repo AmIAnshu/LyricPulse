@@ -18,9 +18,13 @@ public sealed class OverlayStyleIdJsonConverter : JsonConverter<OverlayStyleId>
     {
         if (reader.TokenType == JsonTokenType.Number)
         {
-            return reader.TryGetInt32(out var number) && Enum.IsDefined((OverlayStyleId)number)
-                ? (OverlayStyleId)number
-                : Unknown;
+            if (!reader.TryGetInt32(out var number))
+            {
+                return Unknown;
+            }
+
+            // 14 was Lyric Flow Visual, folded into Lyric Flow.
+            return number == 14 ? OverlayStyleId.LyricFlow : Enum.IsDefined((OverlayStyleId)number) ? (OverlayStyleId)number : Unknown;
         }
 
         if (reader.TokenType != JsonTokenType.String)
@@ -62,6 +66,7 @@ public sealed class OverlayStyleIdJsonConverter : JsonConverter<OverlayStyleId>
         return name.Trim().ToUpperInvariant() switch
         {
             "CODESTYLE" or "CODESTYLEVISUAL" or "CODEGLOWVISUAL" => OverlayStyleId.CodeGlow,
+            "LYRICFLOWVISUAL" => OverlayStyleId.LyricFlow,
             _ => Unknown,
         };
     }

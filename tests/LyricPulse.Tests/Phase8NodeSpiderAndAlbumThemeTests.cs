@@ -123,6 +123,130 @@ public sealed class Phase8NodeSpiderAndAlbumThemeTests
         return data.ToArray();
     }
 
+    [Theory]
+    [InlineData(OverlayStyleId.Fisheye)]
+    [InlineData(OverlayStyleId.KineticWall)]
+    [InlineData(OverlayStyleId.DomeGrid)]
+    public void EveryStageStyle_OpensOnTheCentredCover_ThenGlidesItSlowlyToTheCornerAsVocalsStart(OverlayStyleId styleId)
+    {
+        // The demo song sings almost at once; push its lyrics 4 s later so the intro has room to hold the centre.
+        var shift = TimeSpan.FromSeconds(4);
+        var demo = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
+        var doc = demo with
+        {
+            Lines = demo.Lines.Select(l => l with
+            {
+                StartTime = l.StartTime + shift,
+                EndTime = l.EndTime + shift,
+                Words = l.Words.Select(w => w with { StartTime = w.StartTime + shift, EndTime = w.EndTime + shift }).ToImmutableArray()
+            }).ToImmutableArray()
+        };
+        var first = doc.Lines.First(l => !l.IsInstrumentalBreak && !string.IsNullOrWhiteSpace(l.RawText)).StartTime.TotalSeconds;
+        using var fonts = new FontAssetRegistry();
+        using var shaders = new ShaderLibrary();
+        using var pool = new OffscreenSurfacePool();
+        using var legibility = new LegibilityPipeline();
+        using var router = new LyricStyleRouter();
+        var settings = AppSettings.Default with { ActiveStyle = styleId };
+        var info = new SKImageInfo(960, 540, SKColorType.Bgra8888, SKAlphaType.Premul);
+        var dir = Environment.GetEnvironmentVariable("LP_DUMP");
+
+        var start = Math.Max(0.0, first - 3.0);
+        var maxStep = 0f;
+        var previous = -1f;
+        var centredBeforeVocals = false;
+        for (var t = start; t <= first + 1.6; t += 1.0 / 60.0)
+        {
+            var pkt = BuildPacket(doc, settings, AlbumAccentPalette.DemoNeonHorizon, StageRenderSurfaceMode.StageCanvas,
+                TimeSpan.FromSeconds(t), CreateAudioMetrics(), bottomFadeToBlack: false, renderTime: t) with
+            {
+                ViewportWidthDip = 960,
+                ViewportHeightDip = 540,
+                DeltaSeconds = 1f / 60f
+            };
+            router.AdvancePhysics(in pkt);
+            var dock = router.CoverDockProgress;
+            if (previous >= 0f)
+            {
+                maxStep = Math.Max(maxStep, Math.Abs(dock - previous));
+            }
+
+            previous = dock;
+            if (t < first - 1.6 && dock < 0.01f)
+            {
+                centredBeforeVocals = true;
+            }
+
+            if (!string.IsNullOrEmpty(dir) && styleId == OverlayStyleId.Fisheye && (Math.Abs(t - (first - 2.0)) < 0.009 || Math.Abs(t - (first - 0.5)) < 0.009 || Math.Abs(t - (first + 1.5)) < 0.009))
+            {
+                using var surface = SKSurface.Create(info);
+                var ctx = new StyleRenderContext(surface.Canvas, null, fonts, shaders, pool, legibility, pkt, false, false);
+                router.Render(in ctx);
+                using var img = surface.Snapshot();
+                using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+                Directory.CreateDirectory(dir);
+                File.WriteAllBytes(Path.Combine(dir, $"cover_{styleId}_{t - first:+0.0;-0.0}.png"), data.ToArray());
+            }
+        }
+
+        centredBeforeVocals.Should().BeTrue("the cover holds the centre until the first line nears");
+
+        maxStep.Should().BeLessThan(0.03f, "the cover glides; it never jumps");
+        router.CoverDockProgress.Should().BeGreaterThan(0.95f, "the cover has docked once vocals run");
+    }
+
+    [Fact]
+    public void CoverIntro_SkipsCodeGlow_AndTheDesktopOverlay()
+    {
+        var doc = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
+        var stage = BuildPacket(doc, AppSettings.Default with { ActiveStyle = OverlayStyleId.Fisheye }, AlbumAccentPalette.DemoNeonHorizon,
+            StageRenderSurfaceMode.StageCanvas, TimeSpan.Zero);
+        AlbumCoverDock.AppliesTo(in stage).Should().BeTrue();
+
+        var code = BuildPacket(doc, AppSettings.Default with { ActiveStyle = OverlayStyleId.CodeGlow }, AlbumAccentPalette.DemoNeonHorizon,
+            StageRenderSurfaceMode.StageCanvas, TimeSpan.Zero);
+        AlbumCoverDock.AppliesTo(in code).Should().BeFalse();
+
+        var overlay = BuildPacket(doc, AppSettings.Default with { ActiveStyle = OverlayStyleId.Fisheye }, AlbumAccentPalette.DemoNeonHorizon,
+            StageRenderSurfaceMode.DesktopOverlay, TimeSpan.Zero);
+        AlbumCoverDock.AppliesTo(in overlay).Should().BeFalse();
+    }
+
+    [Fact]
+    public void EveryLyricStyle_FollowsTheTypefaceChosenInSettings()
+    {
+        // Code Glow is a code editor and stays monospace on purpose; every other style must change its lyric face.
+        var doc = new DemoSongProvider(new LyricsParser(), new TitleNormalizer()).GetDemoDocument();
+        using var fonts = new FontAssetRegistry();
+        using var shaders = new ShaderLibrary();
+        using var pool = new OffscreenSurfacePool();
+        using var legibility = new LegibilityPipeline();
+        var info = new SKImageInfo(640, 360, SKColorType.Bgra8888, SKAlphaType.Premul);
+        foreach (var styleId in Enum.GetValues<OverlayStyleId>().Where(s => s != OverlayStyleId.CodeGlow))
+        {
+            using var router = new LyricStyleRouter();
+            string Hash(string font)
+            {
+                var settings = AppSettings.Default with { ActiveStyle = styleId, FontFamily = font, ReducedMotion = true };
+                FrameRenderPacket pkt = null!;
+                for (var step = 0; step < 30; step++)
+                {
+                    pkt = BuildPacket(doc, settings, AlbumAccentPalette.DemoNeonHorizon, StageRenderSurfaceMode.StageCanvas,
+                        TimeSpan.FromSeconds(6.0), CreateAudioMetrics(), bottomFadeToBlack: false, renderTime: 6.0);
+                    router.AdvancePhysics(in pkt);
+                }
+
+                using var surface = SKSurface.Create(info);
+                var ctx = new StyleRenderContext(surface.Canvas, null, fonts, shaders, pool, legibility, pkt, false, false);
+                router.Render(in ctx);
+                using var bmp = SKBitmap.FromImage(surface.Snapshot());
+                return Convert.ToHexString(SHA256.HashData(bmp.GetPixelSpan()));
+            }
+
+            Hash("Jost").Should().NotBe(Hash("Impact"), $"{styleId} must draw lyrics in the typeface chosen in Settings");
+        }
+    }
+
     [Fact]
     public async Task NodeLine_And_SpidersWeb_RenderRichSemanticArt_WithReducedMotionAndTransparentDesktopCorners()
     {

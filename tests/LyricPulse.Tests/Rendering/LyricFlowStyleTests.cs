@@ -293,42 +293,6 @@ public sealed class LyricFlowStyleTests
     // ---- Visual variant ------------------------------------------------------------------------------------------
 
     [Fact]
-    public void VisualVariant_DrawsTheIconInlineBesideTheWord()
-    {
-        var star = new WordVisualMatch(VisualKind.FluentIcon, "", "ic_fluent_star_24_filled", "star", 1.0f, true, "⭐");
-        var doc = Parse("[00:00.00]<00:00.00>shine <00:01.00>star\n[00:05.00]end");
-        var line = doc.Lines[0];
-        doc = doc with { Lines = doc.Lines.SetItem(0, line with { Words = line.Words.SetItem(1, line.Words[1] with { Visual = star }) }) };
-
-        using var plain = new FlowHarness { Document = doc };
-        using var visual = new FlowHarness(withVisuals: true) { Document = doc };
-        plain.Renderer.StyleId.Should().Be(OverlayStyleId.LyricFlow);
-        visual.Renderer.StyleId.Should().Be(OverlayStyleId.LyricFlowVisual);
-        plain.Run(0.0, 1.6);
-        visual.Run(0.0, 1.6);
-        using var a = plain.RenderStage(1.6);
-        using var b = visual.RenderStage(1.6);
-
-        // Right of the word's centre the visual variant lights extra pixels (the inline icon).
-        var focalY = (int)(plain.Height * LyricFlowStyleRenderer.FocalYFraction);
-        var extra = 0;
-        for (var x = plain.Width / 2; x < plain.Width * 0.85f; x++)
-        {
-            for (var y = focalY - 40; y < focalY + 40; y++)
-            {
-                if (Luma(b.GetPixel(x, y)) > Luma(a.GetPixel(x, y)) + 60)
-                {
-                    extra++;
-                }
-            }
-        }
-
-        extra.Should().BeGreaterThan(40);
-    }
-
-    // ---- Accessibility and overlay -----------------------------------------------------------------------------
-
-    [Fact]
     public void ReducedMotion_ShowsAStillComposition()
     {
         using var harness = new FlowHarness { Settings = AppSettings.Default with { ReducedMotion = true } };
@@ -388,7 +352,6 @@ public sealed class LyricFlowStyleTests
     {
         using var router = new LyricStyleRouter();
         router.ResolveRenderer(OverlayStyleId.LyricFlow).Should().BeOfType<LyricFlowStyleRenderer>();
-        router.ResolveRenderer(OverlayStyleId.LyricFlowVisual).StyleId.Should().Be(OverlayStyleId.LyricFlowVisual);
         (router.ResolveRenderer(OverlayStyleId.LyricFlow) is IStageCompositeStyle).Should().BeTrue();
         (router.ResolveRenderer(OverlayStyleId.LyricFlow) is IOwnsInstrumentalPresentation).Should().BeTrue();
     }
@@ -435,7 +398,7 @@ public sealed class LyricFlowStyleTests
         private AlbumAccentPalette _palette = AlbumAccentPalette.Default;
         private double _renderTime;
 
-        public FlowHarness(bool withVisuals = false) => Renderer = new LyricFlowStyleRenderer(withVisuals);
+        public FlowHarness() => Renderer = new LyricFlowStyleRenderer();
 
         public LyricFlowStyleRenderer Renderer { get; }
 

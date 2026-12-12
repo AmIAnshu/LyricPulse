@@ -269,13 +269,12 @@ public sealed class StudioRevampTests
         vm.IsFilterAll.Should().BeFalse();
         vm.FilteredStyleCards.Select(c => c.StyleId).Should().Equal(
             OverlayStyleId.KineticWall, OverlayStyleId.DomeGrid, OverlayStyleId.DomeGridVisual,
-            OverlayStyleId.LyricFlow, OverlayStyleId.LyricFlowVisual);
+            OverlayStyleId.LyricFlow);
         vm.FilteredStyleCards.Should().OnlyContain(c => c.Is3DStage);
 
         vm.StyleSearchText = "visual";
-        vm.FilteredStyleCards.Select(c => c.StyleId).Should().Equal(
-            OverlayStyleId.DomeGridVisual, OverlayStyleId.LyricFlowVisual);
-        vm.StyleBrowserCountText.Should().Be($"2 of {StyleCatalog.All.Length} styles");
+        vm.FilteredStyleCards.Select(c => c.StyleId).Should().Equal(OverlayStyleId.DomeGridVisual);
+        vm.StyleBrowserCountText.Should().Be($"1 of {StyleCatalog.All.Length} styles");
 
         vm.SetStyleFilterCommand.Execute("All");
         vm.StyleSearchText = string.Empty;
