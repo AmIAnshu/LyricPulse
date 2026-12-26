@@ -157,13 +157,14 @@ public sealed partial class LrcLibLyricsProvider : ILyricsProvider, IDisposable
             candidates = fallbackFetch.Value;
         }
 
-        var scoredResult = SelectBestSearchCandidate(track, candidates, ref plainFallback);
+        var scoredResult = SelectBestSearchCandidate(track, candidates, ref plainFallback, ref looseDurationFallback);
         if (scoredResult is not null)
         {
             return scoredResult;
         }
 
-        if (looseDurationFallback is not null)
+        // An instrumental flag is only trusted once the search has confirmed nobody submitted synced lyrics.
+        if (looseDurationFallback is not null && (looseDurationFallback.Document is not null || !hadTransientError))
         {
             return looseDurationFallback;
         }
@@ -262,6 +263,11 @@ public sealed partial class LrcLibLyricsProvider : ILyricsProvider, IDisposable
 
     private readonly record struct HttpFetchResult<T>(T Value, bool IsTransientError);
 
+    // LRCLIB has many vocal songs wrongly flagged instrumental, and normalizing strips "(Instrumental)" from real ones.
+    private static bool IsTitledInstrumental(TrackIdentity track) =>
+        track.RawTitle.Contains("instrumental", StringComparison.OrdinalIgnoreCase) ||
+        track.RawTitle.Contains("karaoke", StringComparison.OrdinalIgnoreCase);
+
     private LyricsResult? EvaluateTrackDto(
         TrackIdentity track,
         LrclibTrackDto? dto,
@@ -285,7 +291,8 @@ public sealed partial class LrcLibLyricsProvider : ILyricsProvider, IDisposable
 
         if (dto.Instrumental)
         {
-            if (!maxAllowedDurationDeltaSec.HasValue || durationDelta <= maxAllowedDurationDeltaSec.Value)
+            if (IsTitledInstrumental(track) &&
+                (!maxAllowedDurationDeltaSec.HasValue || durationDelta <= maxAllowedDurationDeltaSec.Value))
             {
                 return new LyricsResult(LyricsStatus.Instrumental, null);
             }
@@ -306,7 +313,11 @@ public sealed partial class LrcLibLyricsProvider : ILyricsProvider, IDisposable
                 }
 
                 // Store loose match (2.5s..8.0s off) so exact-duration /api/search candidate can win first!
-                looseDurationFallback ??= synced;
+                if (looseDurationFallback?.Document is null)
+                {
+                    looseDurationFallback = synced;
+                }
+
                 return null;
             }
         }
@@ -326,7 +337,8 @@ public sealed partial class LrcLibLyricsProvider : ILyricsProvider, IDisposable
     private LyricsResult? SelectBestSearchCandidate(
         TrackIdentity track,
         ImmutableArray<LrclibTrackDto> candidates,
-        ref LyricsResult? plainFallback)
+        ref LyricsResult? plainFallback,
+        ref LyricsResult? looseDurationFallback)
     {
         if (candidates.IsDefaultOrEmpty)
         {
@@ -375,7 +387,14 @@ public sealed partial class LrcLibLyricsProvider : ILyricsProvider, IDisposable
                     _normalizer);
                 if (baseMatchScore >= CandidateScorer.MinimumAcceptScore)
                 {
-                    return new LyricsResult(LyricsStatus.Instrumental, null);
+                    var instrumental = new LyricsResult(LyricsStatus.Instrumental, null);
+                    if (IsTitledInstrumental(track))
+                    {
+                        return instrumental;
+                    }
+
+                    looseDurationFallback ??= instrumental;
+                    continue;
                 }
             }
 

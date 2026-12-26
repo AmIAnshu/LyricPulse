@@ -57,11 +57,15 @@ public sealed class DomeGridLayout
     private DomeGridLayout(ImmutableArray<DomePhrase> phrases, float emSize)
     {
         Phrases = phrases;
+        LastSungLineIndex = phrases.LastOrDefault(p => !p.Words.IsEmpty)?.LineIndex ?? -1;
         EmSize = emSize;
         GridCell = emSize * GridCellEm;
     }
 
     public ImmutableArray<DomePhrase> Phrases { get; }
+
+    /// <summary>Last line with words; most synced lyrics end with an empty timestamp line after it.</summary>
+    public int LastSungLineIndex { get; }
 
     public float EmSize { get; }
 

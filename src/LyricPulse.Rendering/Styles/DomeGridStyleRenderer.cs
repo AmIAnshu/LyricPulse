@@ -15,7 +15,7 @@ namespace LyricPulse.Rendering.Styles;
 /// (bold Jost, varied scales, ±6° tilts, tight drop shadows, three dark inks). A damped-spring whip-pan camera
 /// snaps word to word, pulls back to frame the finished phrase, then sweeps across open grid space to the next
 /// one, with <c>DirectionalMotionBlur13.sksl</c> streaking along the camera's screen velocity and
-/// <c>EllipticalBulge.sksl</c> curving grid and text together.
+/// <c>EllipticalBulge.sksl</c> curving grid and text together. When the song ends it holds on the last word.
 /// <para>
 /// All canvas transforms are strictly affine: the dome is applied geometrically (grid polylines + per-word lens
 /// Jacobian) in C#. DesktopOverlay draws haloed light-ink words only, keeps all four corners at alpha 0, and
@@ -122,7 +122,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
     {
         var layout = EnsureLayout(packet, _measureFonts);
         var slice = StyleLayoutHelper.ResolveSlice(packet);
-        var (target, zoom, tilt, closingReturn) = ResolveCameraTarget(packet, slice, layout);
+        var (target, zoom, tilt) = ResolveCameraTarget(packet, slice, layout);
         var dt = LayoutMath.Clamp(packet.DeltaSeconds, 0f, 0.1f);
 
         if (packet.ReducedMotion || !_cameraInitialized)
@@ -133,13 +133,6 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         else
         {
             _camera.SetTarget(target, zoom, tilt);
-            if (closingReturn)
-            {
-                // Song-end trip home: eased glide at the framing the lens already carries, instead of the
-                // snappy whip the camera uses between phrases.
-                _camera.BeginClosingPan();
-            }
-
             _camera.Step(dt);
         }
 
@@ -450,7 +443,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
 
     // ------------------------------------------------------------------ camera direction
 
-    private (SKPoint Target, float Zoom, float Tilt, bool ClosingReturn) ResolveCameraTarget(
+    private (SKPoint Target, float Zoom, float Tilt) ResolveCameraTarget(
         FrameRenderPacket packet, ActiveLyricSliceView slice, DomeGridLayout layout)
     {
         var w = MathF.Max(packet.ViewportWidthDip, 1f);
@@ -465,58 +458,58 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
 
         if (phrase is null || phrase.Words.IsEmpty)
         {
-            return (_camera.TargetPosition, _camera.TargetZoom, 0f, false);
+            return (_camera.TargetPosition, _camera.TargetZoom, 0f);
         }
 
         _focusLineIndex = phrase.LineIndex;
 
-        (SKPoint Target, float Zoom, float Tilt) PhraseFraming(DomePhrase p)
+        // Wide phrase framing, never below 0.35 — bounded sheet phrases are all the same sheet
+        // away from the top, so the pull-back between phrases stays a modest reframe, not a
+        // recede into the distance.
+        var overviewTilt = ((((StyleLayoutHelper.DeterministicHash(phrase.LineIndex, "dome-camera") >> 4) & 0xFF) / 255f) - 0.5f) * 5f;
+        var overviewZoom = LayoutMath.Clamp(
+            MathF.Min((w * 0.78f) / MathF.Max(phrase.Bounds.Width, 1f), (h * 0.66f) / MathF.Max(phrase.Bounds.Height, 1f)),
+            0.35f,
+            2.4f);
+        var overview = (new SKPoint(phrase.Bounds.MidX, phrase.Bounds.MidY), overviewZoom, overviewTilt);
+
+        (SKPoint Target, float Zoom, float Tilt) WordFraming(DomeWord word) => (
+            word.Center,
+            LayoutMath.Clamp(
+                MathF.Min((w * 0.56f) / MathF.Max(word.Width, 1f), (h * 0.30f) / MathF.Max(word.Height, 1f)),
+                overviewZoom * 1.15f,
+                DomeGridCamera.MaxZoom),
+            word.TiltDegrees * 0.35f);
+
+        if (packet.ReducedMotion)
         {
-            // Wide phrase framing, never below 0.35 — bounded sheet phrases are all the same sheet
-            // away from the top, so the pull-back between phrases stays a modest reframe, not a
-            // recede into the distance.
-            var tilt = ((((StyleLayoutHelper.DeterministicHash(p.LineIndex, "dome-camera") >> 4) & 0xFF) / 255f) - 0.5f) * 5f;
-            var zoom = LayoutMath.Clamp(
-                MathF.Min((w * 0.78f) / MathF.Max(p.Bounds.Width, 1f), (h * 0.66f) / MathF.Max(p.Bounds.Height, 1f)),
-                0.35f,
-                2.4f);
-            return (new SKPoint(p.Bounds.MidX, p.Bounds.MidY), zoom, tilt);
+            return overview;
         }
 
-        var overview = PhraseFraming(phrase);
-
-        float CloseZoom(DomeWord word) => LayoutMath.Clamp(
-            MathF.Min((w * 0.56f) / MathF.Max(word.Width, 1f), (h * 0.30f) / MathF.Max(word.Height, 1f)),
-            overview.Zoom * 1.15f,
-            DomeGridCamera.MaxZoom);
-
-        // Song end: as the final phrase's last word settles — and for the whole post-song outro — the camera
-        // glides back to the top of the phrase sheet, keeping the close framing it already holds. The ending is
-        // one eased pan away from the last word, not a hold, a recede to the wide overview and a whip home.
-        var lastWordSettling = slice.WordIndex >= phrase.Words.Length - 1 &&
-                               (slice.WordProgress >= OverviewHoldProgress || slice.LineProgress >= 0.999);
-        if (slice.NextLineIndex < 0 &&
-            phrase.LineIndex >= layout.Phrases.Length - 1 &&
-            (slice.LineIndex < 0 || lastWordSettling) &&
-            layout.GetPhrase(0) is { Words: { Length: > 0 } } topPhrase)
+        // Song end: hold on the last sung word until the track is over, with no pull-back and no travel.
+        if (phrase.LineIndex == layout.LastSungLineIndex)
         {
-            var home = PhraseFraming(topPhrase);
-            return (home.Target, CloseZoom(phrase.Words[^1]), home.Tilt, true);
+            var isPastPhrase = slice.LineIndex < 0 ? slice.NextLineIndex < 0 : slice.LineIndex > phrase.LineIndex;
+            var isOnLastWord = slice.LineIndex == phrase.LineIndex && slice.WordIndex >= phrase.Words.Length - 1;
+            if (isPastPhrase || isOnLastWord)
+            {
+                return WordFraming(phrase.Words[^1]);
+            }
         }
 
-        if (packet.ReducedMotion || slice.LineIndex < 0 || slice.WordIndex < 0 || slice.IsInGap)
+        if (slice.LineIndex < 0 || slice.WordIndex < 0 || slice.IsInGap)
         {
-            return (overview.Target, overview.Zoom, overview.Tilt, false);
+            return overview;
         }
 
         var wordIndex = LayoutMath.Clamp(slice.WordIndex, 0, phrase.Words.Length - 1);
         var isLast = wordIndex >= phrase.Words.Length - 1;
         if (isLast && (slice.WordProgress >= OverviewHoldProgress || slice.LineProgress >= 0.999))
         {
-            return (overview.Target, overview.Zoom, overview.Tilt, false);
+            return overview;
         }
 
-        return (phrase.Words[wordIndex].Center, CloseZoom(phrase.Words[wordIndex]), phrase.Words[wordIndex].TiltDegrees * 0.35f, false);
+        return WordFraming(phrase.Words[wordIndex]);
     }
 
     private static bool IsAnyWordPopping(ActiveLyricSliceView slice, DomeGridLayout layout, float window)
@@ -1281,8 +1274,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
             // Real glyph metrics replaced the provisional estimate: re-frame instantly so the first
             // visible frame (and every Reduced Motion frame) is composed against the final layout.
             var slice = ActiveLyricSliceView.From(StyleLayoutHelper.ResolveSlice(packet));
-            // Re-framing against the final glyph metrics is not a song-end move: never arm the closing glide here.
-            var (target, zoom, tilt, _) = ResolveCameraTarget(packet, slice, _layout!);
+            var (target, zoom, tilt) = ResolveCameraTarget(packet, slice, _layout!);
             if (packet.ReducedMotion || !_cameraInitialized || _camera.IsAtRest)
             {
                 _camera.SnapTo(target, zoom, tilt);
@@ -1344,7 +1336,7 @@ public sealed class DomeGridStyleRenderer : IKineticStyleRenderer, IStageComposi
         return _palette;
     }
 
-    private (SKPoint, float, float, bool) ResolveCameraTarget(FrameRenderPacket packet, Core.Runtime.ActiveLyricSlice slice, DomeGridLayout layout) =>
+    private (SKPoint Target, float Zoom, float Tilt) ResolveCameraTarget(FrameRenderPacket packet, Core.Runtime.ActiveLyricSlice slice, DomeGridLayout layout) =>
         ResolveCameraTarget(packet, ActiveLyricSliceView.From(slice), layout);
 
     private static SKColor ToSk(RgbColor c) => new(c.R, c.G, c.B, c.A);

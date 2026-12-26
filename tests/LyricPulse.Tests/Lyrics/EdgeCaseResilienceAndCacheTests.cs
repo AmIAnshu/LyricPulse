@@ -238,6 +238,48 @@ public sealed class EdgeCaseResilienceAndCacheTests : IDisposable
         (await store.TryGetOffsetAsync("k1")).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("Tum Hi Ho", false, LyricsStatus.Synced)]
+    [InlineData("Tum Hi Ho (Instrumental)", false, LyricsStatus.Instrumental)]
+    [InlineData("Tum Hi Ho", true, LyricsStatus.Error)]
+    public async Task LrcLibLyricsProvider_ChecksForSyncedLyricsBeforeTrustingInstrumentalFlag(
+        string title, bool searchFails, LyricsStatus expected)
+    {
+        const string Instrumental = """{"id":1,"trackName":"Tum Hi Ho","artistName":"Mithoon","duration":262,"instrumental":true}""";
+        const string Synced = """{"id":2,"trackName":"Tum Hi Ho","artistName":"Arijit Singh, Mithoon","duration":262,"instrumental":false,"syncedLyrics":"[00:01.00]A sung line"}""";
+        var handler = new DelegateHandler(req =>
+            req.RequestUri!.AbsolutePath == "/api/get" ? JsonResponse(Instrumental)
+            : searchFails ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            : JsonResponse($"[{Instrumental},{Synced}]"));
+
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("https://lrclib.net") };
+        using var provider = new LrcLibLyricsProvider(client, _parser, _normalizer, NullLogger<LrcLibLyricsProvider>.Instance, delayAsync: (_, _) => Task.CompletedTask);
+
+        var track = _normalizer.CreateIdentity(title, "Mithoon", "", TimeSpan.FromSeconds(262));
+        (await provider.FetchAsync(track)).Status.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task DiskLyricsCache_DropsVersion1InstrumentalEntriesButKeepsVersion1Lyrics()
+    {
+        var cacheDir = Path.Combine(_tempDir, "v1-cache");
+        var cache = new DiskLyricsCache(cacheDir, _parser);
+        var instrumental = _normalizer.CreateIdentity("Wrongly Flagged", "Singer", "", TimeSpan.FromSeconds(180));
+        var synced = _normalizer.CreateIdentity("Good Song", "Singer", "", TimeSpan.FromSeconds(180));
+        await cache.SetAsync(instrumental, new LyricsResult(LyricsStatus.Instrumental, null));
+        await cache.SetAsync(synced, new LyricsResult(LyricsStatus.Synced, _parser.ParseLrc(synced, "[00:01.00]Line", LyricsSourceKind.LrcLib, "LRCLIB", false)));
+
+        foreach (var file in Directory.GetFiles(cacheDir, "*.json", SearchOption.AllDirectories))
+        {
+            var json = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(file))!;
+            json["schemaVersion"] = 1;
+            await File.WriteAllTextAsync(file, json.ToJsonString());
+        }
+
+        (await cache.TryGetAsync(instrumental)).Should().BeNull();
+        (await cache.TryGetAsync(synced))!.Status.Should().Be(LyricsStatus.Synced);
+    }
+
     private static HttpResponseMessage JsonResponse(string json) =>
         new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 

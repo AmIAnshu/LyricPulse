@@ -16,7 +16,7 @@ namespace LyricPulse.Core.Lyrics;
 /// </summary>
 public sealed class DiskLyricsCache : ILyricsCache
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
     public const long MaxCacheBytes = 50L * 1024 * 1024;
     public const long TargetEvictBytes = 40L * 1024 * 1024;
     public const int MaxCacheFiles = 5000;
@@ -83,7 +83,7 @@ public sealed class DiskLyricsCache : ILyricsCache
             return null;
         }
 
-        if (envelope is null || envelope.SchemaVersion != CurrentSchemaVersion || _utcNowProvider() >= envelope.ExpiresAtUtc)
+        if (envelope is null || envelope.SchemaVersion is not (1 or CurrentSchemaVersion) || _utcNowProvider() >= envelope.ExpiresAtUtc)
         {
             TryDeleteQuietly(filePath);
             return null;
@@ -242,6 +242,12 @@ public sealed class DiskLyricsCache : ILyricsCache
     private LyricsResult? RehydrateResult(TrackIdentity track, CachedLyricsEnvelopeDto envelope)
     {
         if (!Enum.TryParse<LyricsStatus>(envelope.Status, ignoreCase: true, out var status))
+        {
+            return null;
+        }
+
+        // Version 1 trusted wrong LRCLIB instrumental flags, so look those songs up again.
+        if (status == LyricsStatus.Instrumental && envelope.SchemaVersion == 1)
         {
             return null;
         }

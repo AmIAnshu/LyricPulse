@@ -391,6 +391,35 @@ public sealed class LyricsProvidersAndOrchestratorTests : IDisposable
         await provider1.Received(1).FetchAsync(track, Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task LyricsOrchestrator_SlowProviderDoesNotUseUpTheNextProvidersTime()
+    {
+        var track = _normalizer.CreateIdentity("Slow Search", "Artist", "Album", TimeSpan.FromSeconds(180));
+        var slow = Substitute.For<ILyricsProvider>();
+        slow.PriorityOrder.Returns(1);
+        slow.FetchAsync(track, Arg.Any<CancellationToken>()).Returns(async ci =>
+        {
+            await Task.Delay(Timeout.Infinite, ci.Arg<CancellationToken>());
+            return new LyricsResult(LyricsStatus.NotFound, null);
+        });
+
+        var doc = _parser.ParseLrc(track, "[00:01.00]Fallback line", LyricsSourceKind.NetEase, "NetEase", false);
+        var fallback = Substitute.For<ILyricsProvider>();
+        fallback.PriorityOrder.Returns(2);
+        fallback.FetchAsync(track, Arg.Any<CancellationToken>()).Returns(new LyricsResult(LyricsStatus.Synced, doc));
+
+        var orchestrator = new LyricsOrchestrator(
+            sidecarProvider: null,
+            new DiskLyricsCache(Path.Combine(_tempDir, "slow-cache"), _parser),
+            [slow, fallback],
+            NullLogger<LyricsOrchestrator>.Instance,
+            providerTimeout: TimeSpan.FromMilliseconds(50));
+
+        var result = await orchestrator.GetLyricsAsync(track).WaitAsync(TimeSpan.FromSeconds(20));
+
+        result.Status.Should().Be(LyricsStatus.Synced);
+    }
+
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

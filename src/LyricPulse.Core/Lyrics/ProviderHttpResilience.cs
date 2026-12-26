@@ -10,7 +10,8 @@ namespace LyricPulse.Core.Lyrics;
 /// </summary>
 public sealed partial class ProviderHttpResilience : IDisposable
 {
-    private static readonly TimeSpan PerRequestTimeout = TimeSpan.FromSeconds(5);
+    // LRCLIB searches it has not cached yet regularly take 5-8 seconds.
+    private static readonly TimeSpan PerRequestTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan MaxInlineRetryAfter = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan MaxCooldownDuration = TimeSpan.FromSeconds(60);
     private static readonly int[] BaseBackoffMs = [250, 750];

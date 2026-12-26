@@ -12,19 +12,22 @@ namespace LyricPulse.Core.Lyrics;
 /// </summary>
 public sealed class LyricsOrchestrator : ILyricsOrchestrator
 {
-    private static readonly TimeSpan PipelineTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan LocalLookupTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DefaultProviderTimeout = TimeSpan.FromSeconds(15);
 
     private readonly LocalLrcSidecarProvider? _sidecarProvider;
     private readonly ILyricsCache _cache;
     private readonly ImmutableArray<ILyricsProvider> _providers;
     private readonly ILogger<LyricsOrchestrator> _logger;
+    private readonly TimeSpan _providerTimeout;
     private readonly ConcurrentDictionary<string, Task<LyricsResult>> _inFlight = new(StringComparer.Ordinal);
 
     public LyricsOrchestrator(
         LocalLrcSidecarProvider? sidecarProvider,
         ILyricsCache cache,
         IEnumerable<ILyricsProvider> providers,
-        ILogger<LyricsOrchestrator> logger)
+        ILogger<LyricsOrchestrator> logger,
+        TimeSpan? providerTimeout = null)
     {
         _sidecarProvider = sidecarProvider;
         _cache = cache ?? throw new ArgumentNullException(nameof(cache));
@@ -32,6 +35,7 @@ public sealed class LyricsOrchestrator : ILyricsOrchestrator
             .OrderBy(p => p.PriorityOrder)
             .ToImmutableArray();
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _providerTimeout = providerTimeout ?? DefaultProviderTimeout;
     }
 
     public Task<LyricsResult> GetLyricsAsync(
@@ -63,8 +67,8 @@ public sealed class LyricsOrchestrator : ILyricsOrchestrator
 
     private async Task<LyricsResult> ExecuteCoalescedFetchAsync(TrackIdentity track, string flightKey, bool forceRefresh)
     {
-        using var pipelineCts = new CancellationTokenSource(PipelineTimeout);
-        var ct = pipelineCts.Token;
+        using var localCts = new CancellationTokenSource(LocalLookupTimeout);
+        var ct = localCts.Token;
 
         try
         {
@@ -101,12 +105,9 @@ public sealed class LyricsOrchestrator : ILyricsOrchestrator
                 LyricsResult candidate;
                 try
                 {
-                    candidate = await provider.FetchAsync(track, ct).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    hadProviderError = true;
-                    break;
+                    // Each provider gets its own budget so a slow LRCLIB search never costs NetEase its turn.
+                    using var providerCts = new CancellationTokenSource(_providerTimeout);
+                    candidate = await provider.FetchAsync(track, providerCts.Token).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {

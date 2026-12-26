@@ -425,6 +425,84 @@ public sealed class OverlayRuntimeControllerTests : IDisposable
         controller.SampleFrame(ticks).Track.Should().BeNull();
     }
 
+    [Fact]
+    public async Task LiveTrackLoad_RetriesByItselfAfterTransientLyricsError()
+    {
+        var track = _normalizer.CreateIdentity("Flaky Song", "Artist", "Album", TimeSpan.FromMinutes(3));
+        var doc = _parser.ParseLrc(track, "[00:00.50]Found on the third try", LyricsSourceKind.LrcLib, "LRCLIB", false);
+        var orchestrator = Substitute.For<ILyricsOrchestrator>();
+        orchestrator.GetLyricsAsync(track, Arg.Any<CancellationToken>()).Returns(
+            new LyricsResult(LyricsStatus.Error, null),
+            new LyricsResult(LyricsStatus.Error, null),
+            new LyricsResult(LyricsStatus.Synced, doc));
+
+        await using var media = new FakeMediaSessionProvider();
+        using var matcher = new StarterLexiconVisualMatcher();
+        using var settingsStore = new JsonSettingsStore(Path.Combine(_tempDir, "retry-settings.json"));
+        using var offsetStore = new TrackOffsetStore(Path.Combine(_tempDir, "retry-offsets.json"));
+        using var offsetService = new TimingOffsetService(offsetStore);
+        await using var controller = new OverlayRuntimeController(
+            media, orchestrator, matcher, settingsStore, offsetService, new DemoSongProvider(_parser, _normalizer),
+            delayAsync: (_, _) => Task.CompletedTask);
+
+        var synced = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        controller.StateChanged += (_, snap) =>
+        {
+            if (snap.LyricsStatus == LyricsStatus.Synced)
+            {
+                synced.TrySetResult();
+            }
+        };
+
+        await controller.StartAsync();
+        media.EmitTrackChanged(track);
+
+        await synced.Task.WaitAsync(TimeSpan.FromSeconds(2));
+    }
+
+    [Fact]
+    public async Task LiveTrackLoad_SkipsLookupForOldTitlePairedWithNextSongsDuration()
+    {
+        var current = _normalizer.CreateIdentity("Old Song", "Artist A", "Album", TimeSpan.FromSeconds(180));
+        var mixed = _normalizer.CreateIdentity("Old Song", "Artist A", "Album", TimeSpan.FromSeconds(240));
+        var next = _normalizer.CreateIdentity("New Song", "Artist B", "Album", TimeSpan.FromSeconds(240));
+
+        var nextRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var settling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var orchestrator = Substitute.For<ILyricsOrchestrator>();
+        orchestrator.GetLyricsAsync(Arg.Any<TrackIdentity>(), Arg.Any<CancellationToken>()).Returns(ci =>
+        {
+            if (ci.Arg<TrackIdentity>() == next)
+            {
+                nextRequested.TrySetResult();
+            }
+
+            return new LyricsResult(LyricsStatus.NotFound, null);
+        });
+
+        await using var media = new FakeMediaSessionProvider();
+        using var matcher = new StarterLexiconVisualMatcher();
+        using var settingsStore = new JsonSettingsStore(Path.Combine(_tempDir, "mixed-settings.json"));
+        using var offsetStore = new TrackOffsetStore(Path.Combine(_tempDir, "mixed-offsets.json"));
+        using var offsetService = new TimingOffsetService(offsetStore);
+        await using var controller = new OverlayRuntimeController(
+            media, orchestrator, matcher, settingsStore, offsetService, new DemoSongProvider(_parser, _normalizer),
+            delayAsync: (_, ct) =>
+            {
+                settling.TrySetResult();
+                return Task.Delay(Timeout.Infinite, ct);
+            });
+
+        await controller.StartAsync();
+        media.EmitTrackChanged(current);
+        media.EmitTrackChanged(mixed);
+        await settling.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        media.EmitTrackChanged(next);
+        await nextRequested.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        await orchestrator.DidNotReceive().GetLyricsAsync(mixed, Arg.Any<CancellationToken>());
+    }
+
     private sealed class FakeMediaSessionProvider : IMediaSessionProvider
     {
         public MediaSessionSnapshot? CurrentSession { get; set; }

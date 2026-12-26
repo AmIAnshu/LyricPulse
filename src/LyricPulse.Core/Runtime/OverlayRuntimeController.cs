@@ -16,6 +16,16 @@ namespace LyricPulse.Core.Runtime;
 public sealed partial class OverlayRuntimeController : IAsyncDisposable
 {
     public static readonly TimeSpan FullscreenPollInterval = TimeSpan.FromMilliseconds(1500);
+    private static readonly TimeSpan TitleSettleDelay = TimeSpan.FromSeconds(1);
+
+    // The last wait outlasts the 60s provider cooldown.
+    private static readonly TimeSpan[] LyricsErrorRetryDelays =
+    [
+        TimeSpan.FromSeconds(3),
+        TimeSpan.FromSeconds(10),
+        TimeSpan.FromSeconds(30),
+        TimeSpan.FromSeconds(60)
+    ];
 
     private readonly IMediaSessionProvider _mediaProvider;
     private readonly ILyricsOrchestrator _lyricsOrchestrator;
@@ -30,6 +40,7 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
     private readonly Func<long> _timestampProvider;
     private readonly long _timestampFrequency;
     private readonly Func<DateTimeOffset> _utcNowProvider;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
 
     private readonly Lock _stateSync = new();
     private readonly Lock _trackLoadSync = new();
@@ -55,7 +66,8 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
         Func<long>? timestampProvider = null,
         long? timestampFrequency = null,
         Func<DateTimeOffset>? utcNowProvider = null,
-        IAudioSpectrumProvider? audioSpectrumProvider = null)
+        IAudioSpectrumProvider? audioSpectrumProvider = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
     {
         _mediaProvider = mediaProvider ?? throw new ArgumentNullException(nameof(mediaProvider));
         _lyricsOrchestrator = lyricsOrchestrator ?? throw new ArgumentNullException(nameof(lyricsOrchestrator));
@@ -70,6 +82,7 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
         _timestampProvider = timestampProvider ?? Stopwatch.GetTimestamp;
         _timestampFrequency = timestampFrequency is > 0 ? timestampFrequency.Value : Stopwatch.Frequency;
         _utcNowProvider = utcNowProvider ?? (static () => DateTimeOffset.UtcNow);
+        _delayAsync = delayAsync ?? Task.Delay;
     }
 
     public AppSettings Settings => Volatile.Read(ref _state).Settings;
@@ -738,6 +751,14 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
             return;
         }
 
+        // Players publish the next song's duration before its title, so the old title briefly shows up with a new length.
+        var previous = Volatile.Read(ref _state).LiveTrack;
+        var mayBeStaleTitle = previous is not null && track is not null &&
+                              previous.RawTitle == track.RawTitle &&
+                              previous.RawArtist == track.RawArtist &&
+                              previous.Duration > TimeSpan.Zero &&
+                              previous.Duration != track.Duration;
+
         var nowTicks = _timestampProvider();
         var updated = UpdateState(s =>
         {
@@ -764,7 +785,7 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
         });
 
         NotifyStateChanged(updated);
-        BeginTrackLoad(track, updated.TrackGeneration, forceRefresh: false);
+        BeginTrackLoad(track, updated.TrackGeneration, forceRefresh: false, mayBeStaleTitle);
     }
 
     private void OnMediaSeekDetected(object? sender, TimeSpan position)
@@ -778,7 +799,7 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
         NotifyStateChanged(updated);
     }
 
-    private void BeginTrackLoad(TrackIdentity? track, long generation, bool forceRefresh)
+    private void BeginTrackLoad(TrackIdentity? track, long generation, bool forceRefresh, bool mayBeStaleTitle = false)
     {
         CancellationToken ct;
         lock (_trackLoadSync)
@@ -796,10 +817,10 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
             ct = _trackLoadCts.Token;
         }
 
-        _ = Task.Run(() => LoadTrackResourcesAsync(track, generation, forceRefresh, ct), CancellationToken.None);
+        _ = Task.Run(() => LoadTrackResourcesAsync(track, generation, forceRefresh, mayBeStaleTitle, ct), CancellationToken.None);
     }
 
-    private async Task LoadTrackResourcesAsync(TrackIdentity track, long generation, bool forceRefresh, CancellationToken ct)
+    private async Task LoadTrackResourcesAsync(TrackIdentity track, long generation, bool forceRefresh, bool mayBeStaleTitle, CancellationToken ct)
     {
         try
         {
@@ -808,7 +829,7 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
             // Execute and publish offset, lyrics, and album art independently so slow GSMTC thumbnail streams
             // or network artwork delays never hold back cached/fetched lyrics from appearing immediately!
             var offsetTask = HydrateTrackOffsetAsync(track.CacheKey, generation, settings.EnablePerTrackSavedOffsets, ct);
-            var lyricsTask = LoadAndPublishLyricsAsync(track, generation, settings.VisualPreference, forceRefresh, ct);
+            var lyricsTask = LoadLyricsWithRetryAsync(track, generation, settings.VisualPreference, forceRefresh, mayBeStaleTitle, ct);
             var artTask = LoadAndPublishAlbumArtAsync(track, generation, ct);
 
             await Task.WhenAll(offsetTask, lyricsTask, artTask).ConfigureAwait(false);
@@ -824,7 +845,33 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
         }
     }
 
-    private async Task LoadAndPublishLyricsAsync(
+    private async Task LoadLyricsWithRetryAsync(
+        TrackIdentity track,
+        long generation,
+        VisualPreference preference,
+        bool forceRefresh,
+        bool mayBeStaleTitle,
+        CancellationToken ct)
+    {
+        if (mayBeStaleTitle)
+        {
+            await _delayAsync(TitleSettleDelay, ct).ConfigureAwait(false);
+        }
+
+        var status = await LoadAndPublishLyricsAsync(track, generation, preference, forceRefresh, ct).ConfigureAwait(false);
+        foreach (var delay in LyricsErrorRetryDelays)
+        {
+            if (status != LyricsStatus.Error)
+            {
+                return;
+            }
+
+            await _delayAsync(delay, ct).ConfigureAwait(false);
+            status = await LoadAndPublishLyricsAsync(track, generation, preference, forceRefresh, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<LyricsStatus> LoadAndPublishLyricsAsync(
         TrackIdentity track,
         long generation,
         VisualPreference preference,
@@ -835,7 +882,7 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
             .ConfigureAwait(false);
         if (ct.IsCancellationRequested || _disposed)
         {
-            return;
+            return status;
         }
 
         RuntimeStateBox? published = null;
@@ -843,7 +890,7 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
         {
             if (_state.TrackGeneration != generation)
             {
-                return;
+                return status;
             }
 
             _state = _state with
@@ -859,6 +906,8 @@ public sealed partial class OverlayRuntimeController : IAsyncDisposable
         {
             NotifyStateChanged(published);
         }
+
+        return status;
     }
 
     private async Task LoadAndPublishAlbumArtAsync(
